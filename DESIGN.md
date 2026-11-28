@@ -1,6 +1,6 @@
 ---
 name: Zephyr
-description: The documentation as a post-processor. A graphite result window, near-white ink, and the solution's viridis colour map as the only saturated colour.
+description: The documentation as a post-processor. A graphite result window, near-white ink, and the solution's ice colour map and one engineering-blue accent. Nothing is green.
 colors:
   ground: "#0a0e13"
   ground-glow: "#16202b"
@@ -11,10 +11,10 @@ colors:
   ink-3: "#8796a5"
   line: "#1f2a35"
   line-strong: "#2c3a48"
-  accent: "#4fd1a5"
-  accent-ink: "#6fdcb6"
-  accent-soft: "rgba(79, 209, 165, 0.1)"
-  select: "rgba(79, 209, 165, 0.26)"
+  accent: "#5ea8ff"
+  accent-ink: "#8cc2ff"
+  accent-soft: "rgba(94, 168, 255, 0.12)"
+  select: "rgba(94, 168, 255, 0.26)"
   install-fill: "rgba(18, 26, 35, 0.8)"
   white: "#ffffff"
   ground-light: "#f6f8fa"
@@ -25,31 +25,28 @@ colors:
   ink-3-light: "#5f6b78"
   line-light: "#dde3e9"
   line-strong-light: "#c4ccd5"
-  accent-light: "#0f7a69"
-  accent-ink-light: "#0b5e51"
-  accent-soft-light: "rgba(15, 122, 105, 0.1)"
-  select-light: "rgba(33, 144, 141, 0.22)"
-  viridis-00: "#440154"
-  viridis-13: "#472c7a"
-  viridis-25: "#3b518b"
-  viridis-38: "#2c718e"
-  viridis-50: "#21908d"
-  viridis-63: "#27ad81"
-  viridis-75: "#5cc863"
-  viridis-88: "#aadc32"
-  viridis-100: "#fde725"
+  accent-light: "#1d5fc9"
+  accent-ink-light: "#174ea6"
+  accent-soft-light: "rgba(29, 95, 201, 0.1)"
+  select-light: "rgba(29, 95, 201, 0.2)"
+  ice-00: "#0c1a3a"
+  ice-20: "#16357a"
+  ice-40: "#1f55c4"
+  ice-60: "#3f8cff"
+  ice-80: "#86c0ff"
+  ice-100: "#d6ebff"
   caution: "#b7791f"
   listing-comment: "#7d8c9b"
-  listing-keyword: "#c4a7f5"
-  listing-string: "#6fdcb6"
-  listing-name: "#8fc3ff"
-  listing-literal: "#f2c46d"
-  listing-punctuation: "#a9b6c3"
+  listing-keyword: "#8cc2ff"
+  listing-string: "#f3c48a"
+  listing-name: "#dbe4ee"
+  listing-literal: "#ff9f7a"
+  listing-punctuation: "#8796a5"
   listing-comment-light: "#5f6b78"
-  listing-keyword-light: "#6b2fa3"
-  listing-string-light: "#0b6b4f"
-  listing-name-light: "#1f55b5"
-  listing-literal-light: "#9a4a00"
+  listing-keyword-light: "#1d5fc9"
+  listing-string-light: "#8a5200"
+  listing-name-light: "#0d1520"
+  listing-literal-light: "#b3411a"
   listing-punctuation-light: "#46525f"
 typography:
   display:
@@ -212,15 +209,15 @@ components:
 
 **Creative North Star: "The Post-processor"**
 
-The site is a post-processor's result window. The ground is graphite, the ink is near-white, and the only saturated colour is the viridis colour map that Zephyr's own solutions are coloured with: the data's colour bar, from which the single accent, a viridis teal-green, is drawn for links and the reader's current place. Dark is the default (`colorMode.defaultMode: "dark"`, `respectPrefersColorScheme: false`); light is the variant, the same structure on a cool white ground, offered by the navbar switch.
+The site is a post-processor's result window. The ground is graphite, the ink is near-white, and the saturated colour is the ice colour map that Zephyr's own solutions are coloured with, navy to pale ice: the data's colour bar, and a single non-data accent, an engineering blue, for links and the reader's current place. Dark is the default (`colorMode.defaultMode: "dark"`, `respectPrefersColorScheme: false`); light is the variant, the same structure on a cool white ground, offered by the navbar switch.
 
 The start page opens on one result: the uCRM transport wing, panelled and solved by Zephyr, filling a dark viewport with the offer laid over it, then three capabilities each shown by real output, then one listing. Doc pages keep the standard Docusaurus structure (rail, page, on-page contents) in the same palette. Density is a reference tool's: compact chrome, quiet 1px cool borders, prose held to a reading measure, and figures, tables and code allowed full width.
 
 Depth comes from tone, not shadow. Surfaces step from ground to surface to raised; nothing glows. Motion is a 150ms colour or border change, plus one resolve on the start page where the solution fades in over its own panel mesh.
 
 **Key Characteristics:**
-- Graphite ground, near-white ink, viridis as the one saturated family.
-- One accent, a viridis teal-green, for links, active rail entries, focus rings and the caret.
+- Graphite ground, near-white ink, blue as the one saturated family: the ice map for data, the engineering blue for interaction. No green anywhere (the maintainer's call).
+- One accent, an engineering blue, for links, active rail entries, focus rings and the caret. It is the only saturated colour that is not data.
 - Host Grotesk for text and headings; Red Hat Mono for code and numeric readouts.
 - Small radii (4 to 12px), 1px cool borders, flat surfaces.
 - Every image is the library's own output, rendered from a solved case.
@@ -228,14 +225,14 @@ Depth comes from tone, not shadow. Surfaces step from ground to surface to raise
 
 ## Colors
 
-A graphite instrument palette: cool neutrals in two themes, one viridis-derived accent, and the full viridis map reserved for data.
+A graphite instrument palette: cool neutrals in two themes, one engineering-blue accent, and the full ice map reserved for data.
 
 ### Primary
-- **Viridis Teal** (`accent`): links (through `accent-ink`), the active rail and on-page contents entry, focus outlines, the caret, the hover border of pager links, and the solved planform on the start page. In light it becomes **Deep Viridis Teal** (`accent-light`, with `accent-ink-light` for link text so it holds contrast on white).
-- **Teal Wash** (`accent-soft`): the fill behind the active rail entry and the active dropdown entry. **Teal Selection** (`select`) is the text-selection fill.
+- **Engineering Blue** (`accent`): links (through `accent-ink`), the active rail and on-page contents entry, focus outlines, the caret, the hover border of pager links, and the solved planform on the start page. In light it becomes **Deep Blue** (`accent-light`, with `accent-ink-light` for link text so it holds contrast on white).
+- **Blue Wash** (`accent-soft`): the fill behind the active rail entry and the active dropdown entry. **Blue Selection** (`select`) is the text-selection fill.
 
 ### Tertiary
-- **The Viridis Map** (`viridis-00` to `viridis-100`): the solution's colour map, nine stops from deep purple to yellow. It appears as data in the renders, as the colour bar under the readouts, as the panel fills of the logo's lattice before the site name, and as the page-load progress bar. `viridis-100` also strokes the elliptic target planform on the start page.
+- **The Ice Map** (`ice-00` to `ice-100`): the solution's colour map, six even stops from deep navy to pale ice. It replaced viridis because the maintainer wants no green on the site. It appears as data in the renders, as the colour bar under the readouts, as the panel fills of the logo's lattice before the site name, and as the page-load progress bar. `ice-100` also strokes the elliptic target planform on the start page.
 - **Caution Amber** (`caution`): the border of warning and danger notes, and nothing else.
 
 ### Neutral
@@ -245,12 +242,12 @@ A graphite instrument palette: cool neutrals in two themes, one viridis-derived 
 - **Near-white Ink** (`ink`), **Secondary Ink** (`ink-2`), **Muted Ink** (`ink-3`): headings and body; rail and nav links, captions, blockquotes; breadcrumbs, footnotes, contents links, readout labels.
 - **Cool Rule** (`line`) and **Strong Rule** (`line-strong`): every 1px border; the strong rule outlines buttons, keyboard keys and the GitHub link, and colours the scrollbar.
 - Each neutral has a `-light` counterpart for the light theme: a cool white ground, white surfaces, blue-black ink.
-- **Listing colours** (`listing-*`, `listing-*-light`): the Prism themes in `docusaurus.config.ts`, muted violet keywords, teal strings, blue names, gold literals, on the surface colour.
+- **Listing colours** (`listing-*`, `listing-*-light`): the Prism themes in `docusaurus.config.ts`, keywords in the accent blue, names in plain ink, strings and literals in two warm tones (peach and coral in dark, brown and rust in light), comments and punctuation muted, on the surface colour. Two hues plus neutrals, so a listing never competes with the page.
 
 ### Named Rules
-**The Colour Bar Rule.** Outside code listings and the caution border, the only saturated colour on any page is viridis: the map itself on data, and the one teal accent drawn from it. A new hue needs a data reason.
+**The Colour Bar Rule.** Outside code listings and the caution border, the saturated colours on any page are the ice map, reserved for data and the logo's lattice, and the one engineering-blue accent for navigation and interaction. A new hue needs a data reason.
 
-**The Result Window Rule.** The start page's hero and the three capability visuals are dark in both themes. Their renders carry pale wake lines and viridis polygons on a transparent ground that only read on graphite, so the hero pins its own palette (`--h-ground`, `--h-ink`, and so on, equal to the dark tokens) and the navbar over it is forced to dark ink. Everything outside those frames follows the theme.
+**The Result Window Rule.** The start page's hero and the three capability visuals are dark in both themes. Their renders carry pale wake lines and ice-map polygons on a transparent ground that only read on graphite, so the hero pins its own palette (`--h-ground`, `--h-ink`, and so on, equal to the dark tokens) and the navbar over it is forced to dark ink. Everything outside those frames follows the theme.
 
 ## Typography
 
@@ -312,12 +309,12 @@ Start-page actions, quiet and solid.
 
 ### Navigation
 - **Navbar:** brand at left (the logo's icon cut at 1.75rem, ink bars matched to the ground, then "Zephyr" at 1.1875rem/650), links right at 0.9375rem/500 in secondary ink, hovering and active to ink. GitHub sits in an outlined 8px button with its external-link icon hidden. On the start page the navbar is transparent, unblurred and borderless over the result window, its colours pinned dark.
-- **Rail:** 0.9375rem links in secondary ink with 6px corners; the active page is accent-ink on the teal wash at 600 weight; level-one categories are 0.8125rem/600 ink headings. All categories start expanded.
+- **Rail:** 0.9375rem links in secondary ink with 6px corners; the active page is accent-ink on the blue wash at 600 weight; level-one categories are 0.8125rem/600 ink headings. All categories start expanded.
 - **On-page contents:** 0.8125rem muted links that turn accent-ink when active or hovered.
 - **Pager:** surface boxes with a 1px rule whose border turns accent on hover.
 
 ### Code
-- **Blocks:** surface background, 1px rule, no shadow, 8px corners, 1.125rem padding, Red Hat Mono 0.875rem/1.65. Titles are sans 0.8125rem/600 in secondary ink over a rule. Highlighted lines take a faint teal (`rgba(79, 209, 165, 0.12)` dark, `rgba(33, 144, 141, 0.14)` light).
+- **Blocks:** surface background, 1px rule, no shadow, 8px corners, 1.125rem padding, Red Hat Mono 0.875rem/1.65. Titles are sans 0.8125rem/600 in secondary ink over a rule. Highlighted lines take a faint blue (`rgba(94, 168, 255, 0.12)` dark, `rgba(29, 95, 201, 0.1)` light).
 - **Inline:** raised fill, 5px corners, no border, ligatures off.
 
 ### Tables
@@ -330,7 +327,7 @@ Surface background, 1px strong-rule border, no shadow, held to the measure. Warn
 The start page's hero. Two stacked renders of the uCRM wing (680 panels, α = 2.5°): the panel mesh and, over it, the solution coloured by panel loading, which fades in once over 1100ms after 300ms (shown at once under reduced motion). The render is masked so its trailing legs dissolve aft (up the screen) and it fades in from the left, so nothing crosses the copy. A muted caption at top right names the case; it sits outside the masked figure. The version dropdown is hidden on the start page and shown on doc pages, where the live docs are labelled "Development". Along the bottom, readouts in mono with muted labels, and the colour bar: an 8px viridis ramp, 19rem wide, with 0 / 0.5 / ≥ 1.0 ticks.
 
 ### Capability Visual (signature)
-A 4:3 frame, 12px corners, 1px rule, graphite radial fill in both themes, holding real output: the wing-and-tail render, the chord-optimization planforms (start dashed in muted ink, elliptic target dotted in `viridis-100`, IPOPT result solid teal over a teal wash), or the OptVL fixture list with teal dots. A caption naming the source sits under it, then the name, one sentence, and plain links.
+A 4:3 frame, 12px corners, 1px rule, graphite radial fill in both themes, holding real output: the wing-and-tail render, the chord-optimization planforms (start dashed in muted ink, elliptic target dotted in `ice-100`, IPOPT result solid accent blue over a blue wash), or the OptVL fixture list with blue dots. A caption naming the source sits under it, then the name, one sentence, and plain links.
 
 ### Figures on doc pages
 A surface frame with a 1px rule and 8px corners holding an SVG plot drawn from the library's output. Axes in ink, ticks in strong rule, the starting shape in strong rule, the solved result in ink at the heaviest weight, the analytical reference dashed in accent. Labels are 13.5px with tabular figures. Captions are 0.875rem secondary ink under the frame, with bold runs in ink.
@@ -339,7 +336,7 @@ A surface frame with a 1px rule and 8px corners holding an SVG plot drawn from t
 
 ### Do:
 - **Do** take every colour from the `--z-*` tokens so both themes follow; hard-code hexes only inside the dark-in-both-themes result window and capability visuals.
-- **Do** keep viridis for data, the colour bar, the logo's lattice and the progress bar, and the teal accent for links, the current place and focus.
+- **Do** keep the ice map for data, the colour bar, the logo's lattice and the progress bar, and the blue accent for links, the current place and focus.
 - **Do** render every image from a solved Zephyr case with `docs/scripts/render_loading.py`, keeping its provenance comment, and name the case beside the image.
 - **Do** separate surfaces with a 1px cool rule and a tonal step.
 - **Do** hold prose, headings, notes and captions to the 42rem measure and let tables, code and figures run wider.
@@ -348,7 +345,7 @@ A surface frame with a 1px rule and 8px corners holding an SVG plot drawn from t
 
 ### Don't:
 - **Don't** add glow, coloured shadows, or shadows on code blocks, notes or keys.
-- **Don't** introduce a second accent hue or use viridis as decoration away from data.
+- **Don't** introduce a second accent hue or use the ice map as decoration away from data. Don't introduce green.
 - **Don't** place an illustration, stock image or mock screenshot; images are the library's output.
 - **Don't** let the result window or capability visuals follow the light theme.
 - **Don't** set labels, headings or prose in Red Hat Mono.

@@ -2,8 +2,9 @@
  * Zephyr documentation: the post-processor.
  *
  * A result window's palette: a graphite ground, near-white ink, and the
- * viridis colour map of the solution as the only saturated colour. The accent
- * is a viridis teal-green, used for links and the reader's place. Dark is the
+ * ice colour map of the solution (navy to pale ice), reserved for data and the
+ * logo. The accent, an engineering blue from the same family, marks links and
+ * the reader's place. Nothing on the site is green. Dark is the
  * default; light is the same structure on a cool white ground.
  */
 
@@ -66,11 +67,11 @@
     --z-ink-3: #5f6b78;
     --z-line: #dde3e9;
     --z-line-strong: #c4ccd5;
-    --z-accent: #0f7a69;
-    --z-accent-ink: #0b5e51;
-    --z-accent-soft: rgba(15, 122, 105, 0.1);
-    --z-select: rgba(33, 144, 141, 0.22);
-    --z-viridis: linear-gradient(90deg, #440154, #472c7a, #3b518b, #2c718e, #21908d, #27ad81, #5cc863, #aadc32, #fde725);
+    --z-accent: #1d5fc9;
+    --z-accent-ink: #174ea6;
+    --z-accent-soft: rgba(29, 95, 201, 0.1);
+    --z-select: rgba(29, 95, 201, 0.2);
+    --z-map: linear-gradient(90deg, #0c1a3a, #16357a, #1f55c4, #3f8cff, #86c0ff, #d6ebff);
 
     --z-sans: "Host Grotesk", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
     --z-mono: "Red Hat Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -100,13 +101,13 @@
     --ifm-toc-border-color: var(--z-line);
     --ifm-hr-background-color: var(--z-line);
 
-    --ifm-color-primary: #0f7a69;
-    --ifm-color-primary-dark: #0d6e5f;
-    --ifm-color-primary-darker: #0c6859;
-    --ifm-color-primary-darkest: #0a5549;
-    --ifm-color-primary-light: #118673;
-    --ifm-color-primary-lighter: #128c79;
-    --ifm-color-primary-lightest: #149f89;
+    --ifm-color-primary: #1d5fc9;
+    --ifm-color-primary-dark: #1a56b5;
+    --ifm-color-primary-darker: #1951ab;
+    --ifm-color-primary-darkest: #14438d;
+    --ifm-color-primary-light: #2068dd;
+    --ifm-color-primary-lighter: #2a70e0;
+    --ifm-color-primary-lightest: #4a86e5;
 
     --ifm-link-color: var(--z-accent-ink);
     --ifm-link-hover-color: var(--z-accent-ink);
@@ -155,7 +156,7 @@
     --ifm-breadcrumb-item-background-active: var(--z-raised);
     --ifm-breadcrumb-color-active: var(--z-ink);
 
-    --docusaurus-highlighted-code-line-bg: rgba(33, 144, 141, 0.14);
+    --docusaurus-highlighted-code-line-bg: rgba(29, 95, 201, 0.1);
 }
 
 /* The theme sets its own rail width on :root after this file loads. */
@@ -174,10 +175,10 @@ html:root {
     --z-ink-3: #8796a5;
     --z-line: #1f2a35;
     --z-line-strong: #2c3a48;
-    --z-accent: #4fd1a5;
-    --z-accent-ink: #6fdcb6;
-    --z-accent-soft: rgba(79, 209, 165, 0.1);
-    --z-select: rgba(79, 209, 165, 0.26);
+    --z-accent: #5ea8ff;
+    --z-accent-ink: #8cc2ff;
+    --z-accent-soft: rgba(94, 168, 255, 0.12);
+    --z-select: rgba(94, 168, 255, 0.26);
 
     --ifm-background-color: var(--z-ground);
     --ifm-background-surface-color: var(--z-surface);
@@ -190,17 +191,17 @@ html:root {
     --ifm-dropdown-background-color: var(--z-surface);
     --ifm-footer-background-color: var(--z-ground);
 
-    --ifm-color-primary: #4fd1a5;
-    --ifm-color-primary-dark: #39cb99;
-    --ifm-color-primary-darker: #33c191;
-    --ifm-color-primary-darkest: #2a9f77;
-    --ifm-color-primary-light: #65d7b1;
-    --ifm-color-primary-lighter: #70dab7;
-    --ifm-color-primary-lightest: #92e3c8;
+    --ifm-color-primary: #5ea8ff;
+    --ifm-color-primary-dark: #3e96ff;
+    --ifm-color-primary-darker: #2e8dff;
+    --ifm-color-primary-darkest: #0071f8;
+    --ifm-color-primary-light: #7ebaff;
+    --ifm-color-primary-lighter: #8ec3ff;
+    --ifm-color-primary-lightest: #bedcff;
 
     --ifm-global-shadow-md: 0 12px 32px rgba(0, 0, 0, 0.45);
     --ifm-global-shadow-tl: 0 12px 32px rgba(0, 0, 0, 0.45);
-    --docusaurus-highlighted-code-line-bg: rgba(79, 209, 165, 0.12);
+    --docusaurus-highlighted-code-line-bg: rgba(94, 168, 255, 0.12);
 }
 
 /* ── Browser surfaces ──────────────────────────────────────────────────── */
@@ -698,7 +699,7 @@ kbd {
 }
 
 #nprogress .bar {
-    background: var(--z-viridis);
+    background: var(--z-map);
 }
 
 #nprogress .peg {

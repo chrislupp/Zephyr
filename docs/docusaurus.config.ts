@@ -9,10 +9,10 @@ const listingLight: PrismTheme = {
     plain: { color: "#0D1520", backgroundColor: "#FFFFFF" },
     styles: [
         { types: ["comment", "prolog", "doctype", "cdata"], style: { color: "#5F6B78" } },
-        { types: ["keyword", "atrule", "important", "deleted"], style: { color: "#6B2FA3" } },
-        { types: ["string", "char", "attr-value", "inserted"], style: { color: "#0B6B4F" } },
-        { types: ["function", "class-name", "builtin", "macro", "tag"], style: { color: "#1F55B5" } },
-        { types: ["number", "boolean", "constant", "symbol", "lifetime"], style: { color: "#9A4A00" } },
+        { types: ["keyword", "atrule", "important", "deleted"], style: { color: "#1D5FC9" } },
+        { types: ["string", "char", "attr-value", "inserted"], style: { color: "#8A5200" } },
+        { types: ["function", "class-name", "builtin", "macro", "tag"], style: { color: "#0D1520" } },
+        { types: ["number", "boolean", "constant", "symbol", "lifetime"], style: { color: "#B3411A" } },
         { types: ["punctuation", "operator", "namespace"], style: { color: "#46525F", opacity: 1 } },
     ],
 };
@@ -21,11 +21,11 @@ const listingDark: PrismTheme = {
     plain: { color: "#E6EDF3", backgroundColor: "#10161D" },
     styles: [
         { types: ["comment", "prolog", "doctype", "cdata"], style: { color: "#7D8C9B" } },
-        { types: ["keyword", "atrule", "important", "deleted"], style: { color: "#C4A7F5" } },
-        { types: ["string", "char", "attr-value", "inserted"], style: { color: "#6FDCB6" } },
-        { types: ["function", "class-name", "builtin", "macro", "tag"], style: { color: "#8FC3FF" } },
-        { types: ["number", "boolean", "constant", "symbol", "lifetime"], style: { color: "#F2C46D" } },
-        { types: ["punctuation", "operator", "namespace"], style: { color: "#A9B6C3", opacity: 1 } },
+        { types: ["keyword", "atrule", "important", "deleted"], style: { color: "#8CC2FF" } },
+        { types: ["string", "char", "attr-value", "inserted"], style: { color: "#F3C48A" } },
+        { types: ["function", "class-name", "builtin", "macro", "tag"], style: { color: "#DBE4EE" } },
+        { types: ["number", "boolean", "constant", "symbol", "lifetime"], style: { color: "#FF9F7A" } },
+        { types: ["punctuation", "operator", "namespace"], style: { color: "#8796A5", opacity: 1 } },
     ],
 };
 

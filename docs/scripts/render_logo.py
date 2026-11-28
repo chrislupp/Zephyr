@@ -97,23 +97,22 @@ MARK = dict(top=16, bot=84, chord=27, bar=2.8, rise=6.5, gap=0.55, swell=0.9, lo
 ICON = dict(top=18, bot=82, chord=32, bar=6.0, rise=7.0, gap=1.3, swell=0.6, load=LOAD_ICON)
 X_LEFT, X_RIGHT = 4.0, 96.0
 
-VIRIDIS = [
-    (0.0, (68, 1, 84)), (0.13, (71, 44, 122)), (0.25, (59, 81, 139)),
-    (0.38, (44, 113, 142)), (0.5, (33, 144, 141)), (0.63, (39, 173, 129)),
-    (0.75, (92, 200, 99)), (0.88, (170, 220, 50)), (1.0, (253, 231, 37)),
+ICE = [
+    (0.0, (12, 26, 58)), (0.2, (22, 53, 122)), (0.4, (31, 85, 196)),
+    (0.6, (63, 140, 255)), (0.8, (134, 192, 255)), (1.0, (214, 235, 255)),
 ]
 # Only the part of the map that stays clear of the ground it sits on: no deep
-# purple on graphite, no pale yellow-green on white.
-SLICE = {"dark": (0.30, 0.92), "light": (0.22, 0.80)}
+# navy on graphite, no pale ice on white.
+SLICE = {"dark": (0.32, 1.0), "light": (0.18, 0.78)}
 
 
-def viridis(t):
+def colour(t):
     t = min(max(t, 0.0), 1.0)
-    for (t0, c0), (t1, c1) in zip(VIRIDIS, VIRIDIS[1:]):
+    for (t0, c0), (t1, c1) in zip(ICE, ICE[1:]):
         if t <= t1:
             f = (t - t0) / (t1 - t0)
             return "#%02x%02x%02x" % tuple(round(a + (b - a) * f) for a, b in zip(c0, c1))
-    return "#fde725"
+    return "#d6ebff"
 
 
 def path(points):
@@ -171,7 +170,7 @@ def mark(cut, ink, ground, uid, mono=False):
             ca, cb = c / nc, (c + 1) / nc
             quad = [(leading(ya) + chord * ca, ya), (leading(ya) + chord * cb, ya),
                     (leading(yb) + chord * cb, yb), (leading(yb) + chord * ca, yb)]
-            fill = ink if mono else viridis(lo + (hi - lo) * load[j][c])
+            fill = ink if mono else colour(lo + (hi - lo) * load[j][c])
             body.append(f'<path d="{path(inset(quad, cut["gap"]))}" fill="{fill}"/>')
     top_bar = bar(trailing(top) + 8, top, X_LEFT, cut["bar"], cut["rise"], +1, cut["swell"])
     bottom_bar = bar(leading(bot) - 8, bot, X_RIGHT, cut["bar"], cut["rise"], -1, cut["swell"])

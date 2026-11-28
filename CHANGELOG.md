@@ -146,6 +146,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The documentation's accent is now an engineering blue instead of a viridis
+  teal-green, and code listings use a calmer scheme: keywords in the accent,
+  names in plain ink, strings and literals in two warm tones.
+- The documentation's colour map is now an ice map, deep navy to pale ice,
+  instead of viridis, so nothing on the site is green. It colours the start
+  page's renders, the colour bar, the progress bar and the logo's lattice.
 - The documentation site has a new design and a start page. The site root
   now shows Zephyr's own solution on the uCRM transport wing, coloured by
   panel loading, with Get started and the install command, followed by three
