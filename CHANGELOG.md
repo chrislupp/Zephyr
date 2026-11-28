@@ -31,6 +31,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   accompanying DoD disclaimers, in the README and in the header of every Rust
   and Python source file. Source headers now also carry the GPL notice, which
   only `src/lib.rs` had before.
+- A logo: a Z whose diagonal is a swept vortex lattice, each panel filled
+  with Zephyr's own solution of that shape, between two thin swept bars. It
+  replaces the favicon and the navbar's colour chip, heads the README, and is
+  the rustdoc logo. `docs/scripts/render_logo.py` regenerates every variant
+  (mark, icon cut, one-colour, lockups, favicon and app icons) and records
+  how the panel loads were solved.
+- An "Origins" section in the README and on the documentation's Copyright and
+  License page. It credits AVL and OptVL: Zephyr started as an AVL port that
+  took OptVL's pared-down library structure as its starting point.
 - A shape-optimization example, `examples/chord_optimization.py`. It minimizes
   far-field induced drag over the section chords of a rectangular wing at fixed
   lift and planform area, using IPOPT through OpenMDAO against the `philote`
@@ -137,6 +146,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The documentation's accent is now an engineering blue instead of a viridis
+  teal-green, and code listings use a calmer scheme: keywords in the accent,
+  names in plain ink, strings and literals in two warm tones.
+- The documentation's colour map is now an ice map, deep navy to pale ice,
+  instead of viridis, so nothing on the site is green. It colours the start
+  page's renders, the colour bar, the progress bar and the logo's lattice.
 - The documentation site has a new design and a start page. The site root
   now shows Zephyr's own solution on the uCRM transport wing, coloured by
   panel loading, with Get started and the install command, followed by three

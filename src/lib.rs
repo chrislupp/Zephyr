@@ -23,6 +23,10 @@
 */
 
 #![forbid(unsafe_code)]
+#![doc(
+    html_logo_url = "https://raw.githubusercontent.com/chrislupp/Zephyr/main/docs/static/img/logo/zephyr-app-icon-512.png",
+    html_favicon_url = "https://raw.githubusercontent.com/chrislupp/Zephyr/main/docs/static/img/favicon.svg"
+)]
 #![doc = include_str!("../README.md")]
 
 //! # Conventions

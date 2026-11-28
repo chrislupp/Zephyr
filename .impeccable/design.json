@@ -141,8 +141,8 @@
       },
       "accent": {
         "role": "primary",
-        "displayName": "Viridis Teal",
-        "canonical": "#4fd1a5",
+        "displayName": "Engineering Blue",
+        "canonical": "#5ea8ff",
         "tonalRamp": [
           "#001306",
           "#00311c",
@@ -156,8 +156,8 @@
       },
       "accent-ink": {
         "role": "primary",
-        "displayName": "Viridis Teal Ink",
-        "canonical": "#6fdcb6",
+        "displayName": "Engineering Blue Ink",
+        "canonical": "#8cc2ff",
         "tonalRamp": [
           "#001207",
           "#00301e",
@@ -171,8 +171,8 @@
       },
       "accent-soft": {
         "role": "primary",
-        "displayName": "Teal Wash",
-        "canonical": "rgba(79, 209, 165, 0.1)",
+        "displayName": "Blue Wash",
+        "canonical": "rgba(80, 130, 255, 0.16)",
         "tonalRamp": [
           "#001306",
           "#00311c",
@@ -186,8 +186,8 @@
       },
       "select": {
         "role": "primary",
-        "displayName": "Teal Selection",
-        "canonical": "rgba(79, 209, 165, 0.26)",
+        "displayName": "Blue Selection",
+        "canonical": "rgba(94, 168, 255, 0.26)",
         "tonalRamp": [
           "#001306",
           "#00311c",
@@ -351,8 +351,8 @@
       },
       "accent-light": {
         "role": "primary",
-        "displayName": "Deep Viridis Teal (light)",
-        "canonical": "#0f7a69",
+        "displayName": "Deep Blue (light)",
+        "canonical": "#1d5fc9",
         "tonalRamp": [
           "#00110b",
           "#002e25",
@@ -366,8 +366,8 @@
       },
       "accent-ink-light": {
         "role": "primary",
-        "displayName": "Deep Viridis Teal Ink (light)",
-        "canonical": "#0b5e51",
+        "displayName": "Deep Blue Ink (light)",
+        "canonical": "#174ea6",
         "tonalRamp": [
           "#00100b",
           "#002d25",
@@ -381,8 +381,8 @@
       },
       "accent-soft-light": {
         "role": "primary",
-        "displayName": "Teal Wash (light)",
-        "canonical": "rgba(15, 122, 105, 0.1)",
+        "displayName": "Blue Wash (light)",
+        "canonical": "rgba(29, 80, 220, 0.1)",
         "tonalRamp": [
           "#00110b",
           "#002e25",
@@ -396,8 +396,8 @@
       },
       "select-light": {
         "role": "primary",
-        "displayName": "Teal Selection (light)",
-        "canonical": "rgba(33, 144, 141, 0.22)",
+        "displayName": "Blue Selection (light)",
+        "canonical": "rgba(29, 95, 201, 0.2)",
         "tonalRamp": [
           "#001110",
           "#002e2d",
@@ -409,139 +409,94 @@
           "#ccf9f6"
         ]
       },
-      "viridis-00": {
+      "ice-00": {
         "role": "tertiary",
-        "displayName": "Viridis 00%",
-        "canonical": "#440154",
+        "displayName": "Ice 00%",
+        "canonical": "#0c1a3a",
         "tonalRamp": [
-          "#16011d",
-          "#361340",
-          "#592c66",
-          "#7e478f",
-          "#a268b3",
-          "#c18fd0",
-          "#e1b8ee",
-          "#ffe1ff"
+          "#040914",
+          "#070e20",
+          "#09142c",
+          "#0c1a3a",
+          "#49536b",
+          "#798193",
+          "#aaafba",
+          "#dbdde1"
         ]
       },
-      "viridis-13": {
+      "ice-20": {
         "role": "tertiary",
-        "displayName": "Viridis 13%",
-        "canonical": "#472c7a",
+        "displayName": "Ice 20%",
+        "canonical": "#16357a",
         "tonalRamp": [
-          "#0e0422",
-          "#291a47",
-          "#473570",
-          "#67519c",
-          "#8873c1",
-          "#aa98dd",
-          "#cdbff9",
-          "#f1e7ff"
+          "#08132b",
+          "#0c1d43",
+          "#10285c",
+          "#16357a",
+          "#50689b",
+          "#7f90b6",
+          "#adb8d0",
+          "#dce1eb"
         ]
       },
-      "viridis-25": {
+      "ice-40": {
         "role": "tertiary",
-        "displayName": "Viridis 25%",
-        "canonical": "#3b518b",
+        "displayName": "Ice 40%",
+        "canonical": "#1f55c4",
         "tonalRamp": [
-          "#04091f",
-          "#172344",
-          "#2f406b",
-          "#495f96",
-          "#6981ba",
-          "#8fa4d7",
-          "#b6c9f3",
-          "#e0eeff"
+          "#0b1e45",
+          "#112f6c",
+          "#174093",
+          "#1f55c4",
+          "#5780d3",
+          "#84a2df",
+          "#b1c4ea",
+          "#dde6f6"
         ]
       },
-      "viridis-38": {
+      "ice-60": {
         "role": "tertiary",
-        "displayName": "Viridis 38%",
-        "canonical": "#2c718e",
+        "displayName": "Ice 60%",
+        "canonical": "#3f8cff",
         "tonalRamp": [
-          "#000e18",
-          "#002939",
-          "#14485d",
-          "#2b6984",
-          "#4e8ba7",
-          "#7badc5",
-          "#a7d0e5",
-          "#d4f4ff"
+          "#163159",
+          "#234d8c",
+          "#2f69bf",
+          "#3f8cff",
+          "#6fa9ff",
+          "#95c0ff",
+          "#bcd7ff",
+          "#e2eeff"
         ]
       },
-      "viridis-50": {
+      "ice-80": {
         "role": "tertiary",
-        "displayName": "Viridis 50%",
-        "canonical": "#21908d",
+        "displayName": "Ice 80%",
+        "canonical": "#86c0ff",
         "tonalRamp": [
-          "#001110",
-          "#002e2d",
-          "#004e4c",
-          "#00706e",
-          "#349390",
-          "#6bb4b1",
-          "#9cd6d3",
-          "#ccf9f6"
+          "#2f4359",
+          "#4a6a8c",
+          "#6490bf",
+          "#86c0ff",
+          "#a4d0ff",
+          "#bcdcff",
+          "#d5e9ff",
+          "#edf6ff"
         ]
       },
-      "viridis-63": {
+      "ice-100": {
         "role": "tertiary",
-        "displayName": "Viridis 63%",
-        "canonical": "#27ad81",
+        "displayName": "Ice 100%",
+        "canonical": "#d6ebff",
         "tonalRamp": [
-          "#001205",
-          "#00311b",
-          "#005235",
-          "#007650",
-          "#1c9971",
-          "#61b996",
-          "#95dbbc",
-          "#c7fde4"
-        ]
-      },
-      "viridis-75": {
-        "role": "tertiary",
-        "displayName": "Viridis 75%",
-        "canonical": "#5cc863",
-        "tonalRamp": [
-          "#001300",
-          "#003100",
-          "#005302",
-          "#007719",
-          "#359a3f",
-          "#6bbb6e",
-          "#9cdc9d",
-          "#ccfecc"
-        ]
-      },
-      "viridis-88": {
-        "role": "tertiary",
-        "displayName": "Viridis 88%",
-        "canonical": "#aadc32",
-        "tonalRamp": [
-          "#041000",
-          "#172d00",
-          "#2f4d00",
-          "#497000",
-          "#699300",
-          "#8fb53e",
-          "#b6d77c",
-          "#dffab4"
-        ]
-      },
-      "viridis-100": {
-        "role": "tertiary",
-        "displayName": "Viridis 100%",
-        "canonical": "#fde725",
-        "tonalRamp": [
-          "#140900",
-          "#322400",
-          "#534100",
-          "#766100",
-          "#988300",
-          "#b8a71a",
-          "#d8cc6c",
-          "#faf2aa"
+          "#4b5259",
+          "#76818c",
+          "#a0b0bf",
+          "#d6ebff",
+          "#e0f0ff",
+          "#e8f4ff",
+          "#f1f8ff",
+          "#f9fcff"
         ]
       },
       "caution": {
@@ -577,7 +532,7 @@
       "listing-keyword": {
         "role": "neutral",
         "displayName": "Listing Keyword",
-        "canonical": "#c4a7f5",
+        "canonical": "#8cc2ff",
         "tonalRamp": [
           "#0f041e",
           "#2b1b42",
@@ -592,7 +547,7 @@
       "listing-string": {
         "role": "neutral",
         "displayName": "Listing String",
-        "canonical": "#6fdcb6",
+        "canonical": "#f3c48a",
         "tonalRamp": [
           "#001207",
           "#00301e",
@@ -607,7 +562,7 @@
       "listing-name": {
         "role": "neutral",
         "displayName": "Listing Name",
-        "canonical": "#8fc3ff",
+        "canonical": "#dbe4ee",
         "tonalRamp": [
           "#000b1f",
           "#0a2643",
@@ -622,7 +577,7 @@
       "listing-literal": {
         "role": "neutral",
         "displayName": "Listing Literal",
-        "canonical": "#f2c46d",
+        "canonical": "#ff9f7a",
         "tonalRamp": [
           "#170700",
           "#372000",
@@ -637,7 +592,7 @@
       "listing-punctuation": {
         "role": "neutral",
         "displayName": "Listing Punctuation",
-        "canonical": "#a9b6c3",
+        "canonical": "#8796a5",
         "tonalRamp": [
           "#080c10",
           "#1f262c",
@@ -667,7 +622,7 @@
       "listing-keyword-light": {
         "role": "neutral",
         "displayName": "Listing Keyword (Light)",
-        "canonical": "#6b2fa3",
+        "canonical": "#1d5fc9",
         "tonalRamp": [
           "#140028",
           "#310e50",
@@ -682,7 +637,7 @@
       "listing-string-light": {
         "role": "neutral",
         "displayName": "Listing String (Light)",
-        "canonical": "#0b6b4f",
+        "canonical": "#8a5200",
         "tonalRamp": [
           "#001107",
           "#002e1f",
@@ -697,7 +652,7 @@
       "listing-name-light": {
         "role": "neutral",
         "displayName": "Listing Name (Light)",
-        "canonical": "#1f55b5",
+        "canonical": "#0d1520",
         "tonalRamp": [
           "#00062c",
           "#032056",
@@ -712,7 +667,7 @@
       "listing-literal-light": {
         "role": "neutral",
         "displayName": "Listing Literal (Light)",
-        "canonical": "#9a4a00",
+        "canonical": "#b3411a",
         "tonalRamp": [
           "#1e0200",
           "#421600",
@@ -845,9 +800,9 @@
     ],
     "gradients": [
       {
-        "name": "viridis",
-        "value": "linear-gradient(90deg, #440154, #472c7a, #3b518b, #2c718e, #21908d, #27ad81, #5cc863, #aadc32, #fde725)",
-        "purpose": "--z-viridis: colour bar, brand chip, progress bar."
+        "name": "ice",
+        "value": "linear-gradient(90deg, #0c1a3a, #16357a, #1f55c4, #3f8cff, #86c0ff, #d6ebff)",
+        "purpose": "--z-map: colour bar, progress bar; its stops fill the logo's lattice."
       },
       {
         "name": "result-window",
@@ -878,7 +833,7 @@
       "refersTo": "button-primary",
       "description": "The filled near-white action laid over the dark result window: Get started.",
       "html": "<div class=\"ds-window\"><a class=\"ds-btn-primary\" href=\"#\">Get started</a></div>",
-      "css": ".ds-window{background:radial-gradient(120% 90% at 62% 58%,#16202b 0%,#0a0e13 70%);padding:24px;border-radius:8px}.ds-btn-primary{display:inline-flex;align-items:center;min-height:3rem;padding:0 1.25rem;border-radius:10px;background:#e6edf3;color:#0a0e13;font-family:\"Host Grotesk\",ui-sans-serif,system-ui,sans-serif;font-size:1rem;font-weight:600;text-decoration:none;transition:background-color 150ms cubic-bezier(0.2, 0.8, 0.2, 1),color 150ms cubic-bezier(0.2, 0.8, 0.2, 1)}.ds-btn-primary:hover{background:#ffffff}.ds-btn-primary:focus-visible{outline:2px solid #4fd1a5;outline-offset:2px}"
+      "css": ".ds-window{background:radial-gradient(120% 90% at 62% 58%,#16202b 0%,#0a0e13 70%);padding:24px;border-radius:8px}.ds-btn-primary{display:inline-flex;align-items:center;min-height:3rem;padding:0 1.25rem;border-radius:10px;background:#e6edf3;color:#0a0e13;font-family:\"Host Grotesk\",ui-sans-serif,system-ui,sans-serif;font-size:1rem;font-weight:600;text-decoration:none;transition:background-color 150ms cubic-bezier(0.2, 0.8, 0.2, 1),color 150ms cubic-bezier(0.2, 0.8, 0.2, 1)}.ds-btn-primary:hover{background:#ffffff}.ds-btn-primary:focus-visible{outline:2px solid #5ea8ff;outline-offset:2px}"
     },
     {
       "name": "Install Button",
@@ -886,7 +841,7 @@
       "refersTo": "button-install",
       "description": "The install command as an outlined mono button that copies on click.",
       "html": "<div class=\"ds-window\"><button class=\"ds-btn-install\" type=\"button\"><code>cargo add zephyr-vlm</code><span class=\"ds-copy\">Copy</span></button></div>",
-      "css": ".ds-window{background:#0a0e13;padding:24px;border-radius:8px}.ds-btn-install{display:inline-flex;align-items:center;gap:.75rem;min-height:3rem;padding:0 1.25rem;border:1px solid #2c3a48;border-radius:10px;background:rgba(18,26,35,.8);color:#e6edf3;font-family:\"Host Grotesk\",ui-sans-serif,system-ui,sans-serif;font-weight:500;cursor:pointer;transition:border-color 150ms cubic-bezier(0.2, 0.8, 0.2, 1)}.ds-btn-install code{font-family:\"Red Hat Mono\",ui-monospace,monospace;font-size:.9375rem;color:#e6edf3}.ds-copy{padding-left:.75rem;border-left:1px solid #2c3a48;font-size:.8125rem;color:#8796a5}.ds-btn-install:hover{border-color:#8796a5}.ds-btn-install:focus-visible{outline:2px solid #4fd1a5;outline-offset:2px}"
+      "css": ".ds-window{background:#0a0e13;padding:24px;border-radius:8px}.ds-btn-install{display:inline-flex;align-items:center;gap:.75rem;min-height:3rem;padding:0 1.25rem;border:1px solid #2c3a48;border-radius:10px;background:rgba(18,26,35,.8);color:#e6edf3;font-family:\"Host Grotesk\",ui-sans-serif,system-ui,sans-serif;font-weight:500;cursor:pointer;transition:border-color 150ms cubic-bezier(0.2, 0.8, 0.2, 1)}.ds-btn-install code{font-family:\"Red Hat Mono\",ui-monospace,monospace;font-size:.9375rem;color:#e6edf3}.ds-copy{padding-left:.75rem;border-left:1px solid #2c3a48;font-size:.8125rem;color:#8796a5}.ds-btn-install:hover{border-color:#8796a5}.ds-btn-install:focus-visible{outline:2px solid #5ea8ff;outline-offset:2px}"
     },
     {
       "name": "Secondary Button",
@@ -894,15 +849,15 @@
       "refersTo": "button-secondary",
       "description": "Outlined themed action below the result window: API reference.",
       "html": "<a class=\"ds-btn-secondary\" href=\"#\">API reference</a>",
-      "css": ".ds-btn-secondary{display:inline-flex;align-items:center;min-height:3rem;padding:0 1.25rem;border:1px solid var(--z-line-strong,#2c3a48);border-radius:10px;color:var(--z-ink,#e6edf3);font-family:\"Host Grotesk\",ui-sans-serif,system-ui,sans-serif;font-size:1rem;font-weight:600;text-decoration:none;transition:border-color 150ms cubic-bezier(0.2, 0.8, 0.2, 1)}.ds-btn-secondary:hover{border-color:var(--z-ink-3,#8796a5)}.ds-btn-secondary:focus-visible{outline:2px solid var(--z-accent,#4fd1a5);outline-offset:2px}"
+      "css": ".ds-btn-secondary{display:inline-flex;align-items:center;min-height:3rem;padding:0 1.25rem;border:1px solid var(--z-line-strong,#2c3a48);border-radius:10px;color:var(--z-ink,#e6edf3);font-family:\"Host Grotesk\",ui-sans-serif,system-ui,sans-serif;font-size:1rem;font-weight:600;text-decoration:none;transition:border-color 150ms cubic-bezier(0.2, 0.8, 0.2, 1)}.ds-btn-secondary:hover{border-color:var(--z-ink-3,#8796a5)}.ds-btn-secondary:focus-visible{outline:2px solid var(--z-accent,#5ea8ff);outline-offset:2px}"
     },
     {
       "name": "Rail",
       "kind": "nav",
       "refersTo": "menu-link-active",
-      "description": "The doc sidebar: category head, links, the active page on the teal wash.",
+      "description": "The doc sidebar: category head, links, the active page on the blue wash.",
       "html": "<nav class=\"ds-rail\"><div class=\"ds-rail-head\">Guide</div><a class=\"ds-rail-link\" href=\"#\">Loads</a><a class=\"ds-rail-link ds-active\" href=\"#\">Stability analysis</a><a class=\"ds-rail-link\" href=\"#\">Trim</a></nav>",
-      "css": ".ds-rail{width:16rem;padding:.75rem .5rem;background:var(--z-ground,#0a0e13);border-right:1px solid var(--z-line,#1f2a35);font-family:\"Host Grotesk\",ui-sans-serif,system-ui,sans-serif;font-size:.9375rem}.ds-rail-head{padding:.375rem .75rem;font-size:.8125rem;font-weight:600;color:var(--z-ink,#e6edf3)}.ds-rail-link{display:block;padding:.375rem .75rem;border-radius:6px;line-height:1.35;color:var(--z-ink-2,#a9b6c3);text-decoration:none;transition:color 150ms cubic-bezier(0.2, 0.8, 0.2, 1)}.ds-rail-link:hover{background:var(--z-raised,#161e27)}.ds-rail-link.ds-active{background:var(--z-accent-soft,rgba(79,209,165,.1));color:var(--z-accent-ink,#6fdcb6);font-weight:600}.ds-rail-link:focus-visible{outline:2px solid var(--z-accent,#4fd1a5);outline-offset:2px}"
+      "css": ".ds-rail{width:16rem;padding:.75rem .5rem;background:var(--z-ground,#0a0e13);border-right:1px solid var(--z-line,#1f2a35);font-family:\"Host Grotesk\",ui-sans-serif,system-ui,sans-serif;font-size:.9375rem}.ds-rail-head{padding:.375rem .75rem;font-size:.8125rem;font-weight:600;color:var(--z-ink,#e6edf3)}.ds-rail-link{display:block;padding:.375rem .75rem;border-radius:6px;line-height:1.35;color:var(--z-ink-2,#a9b6c3);text-decoration:none;transition:color 150ms cubic-bezier(0.2, 0.8, 0.2, 1)}.ds-rail-link:hover{background:var(--z-raised,#161e27)}.ds-rail-link.ds-active{background:var(--z-accent-soft,rgba(80,130,255,.16));color:var(--z-accent-ink,#8cc2ff);font-weight:600}.ds-rail-link:focus-visible{outline:2px solid var(--z-accent,#5ea8ff);outline-offset:2px}"
     },
     {
       "name": "Code Block",
@@ -910,7 +865,7 @@
       "refersTo": "code-block",
       "description": "A titled Rust listing on the surface colour with a 1px rule and no shadow.",
       "html": "<div class=\"ds-code\"><div class=\"ds-code-title\">main.rs</div><pre><code><span class=\"k\">let</span> lift = TotalDerivative::<span class=\"f\">compute</span>(&amp;solver, &amp;condition, AeroOutput::Lift)?;\n<span class=\"f\">println!</span>(<span class=\"s\">\"dCL/dalpha = {}\"</span>, lift.by_alpha);</code></pre></div>",
-      "css": ".ds-code{border:1px solid var(--z-line,#1f2a35);border-radius:8px;background:#10161d;overflow:hidden}.ds-code-title{padding:.5rem 1.125rem;border-bottom:1px solid var(--z-line,#1f2a35);font-family:\"Host Grotesk\",ui-sans-serif,sans-serif;font-size:.8125rem;font-weight:600;color:#a9b6c3}.ds-code pre{margin:0;padding:1.125rem;overflow-x:auto}.ds-code code{font-family:\"Red Hat Mono\",ui-monospace,monospace;font-size:.875rem;line-height:1.65;color:#e6edf3;font-variant-ligatures:none}.ds-code .k{color:#c4a7f5}.ds-code .f{color:#8fc3ff}.ds-code .s{color:#6fdcb6}"
+      "css": ".ds-code{border:1px solid var(--z-line,#1f2a35);border-radius:8px;background:#10161d;overflow:hidden}.ds-code-title{padding:.5rem 1.125rem;border-bottom:1px solid var(--z-line,#1f2a35);font-family:\"Host Grotesk\",ui-sans-serif,sans-serif;font-size:.8125rem;font-weight:600;color:#a9b6c3}.ds-code pre{margin:0;padding:1.125rem;overflow-x:auto}.ds-code code{font-family:\"Red Hat Mono\",ui-monospace,monospace;font-size:.875rem;line-height:1.65;color:#e6edf3;font-variant-ligatures:none}.ds-code .k{color:#c4a7f5}.ds-code .f{color:#8fc3ff}.ds-code .s{color:#8cc2ff}"
     },
     {
       "name": "Table",
@@ -926,7 +881,7 @@
       "refersTo": "alert",
       "description": "An admonition: surface fill, 1px strong rule, no shadow; caution amber for warnings.",
       "html": "<div class=\"ds-note\"><div class=\"ds-note-head\">NOTE</div><p>Twist and incidence are degrees; flight angles are <a href=\"#\">radians</a>.</p></div><div class=\"ds-note ds-warn\"><div class=\"ds-note-head\">WARNING</div><p>Released snapshots are frozen.</p></div>",
-      "css": ".ds-note{max-width:42rem;margin-bottom:12px;padding:1rem;border:1px solid var(--z-line-strong,#2c3a48);border-radius:8px;background:var(--z-surface,#10161d);color:var(--z-ink,#e6edf3);font-family:\"Host Grotesk\",ui-sans-serif,sans-serif}.ds-warn{border-color:#b7791f}.ds-note-head{font-size:.8125rem;font-weight:600;letter-spacing:.02em}.ds-note p{margin:.5rem 0 0}.ds-note a{color:var(--z-accent-ink,#6fdcb6);text-decoration:underline}"
+      "css": ".ds-note{max-width:42rem;margin-bottom:12px;padding:1rem;border:1px solid var(--z-line-strong,#2c3a48);border-radius:8px;background:var(--z-surface,#10161d);color:var(--z-ink,#e6edf3);font-family:\"Host Grotesk\",ui-sans-serif,sans-serif}.ds-warn{border-color:#b7791f}.ds-note-head{font-size:.8125rem;font-weight:600;letter-spacing:.02em}.ds-note p{margin:.5rem 0 0}.ds-note a{color:var(--z-accent-ink,#8cc2ff);text-decoration:underline}"
     },
     {
       "name": "Pager Link",
@@ -934,31 +889,31 @@
       "refersTo": "pager-link",
       "description": "Next/previous page box whose border turns accent on hover.",
       "html": "<a class=\"ds-pager\" href=\"#\"><span class=\"ds-pager-sub\">Next</span><span class=\"ds-pager-label\">Stability analysis</span></a>",
-      "css": ".ds-pager{display:flex;flex-direction:column;gap:.25rem;padding:1rem;border:1px solid var(--z-line,#1f2a35);border-radius:8px;background:var(--z-surface,#10161d);text-decoration:none;font-family:\"Host Grotesk\",ui-sans-serif,sans-serif;transition:border-color 150ms cubic-bezier(0.2, 0.8, 0.2, 1)}.ds-pager:hover{border-color:var(--z-accent,#4fd1a5)}.ds-pager:focus-visible{outline:2px solid var(--z-accent,#4fd1a5);outline-offset:2px}.ds-pager-sub{font-size:.8125rem;color:var(--z-ink-3,#8796a5)}.ds-pager-label{font-weight:600;color:var(--z-accent-ink,#6fdcb6)}"
+      "css": ".ds-pager{display:flex;flex-direction:column;gap:.25rem;padding:1rem;border:1px solid var(--z-line,#1f2a35);border-radius:8px;background:var(--z-surface,#10161d);text-decoration:none;font-family:\"Host Grotesk\",ui-sans-serif,sans-serif;transition:border-color 150ms cubic-bezier(0.2, 0.8, 0.2, 1)}.ds-pager:hover{border-color:var(--z-accent,#5ea8ff)}.ds-pager:focus-visible{outline:2px solid var(--z-accent,#5ea8ff);outline-offset:2px}.ds-pager-sub{font-size:.8125rem;color:var(--z-ink-3,#8796a5)}.ds-pager-label{font-weight:600;color:var(--z-accent-ink,#8cc2ff)}"
     },
     {
       "name": "Readouts and Colour Bar",
       "kind": "custom",
       "refersTo": "colour-bar",
-      "description": "The result window's bottom strip: mono solver readouts and the viridis panel-loading colour bar.",
+      "description": "The result window's bottom strip: mono solver readouts and the ice-map panel-loading colour bar.",
       "html": "<dl class=\"ds-readouts\"><div><dt>C<sub>L</sub></dt><dd>0.1723</dd></div><div><dt>C<sub>Di</sub></dt><dd>0.00340</dd></div><div class=\"ds-scale\"><dt>Panel loading ΔC<sub>p</sub></dt><dd><i class=\"ds-ramp\"></i><span class=\"ds-ticks\"><span>0</span><span>0.5</span><span>≥ 1.0</span></span></dd></div></dl>",
-      "css": ".ds-readouts{display:flex;flex-wrap:wrap;align-items:flex-end;gap:1.5rem 3rem;margin:0;padding:24px;border-radius:8px;background:#0a0e13;font-family:\"Host Grotesk\",ui-sans-serif,sans-serif}.ds-readouts dt{font-size:.8125rem;color:#8796a5}.ds-readouts dd{margin:.375rem 0 0;font-family:\"Red Hat Mono\",ui-monospace,monospace;font-size:1.25rem;font-weight:500;color:#e6edf3}.ds-scale{margin-left:auto;width:19rem}.ds-ramp{display:block;height:8px;margin:.5rem 0 .375rem;border-radius:4px;background:linear-gradient(90deg,#440154,#472c7a,#3b518b,#2c718e,#21908d,#27ad81,#5cc863,#aadc32,#fde725)}.ds-ticks{display:flex;justify-content:space-between;font-family:\"Host Grotesk\",ui-sans-serif,sans-serif;font-size:.75rem;color:#8796a5}"
+      "css": ".ds-readouts{display:flex;flex-wrap:wrap;align-items:flex-end;gap:1.5rem 3rem;margin:0;padding:24px;border-radius:8px;background:#0a0e13;font-family:\"Host Grotesk\",ui-sans-serif,sans-serif}.ds-readouts dt{font-size:.8125rem;color:#8796a5}.ds-readouts dd{margin:.375rem 0 0;font-family:\"Red Hat Mono\",ui-monospace,monospace;font-size:1.25rem;font-weight:500;color:#e6edf3}.ds-scale{margin-left:auto;width:19rem}.ds-ramp{display:block;height:8px;margin:.5rem 0 .375rem;border-radius:4px;background:linear-gradient(90deg,#0c1a3a,#16357a,#1f55c4,#3f8cff,#86c0ff,#d6ebff)}.ds-ticks{display:flex;justify-content:space-between;font-family:\"Host Grotesk\",ui-sans-serif,sans-serif;font-size:.75rem;color:#8796a5}"
     },
     {
       "name": "Brand Mark",
       "kind": "custom",
       "refersTo": "brand-mark",
-      "description": "The navbar brand: a viridis chip, then the name.",
+      "description": "The navbar brand: the logo's icon cut (a Z whose diagonal is a solved vortex lattice), then the name.",
       "html": "<a class=\"ds-brand\" href=\"#\">Zephyr</a>",
-      "css": ".ds-brand{display:inline-flex;align-items:center;font-family:\"Host Grotesk\",ui-sans-serif,sans-serif;font-size:1.1875rem;font-weight:650;letter-spacing:-.02em;color:var(--z-ink,#e6edf3);text-decoration:none}.ds-brand::before{content:\"\";width:1.25rem;height:1.25rem;margin-right:.625rem;border-radius:5px;background:linear-gradient(90deg,#440154,#472c7a,#3b518b,#2c718e,#21908d,#27ad81,#5cc863,#aadc32,#fde725)}.ds-brand:focus-visible{outline:2px solid var(--z-accent,#4fd1a5);outline-offset:2px;border-radius:4px}"
+      "css": ".ds-brand{display:inline-flex;align-items:center;font-family:\"Host Grotesk\",ui-sans-serif,sans-serif;font-size:1.1875rem;font-weight:650;letter-spacing:-.02em;color:var(--z-ink,#e6edf3);text-decoration:none}.ds-brand::before{content:\"\";width:1.75rem;height:1.4rem;margin-right:.625rem;background:url(docs/static/img/logo/zephyr-icon-dark.svg) center/contain no-repeat}.ds-brand:focus-visible{outline:2px solid var(--z-accent,#5ea8ff);outline-offset:2px;border-radius:4px}"
     }
   ],
   "narrative": {
     "northStar": "The Post-processor",
-    "overview": "**Creative North Star: \"The Post-processor\"**\n\nThe site is a post-processor's result window. The ground is graphite, the ink is near-white, and the only saturated colour is the viridis colour map that Zephyr's own solutions are coloured with: the data's colour bar, from which the single accent, a viridis teal-green, is drawn for links and the reader's current place. Dark is the default (`colorMode.defaultMode: \"dark\"`, `respectPrefersColorScheme: false`); light is the variant, the same structure on a cool white ground, offered by the navbar switch.\n\nThe start page opens on one result: the uCRM transport wing, panelled and solved by Zephyr, filling a dark viewport with the offer laid over it, then three capabilities each shown by real output, then one listing. Doc pages keep the standard Docusaurus structure (rail, page, on-page contents) in the same palette. Density is a reference tool's: compact chrome, quiet 1px cool borders, prose held to a reading measure, and figures, tables and code allowed full width.\n\nDepth comes from tone, not shadow. Surfaces step from ground to surface to raised; nothing glows. Motion is a 150ms colour or border change, plus one resolve on the start page where the solution fades in over its own panel mesh.",
+    "overview": "**Creative North Star: \"The Post-processor\"**\n\nThe site is a post-processor's result window. The ground is graphite, the ink is near-white, and the saturated colour is the ice colour map that Zephyr's own solutions are coloured with, navy to pale ice: the data's colour bar, and a single non-data accent, an engineering blue, for links and the reader's current place. Dark is the default (`colorMode.defaultMode: \"dark\"`, `respectPrefersColorScheme: false`); light is the variant, the same structure on a cool white ground, offered by the navbar switch.\n\nThe start page opens on one result: the uCRM transport wing, panelled and solved by Zephyr, filling a dark viewport with the offer laid over it, then three capabilities each shown by real output, then one listing. Doc pages keep the standard Docusaurus structure (rail, page, on-page contents) in the same palette. Density is a reference tool's: compact chrome, quiet 1px cool borders, prose held to a reading measure, and figures, tables and code allowed full width.\n\nDepth comes from tone, not shadow. Surfaces step from ground to surface to raised; nothing glows. Motion is a 150ms colour or border change, plus one resolve on the start page where the solution fades in over its own panel mesh.",
     "keyCharacteristics": [
-      "Graphite ground, near-white ink, viridis as the one saturated family.",
-      "One accent, a viridis teal-green, for links, active rail entries, focus rings and the caret.",
+      "Graphite ground, near-white ink, blue as the one saturated family: the ice map for data, the engineering blue for interaction. No green.",
+      "One accent, an engineering blue, for links, active rail entries, focus rings and the caret. It is the only saturated colour that is not data.",
       "Host Grotesk for text and headings; Red Hat Mono for code and numeric readouts.",
       "Small radii (4 to 12px), 1px cool borders, flat surfaces.",
       "Every image is the library's own output, rendered from a solved case.",
@@ -967,12 +922,12 @@
     "rules": [
       {
         "name": "The Colour Bar Rule",
-        "body": "Outside code listings and the caution border, the only saturated colour on any page is viridis: the map itself on data, and the one teal accent drawn from it. A new hue needs a data reason.",
+        "body": "Outside code listings and the caution border, the saturated colours on any page are the ice map, reserved for data and the logo's lattice, and the one engineering-blue accent for navigation and interaction. A new hue needs a data reason.",
         "section": "colors"
       },
       {
         "name": "The Result Window Rule",
-        "body": "The start page's hero and the three capability visuals are dark in both themes. Their renders carry pale wake lines and viridis polygons on a transparent ground that only read on graphite, so the hero pins its own palette (`--h-ground`, `--h-ink`, and so on, equal to the dark tokens) and the navbar over it is forced to dark ink. Everything outside those frames follows the theme.",
+        "body": "The start page's hero and the three capability visuals are dark in both themes. Their renders carry pale wake lines and ice-map polygons on a transparent ground that only read on graphite, so the hero pins its own palette (`--h-ground`, `--h-ink`, and so on, equal to the dark tokens) and the navbar over it is forced to dark ink. Everything outside those frames follows the theme.",
         "section": "colors"
       },
       {
@@ -993,7 +948,7 @@
     ],
     "dos": [
       "Do take every colour from the `--z-*` tokens so both themes follow; hard-code hexes only inside the dark-in-both-themes result window and capability visuals.",
-      "Do keep viridis for data, the colour bar, the brand chip and the progress bar, and the teal accent for links, the current place and focus.",
+      "Do keep the ice map for data, the colour bar, the logo's lattice and the progress bar, and the blue accent for links, the current place and focus.",
       "Do render every image from a solved Zephyr case with `docs/scripts/render_loading.py`, keeping its provenance comment, and name the case beside the image.",
       "Do separate surfaces with a 1px cool rule and a tonal step.",
       "Do hold prose, headings, notes and captions to the 42rem measure and let tables, code and figures run wider.",
@@ -1002,7 +957,7 @@
     ],
     "donts": [
       "Don't add glow, coloured shadows, or shadows on code blocks, notes or keys.",
-      "Don't introduce a second accent hue or use viridis as decoration away from data.",
+      "Don't introduce a second accent hue or use the ice map as decoration away from data. Don't introduce green.",
       "Don't place an illustration, stock image or mock screenshot; images are the library's output.",
       "Don't let the result window or capability visuals follow the light theme.",
       "Don't set labels, headings or prose in Red Hat Mono.",

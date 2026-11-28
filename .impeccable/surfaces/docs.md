@@ -38,9 +38,11 @@ solution on the uCRM transport wing fills a dark viewport and the offer sits
 over it. It refuses the long scroll and the feature-card grid.
 
 OWN-WORLD: Graphite ground (#0a0e13 to #16202b) in a soft radial falloff,
-near-white ink, and the viridis colour map as the only saturated colour: the
-data's own colour bar, from which the one accent (a viridis teal-green) is
-taken for links and the current place. Host Grotesk for text and headings, Red Hat
+near-white ink, and the ice colour map (navy to pale ice; it replaced viridis,
+no green on the site) reserved for data and the logo:
+the data's own colour bar. The one other saturated colour is the accent, an
+engineering blue, for links and the current place (changed from a viridis
+teal-green at the maintainer's request). Host Grotesk for text and headings, Red Hat
 Mono for code and numeric readouts. Small radii (8 to 10px), 1px cool borders, no
 glow. Light is the variant: the same structure on a cool white ground,
 except the start page's result window and its figure tiles, which stay dark in
@@ -52,7 +54,7 @@ reads one line saying what the library is, and takes Get started or copies
 `cargo add zephyr-vlm`. Below, three capabilities (analysis, gradients for
 MDO, validation), each shown by real output, and one short code sample.
 
-FIRST VIEWPORT: Transparent navbar over the viewport (name with a viridis
+FIRST VIEWPORT: Transparent navbar over the viewport (name with a logo
 mark, Docs, API, Examples, version, GitHub). Headline at about 64px over two
 lines, one-sentence lede, Get started (filled, light) and the install command
 (outlined, mono, copies on click). The uCRM wing render fills the right and

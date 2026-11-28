@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/chrislupp/Zephyr/main/docs/static/img/logo/zephyr-logo-dark.svg">
+    <img alt="Zephyr" width="360" src="https://raw.githubusercontent.com/chrislupp/Zephyr/main/docs/static/img/logo/zephyr-logo-light.svg">
+  </picture>
+</p>
+
 # Zephyr VLM
 
 Zephyr is a safe, Rust-only vortex-lattice-method library for aircraft
@@ -374,6 +381,19 @@ RUSTDOCFLAGS="-D warnings" cargo doc --all-features --no-deps
 The repository also contains native Rust examples, Criterion scaling
 benchmarks, committed parity fixtures, and a manifest mapping the non-Philote
 0.2.0 CTest cases to Rust replacements.
+
+## Origins
+
+Zephyr started as a port of [AVL](https://web.mit.edu/drela/Public/web/avl/),
+the vortex-lattice program by Mark Drela and Harold Youngren. The port took
+[OptVL](https://github.com/joanibal/optvl), by Josh Anibal, as its starting
+point instead of AVL itself, because OptVL already restructures AVL as a
+pared-down library. That left little of AVL's interactive program to separate
+from the analysis code. The first implementation was a C++ library, which
+release v0.2.0 still holds. Zephyr is its Rust successor, and it replaces
+OptVL's automatically differentiated routines with hand-derived analytical
+adjoints. It keeps AVL's geometry and mass file formats and its conventions.
+Like AVL and OptVL, it is distributed under the GPL.
 
 ## License
 

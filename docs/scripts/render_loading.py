@@ -36,10 +36,9 @@ from pathlib import Path
 
 OUT = Path(__file__).resolve().parent.parent / "static" / "img" / "renders"
 
-VIRIDIS = [
-    (0.0, (68, 1, 84)), (0.13, (71, 44, 122)), (0.25, (59, 81, 139)),
-    (0.38, (44, 113, 142)), (0.5, (33, 144, 141)), (0.63, (39, 173, 129)),
-    (0.75, (92, 200, 99)), (0.88, (170, 220, 50)), (1.0, (253, 231, 37)),
+ICE = [
+    (0.0, (12, 26, 58)), (0.2, (22, 53, 122)), (0.4, (31, 85, 196)),
+    (0.6, (63, 140, 255)), (0.8, (134, 192, 255)), (1.0, (214, 235, 255)),
 ]
 
 
@@ -74,7 +73,7 @@ def panels(path, reference_area, lift):
         sys.exit("panel loading does not integrate to C_L; refusing to render")
     mirrored = [([[x, -y, z] for x, y, z in c], d) for c, d in cells if min(p[1] for p in c) >= 0]
     return cells + mirrored
-def ramp(t, stops=VIRIDIS):
+def ramp(t, stops=ICE):
     t = max(0.0, min(1.0, t))
     for (t0, c0), (t1, c1) in zip(stops, stops[1:]):
         if t <= t1:
@@ -110,7 +109,7 @@ def camera(yaw_deg, pitch_deg, dist, centre):
 
 def svg(cells, width, height, yaw, pitch, dist, scale, offset=(0, 0), clip=1.0,
         gamma=0.55, edge="rgba(0,0,0,0.18)", edge_width=0.35, wake=None,
-        wake_color="rgba(255,255,255,0.18)", background=None, stops=VIRIDIS):
+        wake_color="rgba(255,255,255,0.18)", background=None, stops=ICE):
     xs = [p[0] for c, _ in cells for p in c]
     ys = [p[1] for c, _ in cells for p in c]
     zs = [p[2] for c, _ in cells for p in c]
@@ -175,7 +174,7 @@ CASES = {
 PROVENANCE = (
     "<!-- Zephyr's own solution, not an illustration. Case: {name}, from "
     "tests/fixtures/avl_reference/. Colour: panel loading dCp = 2 Gamma / (V dx), "
-    "viridis, clipped at {clip}. Rendered by docs/scripts/render_loading.py; see "
+    "ice colour map, clipped at {clip}. Rendered by docs/scripts/render_loading.py; see "
     "its docstring to regenerate. -->"
 )
 

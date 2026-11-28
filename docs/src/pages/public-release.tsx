@@ -13,7 +13,7 @@ import Statement from "./_public-release.md";
 // metadata lives here.
 const TITLE = "Copyright and License";
 const DESCRIPTION =
-    "Copyright, license, and the public release and distribution statement for Zephyr.";
+    "Origins, copyright, license, and the public release and distribution statement for Zephyr.";
 
 const PATH = "/public-release";
 
