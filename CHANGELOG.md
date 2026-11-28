@@ -31,6 +31,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   accompanying DoD disclaimers, in the README and in the header of every Rust
   and Python source file. Source headers now also carry the GPL notice, which
   only `src/lib.rs` had before.
+- An "Origins" section in the README and on the documentation's Copyright and
+  License page. It credits AVL and OptVL: Zephyr started as an AVL port that
+  took OptVL's pared-down library structure as its starting point.
 - A shape-optimization example, `examples/chord_optimization.py`. It minimizes
   far-field induced drag over the section chords of a rectangular wing at fixed
   lift and planform area, using IPOPT through OpenMDAO against the `philote`
