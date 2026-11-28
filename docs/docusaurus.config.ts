@@ -33,6 +33,12 @@ const config: Config = {
     title: "Zephyr",
     tagline: "Vortex lattice method library",
     favicon: "img/favicon.svg",
+    headTags: [
+        {
+            tagName: "link",
+            attributes: { rel: "apple-touch-icon", href: "/Zephyr/img/logo/apple-touch-icon.png" },
+        },
+    ],
 
     url: "https://chrislupp.github.io",
     baseUrl: "/Zephyr/",

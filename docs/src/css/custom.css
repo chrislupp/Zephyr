@@ -263,15 +263,22 @@ a {
     color: var(--z-ink);
 }
 
-/* The brand mark: a chip of the solution's colour map. */
+/* The brand mark: the logo's icon cut, a Z whose diagonal is a solved vortex
+   lattice. Its bars take the ground's ink, so each theme gets its own file;
+   the start page's navbar is dark in both themes and takes the dark one.
+   Regenerate with docs/scripts/render_logo.py. */
 .navbar__brand::before {
     content: "";
     flex: none;
-    width: 1.25rem;
-    height: 1.25rem;
+    width: 1.75rem;
+    height: 1.4rem;
     margin-right: 0.625rem;
-    border-radius: 5px;
-    background: var(--z-viridis);
+    background: url("../../static/img/logo/zephyr-icon-light.svg") center / contain no-repeat;
+}
+
+[data-theme="dark"] .navbar__brand::before,
+html.z-home .navbar__brand::before {
+    background-image: url("../../static/img/logo/zephyr-icon-dark.svg");
 }
 
 .navbar__title {

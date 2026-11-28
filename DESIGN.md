@@ -202,8 +202,8 @@ components:
     height: "8px"
     width: "19rem"
   brand-mark:
-    rounded: "{rounded.sm}"
-    size: "1.25rem"
+    width: "1.75rem"
+    height: "1.4rem"
 ---
 
 # Design System: Zephyr
@@ -235,7 +235,7 @@ A graphite instrument palette: cool neutrals in two themes, one viridis-derived 
 - **Teal Wash** (`accent-soft`): the fill behind the active rail entry and the active dropdown entry. **Teal Selection** (`select`) is the text-selection fill.
 
 ### Tertiary
-- **The Viridis Map** (`viridis-00` to `viridis-100`): the solution's colour map, nine stops from deep purple to yellow. It appears as data in the renders, as the colour bar under the readouts, as the brand chip before the site name, and as the page-load progress bar. `viridis-100` also strokes the elliptic target planform on the start page.
+- **The Viridis Map** (`viridis-00` to `viridis-100`): the solution's colour map, nine stops from deep purple to yellow. It appears as data in the renders, as the colour bar under the readouts, as the panel fills of the logo's lattice before the site name, and as the page-load progress bar. `viridis-100` also strokes the elliptic target planform on the start page.
 - **Caution Amber** (`caution`): the border of warning and danger notes, and nothing else.
 
 ### Neutral
@@ -298,7 +298,7 @@ The system is flat. Depth is tonal: ground, then surface, then raised, each sepa
 
 ## Shapes
 
-Small, consistent corners. The base radius is 8px (`base`), used by code blocks, tables, notes, pager links, figure frames, dropdowns, the GitHub link and the colour-mode toggle. Tighter steps go on smaller things: 6px on rail and dropdown links and breadcrumbs, 5px on inline code, keyboard keys and the brand chip, 4px on the focus ring and the colour bar. Start-page buttons take 10px (`control`) and the capability visuals 12px (`frame`). The version badge is the one pill. Borders are always 1px; blockquotes take a 2px strong-rule left edge. Tables are wrapped in a rounded, bordered block with row rules only, no column rules and no stripes.
+Small, consistent corners. The base radius is 8px (`base`), used by code blocks, tables, notes, pager links, figure frames, dropdowns, the GitHub link and the colour-mode toggle. Tighter steps go on smaller things: 6px on rail and dropdown links and breadcrumbs, 5px on inline code and keyboard keys, 4px on the focus ring and the colour bar. Start-page buttons take 10px (`control`) and the capability visuals 12px (`frame`). The version badge is the one pill. Borders are always 1px; blockquotes take a 2px strong-rule left edge. Tables are wrapped in a rounded, bordered block with row rules only, no column rules and no stripes.
 
 ## Components
 
@@ -311,7 +311,7 @@ Start-page actions, quiet and solid.
 - **Motion:** background, border and colour transition over 150ms on `cubic-bezier(0.2, 0.8, 0.2, 1)`.
 
 ### Navigation
-- **Navbar:** brand at left (a 1.25rem viridis chip, then "Zephyr" at 1.1875rem/650), links right at 0.9375rem/500 in secondary ink, hovering and active to ink. GitHub sits in an outlined 8px button with its external-link icon hidden. On the start page the navbar is transparent, unblurred and borderless over the result window, its colours pinned dark.
+- **Navbar:** brand at left (the logo's icon cut at 1.75rem, ink bars matched to the ground, then "Zephyr" at 1.1875rem/650), links right at 0.9375rem/500 in secondary ink, hovering and active to ink. GitHub sits in an outlined 8px button with its external-link icon hidden. On the start page the navbar is transparent, unblurred and borderless over the result window, its colours pinned dark.
 - **Rail:** 0.9375rem links in secondary ink with 6px corners; the active page is accent-ink on the teal wash at 600 weight; level-one categories are 0.8125rem/600 ink headings. All categories start expanded.
 - **On-page contents:** 0.8125rem muted links that turn accent-ink when active or hovered.
 - **Pager:** surface boxes with a 1px rule whose border turns accent on hover.
@@ -339,7 +339,7 @@ A surface frame with a 1px rule and 8px corners holding an SVG plot drawn from t
 
 ### Do:
 - **Do** take every colour from the `--z-*` tokens so both themes follow; hard-code hexes only inside the dark-in-both-themes result window and capability visuals.
-- **Do** keep viridis for data, the colour bar, the brand chip and the progress bar, and the teal accent for links, the current place and focus.
+- **Do** keep viridis for data, the colour bar, the logo's lattice and the progress bar, and the teal accent for links, the current place and focus.
 - **Do** render every image from a solved Zephyr case with `docs/scripts/render_loading.py`, keeping its provenance comment, and name the case beside the image.
 - **Do** separate surfaces with a 1px cool rule and a tonal step.
 - **Do** hold prose, headings, notes and captions to the 42rem measure and let tables, code and figures run wider.

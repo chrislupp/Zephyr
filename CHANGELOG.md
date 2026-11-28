@@ -31,6 +31,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   accompanying DoD disclaimers, in the README and in the header of every Rust
   and Python source file. Source headers now also carry the GPL notice, which
   only `src/lib.rs` had before.
+- A logo: a Z whose diagonal is a swept vortex lattice, each panel filled
+  with Zephyr's own solution of that shape, between two thin swept bars. It
+  replaces the favicon and the navbar's colour chip, heads the README, and is
+  the rustdoc logo. `docs/scripts/render_logo.py` regenerates every variant
+  (mark, icon cut, one-colour, lockups, favicon and app icons) and records
+  how the panel loads were solved.
 - An "Origins" section in the README and on the documentation's Copyright and
   License page. It credits AVL and OptVL: Zephyr started as an AVL port that
   took OptVL's pared-down library structure as its starting point.

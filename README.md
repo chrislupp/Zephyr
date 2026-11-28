@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/chrislupp/Zephyr/main/docs/static/img/logo/zephyr-logo-dark.svg">
+    <img alt="Zephyr" width="360" src="https://raw.githubusercontent.com/chrislupp/Zephyr/main/docs/static/img/logo/zephyr-logo-light.svg">
+  </picture>
+</p>
+
 # Zephyr VLM
 
 Zephyr is a safe, Rust-only vortex-lattice-method library for aircraft
