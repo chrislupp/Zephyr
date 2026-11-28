@@ -13,7 +13,8 @@ colors:
   line-strong: "#2c3a48"
   accent: "#5ea8ff"
   accent-ink: "#8cc2ff"
-  accent-soft: "rgba(94, 168, 255, 0.12)"
+  accent-soft: "rgba(80, 130, 255, 0.16)"
+  accent-hover: "rgba(80, 130, 255, 0.07)"
   select: "rgba(94, 168, 255, 0.26)"
   install-fill: "rgba(18, 26, 35, 0.8)"
   white: "#ffffff"
@@ -27,7 +28,8 @@ colors:
   line-strong-light: "#c4ccd5"
   accent-light: "#1d5fc9"
   accent-ink-light: "#174ea6"
-  accent-soft-light: "rgba(29, 95, 201, 0.1)"
+  accent-soft-light: "rgba(29, 80, 220, 0.1)"
+  accent-hover-light: "rgba(29, 80, 220, 0.05)"
   select-light: "rgba(29, 95, 201, 0.2)"
   ice-00: "#0c1a3a"
   ice-20: "#16357a"
@@ -229,7 +231,7 @@ A graphite instrument palette: cool neutrals in two themes, one engineering-blue
 
 ### Primary
 - **Engineering Blue** (`accent`): links (through `accent-ink`), the active rail and on-page contents entry, focus outlines, the caret, the hover border of pager links, and the solved planform on the start page. In light it becomes **Deep Blue** (`accent-light`, with `accent-ink-light` for link text so it holds contrast on white).
-- **Blue Wash** (`accent-soft`): the fill behind the active rail entry and the active dropdown entry. **Blue Selection** (`select`) is the text-selection fill.
+- **Blue Wash** (`accent-soft`): the fill behind the active rail entry and the active dropdown entry. **Blue Hover** (`accent-hover`) is the fainter wash behind a hovered rail entry. Both washes use a purer blue than the accent so they never lean cyan. **Blue Selection** (`select`) is the text-selection fill.
 
 ### Tertiary
 - **The Ice Map** (`ice-00` to `ice-100`): the solution's colour map, six even stops from deep navy to pale ice. It replaced viridis because the maintainer wants no green on the site. It appears as data in the renders, as the colour bar under the readouts, as the panel fills of the logo's lattice before the site name, and as the page-load progress bar. `ice-100` also strokes the elliptic target planform on the start page.

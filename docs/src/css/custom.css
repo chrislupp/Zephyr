@@ -69,7 +69,8 @@
     --z-line-strong: #c4ccd5;
     --z-accent: #1d5fc9;
     --z-accent-ink: #174ea6;
-    --z-accent-soft: rgba(29, 95, 201, 0.1);
+    --z-accent-soft: rgba(29, 80, 220, 0.1);
+    --z-accent-hover: rgba(29, 80, 220, 0.05);
     --z-select: rgba(29, 95, 201, 0.2);
     --z-map: linear-gradient(90deg, #0c1a3a, #16357a, #1f55c4, #3f8cff, #86c0ff, #d6ebff);
 
@@ -137,7 +138,7 @@
     --ifm-menu-color: var(--z-ink-2);
     --ifm-menu-color-active: var(--z-accent-ink);
     --ifm-menu-color-background-active: var(--z-accent-soft);
-    --ifm-menu-color-background-hover: var(--z-raised);
+    --ifm-menu-color-background-hover: var(--z-accent-hover);
     --ifm-menu-link-padding-horizontal: 0.75rem;
     --ifm-menu-link-padding-vertical: 0.375rem;
 
@@ -177,7 +178,8 @@ html:root {
     --z-line-strong: #2c3a48;
     --z-accent: #5ea8ff;
     --z-accent-ink: #8cc2ff;
-    --z-accent-soft: rgba(94, 168, 255, 0.12);
+    --z-accent-soft: rgba(80, 130, 255, 0.16);
+    --z-accent-hover: rgba(80, 130, 255, 0.07);
     --z-select: rgba(94, 168, 255, 0.26);
 
     --ifm-background-color: var(--z-ground);
