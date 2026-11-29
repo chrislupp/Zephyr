@@ -318,10 +318,17 @@ jobs:
           cargo test --release --all-features --locked
           cargo test --no-default-features --locked
 
-      # Packages the committed tree and compiles the packaged crate on its own,
-      # exactly as `cargo publish` will; only the upload is skipped.
+      # Packages the committed tree into target/package/ and compiles the
+      # packaged crate on its own, exactly as `cargo publish` will. `cargo
+      # publish` itself packages into a private temporary directory and leaves
+      # no .crate at a stable path, so the artifact comes from this step.
+      - name: Package and verify the crate
+        run: cargo package --locked
+
+      # The registry-side checks of a publish, without the upload. The crate
+      # was compiled in the step above, so it is not built a second time.
       - name: Dry-run the crates.io publish
-        run: cargo publish --dry-run --locked
+        run: cargo publish --dry-run --locked --no-verify
 
       - uses: actions/upload-artifact@v4
         with:
