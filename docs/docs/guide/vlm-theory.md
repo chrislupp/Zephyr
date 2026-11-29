@@ -64,7 +64,9 @@ kernel differentiable everywhere. The radius is derived from panel size, not
 from an absolute length, so it scales with the model. A target on the same
 component as the source sees $10^{-4}$ of the source width; a target on another
 component sees the larger of $10^{-4}$ of the source chord and $10^{-4}$ of the
-source width.
+source width. Because the radius moves with the mesh, the mesh-node, section and
+strip-load gradients differentiate it through that width and chord as well as
+through the filament endpoints.
 
 **Scale invariance.** The degeneracy tests are dimensionless ratios —
 $\sin^2\theta > \varepsilon$ for collinearity rather than a comparison of a
