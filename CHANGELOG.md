@@ -156,6 +156,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Releases are built and checked before anything is pushed. Every pull
+  request into `main` now runs the release it would produce — version, changelog,
+  docs snapshot, signed commit and tag, tests, `cargo publish --dry-run` and the
+  docs build — as the required `release-check` checks. After the merge the
+  release workflow repeats them on the merge commit and pushes the commit and tag
+  atomically only if they pass. Publishing to crates.io moved to its own
+  workflow, triggered by the GitHub release and re-runnable by hand for a tag; it
+  prefers crates.io trusted publishing and falls back to the registry token.
 - The documentation's accent is now an engineering blue instead of a viridis
   teal-green, and code listings use a calmer scheme: keywords in the accent,
   names in plain ink, strings and literals in two warm tones.

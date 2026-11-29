@@ -1,0 +1,344 @@
+name: Release prepare
+
+# Reusable: builds the release exactly as it would be published and checks it,
+# without pushing anything.
+#
+#   prepare  validates the release labels, computes the version from the highest
+#            stable v* tag, writes it into Cargo.toml/Cargo.lock and the source
+#            headers, dates the changelog, snapshots the stable docs, and makes a
+#            signed commit and tag. Both stay local and travel to the other jobs
+#            as a git bundle (artifact `release-commit`).
+#   verify   checks out that commit, confirms the tag matches the manifest, runs
+#            the tests, `cargo publish --dry-run`, and the docs build with the
+#            new snapshot, and uploads the packaged crate (artifact
+#            `release-crate`).
+#
+# Called by release-check.yml on every pull request into main, so a release
+# that would fail is visible before it is merged, and by release.yml after the
+# merge, which pushes the commit and tag only once both jobs have passed.
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: "Commit to release (default: the triggering ref)"
+        type: string
+        default: ""
+      labels:
+        description: "Space-separated pull request labels"
+        type: string
+        required: true
+    outputs:
+      package_version:
+        description: "Version written to Cargo.toml, including any prerelease qualifier"
+        value: ${{ jobs.prepare.outputs.package_version }}
+      tag_version:
+        description: "Release tag, v<package_version>"
+        value: ${{ jobs.prepare.outputs.tag_version }}
+      is_prerelease:
+        description: "true for alpha, beta and rc releases"
+        value: ${{ jobs.prepare.outputs.is_prerelease }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  prepare:
+    name: prepare
+    runs-on: ubuntu-24.04
+    outputs:
+      package_version: ${{ steps.version.outputs.package_version }}
+      tag_version: ${{ steps.version.outputs.tag_version }}
+      is_prerelease: ${{ steps.labels.outputs.is_prerelease }}
+
+    steps:
+      - name: Checkout release candidate
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          # Full history and tags: the version comes from the highest stable tag.
+          fetch-depth: 0
+
+      - name: Configure signed release commits
+        run: |
+          cat > /tmp/gpg-key-params <<GPGEOF
+          %no-protection
+          Key-Type: RSA
+          Key-Length: 4096
+          Subkey-Type: RSA
+          Subkey-Length: 4096
+          Name-Real: github-actions[bot]
+          Name-Email: 41898282+github-actions[bot]@users.noreply.github.com
+          Expire-Date: 1d
+          GPGEOF
+          gpg --batch --gen-key /tmp/gpg-key-params
+          KEY_ID=$(gpg --list-secret-keys --keyid-format=long | awk '/sec/{print $2; exit}' | cut -d/ -f2)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.signingkey "$KEY_ID"
+          git config commit.gpgsign true
+          git config tag.gpgsign true
+
+      - name: Validate release labels
+        id: labels
+        env:
+          LABELS: ${{ inputs.labels }}
+        run: |
+          echo "Labels: $LABELS"
+          IS_RELEASE=false
+          IS_PRERELEASE=false
+          BUMP=""
+          BUMP_COUNT=0
+          QUALIFIER=""
+          QUALIFIER_COUNT=0
+
+          for label in $LABELS; do
+            case "$label" in
+              release) IS_RELEASE=true ;;
+              prerelease) IS_PRERELEASE=true ;;
+              major|minor|patch)
+                BUMP="$label"
+                BUMP_COUNT=$((BUMP_COUNT + 1))
+                ;;
+              alpha|beta|rc)
+                QUALIFIER="$label"
+                QUALIFIER_COUNT=$((QUALIFIER_COUNT + 1))
+                ;;
+            esac
+          done
+
+          if ! $IS_RELEASE && ! $IS_PRERELEASE; then
+            echo "::error::Pull requests into main are releases: add the release or prerelease label."
+            exit 1
+          fi
+          if $IS_RELEASE && $IS_PRERELEASE; then
+            echo "::error::Use exactly one of the release or prerelease labels."
+            exit 1
+          fi
+          if [ "$BUMP_COUNT" -ne 1 ]; then
+            echo "::error::Use exactly one of the major, minor, or patch labels."
+            exit 1
+          fi
+          if $IS_PRERELEASE && [ "$QUALIFIER_COUNT" -ne 1 ]; then
+            echo "::error::Prereleases require exactly one alpha, beta, or rc label."
+            exit 1
+          fi
+          if $IS_RELEASE && [ "$QUALIFIER_COUNT" -ne 0 ]; then
+            echo "::error::Stable releases cannot have alpha, beta, or rc labels."
+            exit 1
+          fi
+
+          echo "is_release=$IS_RELEASE" >> "$GITHUB_OUTPUT"
+          echo "is_prerelease=$IS_PRERELEASE" >> "$GITHUB_OUTPUT"
+          echo "bump=$BUMP" >> "$GITHUB_OUTPUT"
+          echo "qualifier=$QUALIFIER" >> "$GITHUB_OUTPUT"
+
+      - name: Calculate release version
+        id: version
+        run: |
+          CURRENT=$(git tag --list 'v*' --sort=-v:refname |
+            sed -nE '/^v[0-9]+\.[0-9]+\.[0-9]+$/ { s/^v//; p; q; }')
+          if [ -z "$CURRENT" ]; then
+            CURRENT=$(python3 -c \
+              'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"].split("-", 1)[0])')
+          fi
+          if [ -z "$CURRENT" ]; then
+            echo "::error::Could not determine the latest stable version."
+            exit 1
+          fi
+          IFS='.' read -r MAJOR MINOR PATCH <<EOF
+          $CURRENT
+          EOF
+
+          case "${{ steps.labels.outputs.bump }}" in
+            major) MAJOR=$((MAJOR + 1)); MINOR=0; PATCH=0 ;;
+            minor) MINOR=$((MINOR + 1)); PATCH=0 ;;
+            patch) PATCH=$((PATCH + 1)) ;;
+          esac
+          BASE_VERSION="${MAJOR}.${MINOR}.${PATCH}"
+          PACKAGE_VERSION="$BASE_VERSION"
+
+          if [ "${{ steps.labels.outputs.is_prerelease }}" = "true" ]; then
+            QUALIFIER="${{ steps.labels.outputs.qualifier }}"
+            LATEST_TAG=$(git tag -l "v${BASE_VERSION}-${QUALIFIER}.*" | sort -V | tail -n1)
+            PRERELEASE_NUMBER=1
+            if [ -n "$LATEST_TAG" ]; then
+              PREVIOUS_NUMBER="${LATEST_TAG##*.}"
+              PRERELEASE_NUMBER=$((PREVIOUS_NUMBER + 1))
+            fi
+            PACKAGE_VERSION="${BASE_VERSION}-${QUALIFIER}.${PRERELEASE_NUMBER}"
+          fi
+
+          if git rev-parse -q --verify "refs/tags/v${PACKAGE_VERSION}" >/dev/null; then
+            echo "::error::Tag v${PACKAGE_VERSION} already exists."
+            exit 1
+          fi
+
+          echo "base_version=$BASE_VERSION" >> "$GITHUB_OUTPUT"
+          echo "package_version=$PACKAGE_VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag_version=v${PACKAGE_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "Release version: $PACKAGE_VERSION"
+
+      - name: Refuse a version already on crates.io
+        env:
+          CRATE_VERSION: ${{ steps.version.outputs.package_version }}
+        run: |
+          # A published version can never be reused, so a release that would
+          # collide with one must fail here, before anything is tagged.
+          STATUS=$(curl -sS -o /dev/null -w '%{http_code}' --retry 3 --retry-delay 5 \
+            -A 'zephyr-vlm release workflow' \
+            "https://crates.io/api/v1/crates/zephyr-vlm/${CRATE_VERSION}" || true)
+          case "$STATUS" in
+            404) echo "zephyr-vlm ${CRATE_VERSION} is not on crates.io yet." ;;
+            200) echo "::error::zephyr-vlm ${CRATE_VERSION} is already on crates.io."; exit 1 ;;
+            *) echo "::error::Unexpected crates.io response ${STATUS}."; exit 1 ;;
+          esac
+
+      - name: Write release version
+        run: |
+          python3 scripts/update_copyright.py \
+            --version "${{ steps.version.outputs.package_version }}" .
+          cargo check --quiet
+          grep -m1 '^version = ' Cargo.toml
+          grep -A1 '^name = "zephyr-vlm"$' Cargo.lock
+
+      - name: Finalize changelog
+        run: |
+          TAG="${{ steps.version.outputs.tag_version }}"
+          VERSION="${{ steps.version.outputs.package_version }}"
+          DATE=$(date +%Y-%m-%d)
+          REPOSITORY="https://github.com/chrislupp/Zephyr"
+
+          sed -i "s/^## \[Unreleased\]/## [Unreleased]\n\n## [${VERSION}] - ${DATE}/" CHANGELOG.md
+          sed -i '/^\[Unreleased\]:/d' CHANGELOG.md
+          printf '[Unreleased]: %s/compare/%s...HEAD\n[%s]: %s/releases/tag/%s\n' \
+            "$REPOSITORY" "$TAG" "$VERSION" "$REPOSITORY" "$TAG" >> CHANGELOG.md
+
+      - name: Set up Node.js
+        if: steps.labels.outputs.is_release == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: docs/package-lock.json
+
+      - name: Snapshot stable documentation
+        if: steps.labels.outputs.is_release == 'true'
+        working-directory: docs
+        run: |
+          npm ci
+          npx docusaurus docs:version "${{ steps.version.outputs.base_version }}"
+
+      - name: Commit and tag the release
+        id: commit
+        run: |
+          TAG="${{ steps.version.outputs.tag_version }}"
+          VERSION="${{ steps.version.outputs.package_version }}"
+          echo "base=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          git checkout -B release
+          # docs/node_modules is ignored; everything else the steps above wrote
+          # belongs to the release.
+          git add -A
+          git commit -S -m "chore: release version ${VERSION}"
+          git tag -s "$TAG" -m "Release ${TAG}"
+          git show --stat --oneline HEAD | head -40
+
+      - name: Bundle the release commit and tag
+        env:
+          BASE: ${{ steps.commit.outputs.base }}
+          TAG: ${{ steps.version.outputs.tag_version }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/bundle"
+          git bundle create "$RUNNER_TEMP/bundle/release.bundle" release "refs/tags/$TAG" "^$BASE"
+          git bundle verify "$RUNNER_TEMP/bundle/release.bundle"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-commit
+          path: ${{ runner.temp }}/bundle/release.bundle
+          if-no-files-found: error
+          retention-days: 3
+
+  verify:
+    name: verify
+    needs: prepare
+    runs-on: ubuntu-24.04
+    env:
+      # The same release-profile overrides as build.yml: optimizations on and
+      # debug assertions off, without the benchmark-only fat LTO that more than
+      # doubles the compile time and changes no floating-point semantics.
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_RELEASE_LTO: "false"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+      CARGO_PROFILE_RELEASE_DEBUG: "0"
+
+    steps:
+      - name: Checkout release candidate
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          # The bundle's prerequisite commit must be present.
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-commit
+          path: ${{ runner.temp }}/bundle
+
+      - name: Check out the prepared release commit
+        env:
+          TAG: ${{ needs.prepare.outputs.tag_version }}
+        run: |
+          git fetch "$RUNNER_TEMP/bundle/release.bundle" \
+            "release:refs/heads/release" "refs/tags/$TAG:refs/tags/$TAG"
+          git checkout --detach "refs/tags/$TAG"
+          git log -1 --oneline
+
+      - name: Check the tag matches Cargo.toml
+        env:
+          TAG: ${{ needs.prepare.outputs.tag_version }}
+        run: |
+          VERSION=$(cargo metadata --no-deps --format-version 1 |
+            python3 -c 'import json, sys; print(json.load(sys.stdin)["packages"][0]["version"])')
+          if [ "v${VERSION}" != "${TAG}" ]; then
+            echo "::error::Tag ${TAG} does not match Cargo.toml version ${VERSION}."
+            exit 1
+          fi
+          grep -q "^## \[${VERSION}\] - " CHANGELOG.md ||
+            { echo "::error::CHANGELOG.md has no [${VERSION}] heading."; exit 1; }
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Test the release
+        run: |
+          cargo test --release --all-features --locked
+          cargo test --no-default-features --locked
+
+      # Packages the committed tree and compiles the packaged crate on its own,
+      # exactly as `cargo publish` will; only the upload is skipped.
+      - name: Dry-run the crates.io publish
+        run: cargo publish --dry-run --locked
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-crate
+          path: target/package/zephyr-vlm-${{ needs.prepare.outputs.package_version }}.crate
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: docs/package-lock.json
+
+      - name: Build the documentation
+        working-directory: docs
+        run: |
+          npm ci
+          npm run build
