@@ -121,8 +121,11 @@ The release is built and checked before anything is pushed, in four workflows:
 - `publish.yml` runs when that GitHub release is published, or by hand with a
   tag for a retry. It checks the tag against `Cargo.toml` and runs
   `cargo publish --locked`, authenticating with crates.io trusted publishing
-  and falling back to the `CARGO_REGISTRY_TOKEN` secret. Prereleases publish
-  too, keeping their `-alpha.N`/`-beta.N`/`-rc.N` qualifier.
+  and falling back to the `CARGO_REGISTRY_TOKEN` secret. It authenticates even
+  when the upload is skipped, so a manual run for an existing tag with
+  `require_trusted_publishing` checks the trusted publisher without
+  publishing. Prereleases publish too, keeping their
+  `-alpha.N`/`-beta.N`/`-rc.N` qualifier.
 
 A published version number can never be reused or overwritten, only yanked, so
 `publish.yml` first asks crates.io whether that exact version exists and skips
