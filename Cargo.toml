@@ -40,6 +40,11 @@ vtk = ["dep:vtkio"]
 # differ between its sequential and rayon paths, which changes the order in
 # which partial panels accumulate in the LU and would perturb the last ULP.
 parallel = ["dep:rayon"]
+# Forward and reverse products of the aerodynamics with mesh-node directions
+# (`gradients::MeshLinearization`, `StripLoadAdjoint::moment_point_cotangents`)
+# for coupled aeroelastic Jacobians. Off by default: it adds public API that is
+# opt-in, and pulls in no dependencies.
+geometry-products = []
 # Exposes the solver as Philote-MDO gRPC disciplines. Off by default: it pulls
 # in an async runtime and a gRPC stack, which the library itself does not need
 # and which would otherwise burden every consumer of the core crate.

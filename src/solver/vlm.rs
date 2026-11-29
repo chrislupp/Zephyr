@@ -996,6 +996,16 @@ impl VortexLatticeSolver {
         solve_transpose_vector(factorization, rhs)
     }
 
+    /// Solves the solved (deflected) system for several right-hand sides with
+    /// its existing factorization.
+    #[cfg(feature = "geometry-products")]
+    pub(crate) fn solve_linearized_batched(&self, rhs: &MatX) -> Result<MatX> {
+        let factorization = self
+            .active_factorization()
+            .ok_or(ZephyrError::InvalidSolution)?;
+        solve_matrix(factorization, rhs)
+    }
+
     pub(crate) fn solve_linearized_transpose_batched(&self, rhs: &MatX) -> Result<MatX> {
         let factorization = self
             .active_factorization()
