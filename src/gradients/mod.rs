@@ -64,5 +64,6 @@ pub use geometry_products::{MeshLinearization, MeshNodeDirection, StripLoadTange
 pub use section_geometry::{interpolated_twist_jvp, panel_normal_jvp};
 pub use selection::{AeroOutput, OutputSelection};
 pub use trefftz::{
-    TrefftzCirculationGradients, trefftz_circulation_gradients, trefftz_geometry_jvp,
+    TrefftzCirculationGradients, TrefftzGeometryCotangent, trefftz_circulation_gradients,
+    trefftz_geometry_jvp, trefftz_geometry_vjp,
 };

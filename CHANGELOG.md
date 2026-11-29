@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `gradients::trefftz_geometry_vjp`, the transpose of `trefftz_geometry_jvp`.
+  For a weighted sum of far-field lift, side force and induced drag at fixed
+  circulation, it returns the cotangents of every trailing-edge bound-vortex
+  endpoint and strip chord in one call, as a `TrefftzGeometryCotangent`. The
+  forward product needs one call per direction. The mesh-node induced-drag
+  gradient now runs on the same sweep, so the two cannot drift apart.
+
 ## [0.6.0] - 2026-11-29
 
 ### Added
