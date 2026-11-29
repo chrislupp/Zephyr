@@ -288,6 +288,64 @@ impl<'a> StripLoadAdjoint<'a> {
         self.to_mesh_nodes(input, &cotangents)
     }
 
+    /// Cotangents of the strip moment points, one per functional and strip.
+    ///
+    /// Available with the `geometry-products` feature.
+    ///
+    /// [`mesh_node_cotangents`](Self::mesh_node_cotangents) holds the moment
+    /// points fixed. When they move with the structure — beam control points
+    /// on a deforming member — the functional also sees them directly: with
+    /// `M_s = sum_i (c_i - p_s) x F_i`, the moment-point cotangent is
+    /// `bar(p_s) = bar(M_s) x F_s`, `F_s` the strip's resultant force. The
+    /// flow does not depend on where moments are taken, so no solve is needed.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ZephyrError::InvalidGeometry`] if a cotangent's length does
+    /// not match the strip count or it holds a non-finite value.
+    #[cfg(feature = "geometry-products")]
+    pub fn moment_point_cotangents(
+        &self,
+        columns: &[StripLoadCotangent],
+    ) -> Result<Vec<Vec<Vec3>>> {
+        let mesh = self.mesh();
+        let strip_count = mesh.strip_count();
+        if columns.iter().any(|column| {
+            column.force.len() != strip_count
+                || column.moment.len() != strip_count
+                || !column
+                    .force
+                    .iter()
+                    .chain(&column.moment)
+                    .all(|v| v.iter().all(|x| x.is_finite()))
+        }) {
+            return Err(ZephyrError::InvalidGeometry(
+                "strip load cotangent does not match the solved lattice or is not finite".into(),
+            ));
+        }
+        let strip_forces: Vec<Vec3> = mesh
+            .strips()
+            .iter()
+            .map(|strip| {
+                self.panel_force
+                    [strip.first_vortex_index..strip.first_vortex_index + strip.num_vortices]
+                    .iter()
+                    .sum()
+            })
+            .collect();
+        Ok(columns
+            .iter()
+            .map(|column| {
+                column
+                    .moment
+                    .iter()
+                    .zip(&strip_forces)
+                    .map(|(moment, force)| moment.cross(force))
+                    .collect()
+            })
+            .collect())
+    }
+
     /// Derivatives of the same functionals with respect to the flight
     /// condition, one [`TotalDerivative`] per input functional.
     ///

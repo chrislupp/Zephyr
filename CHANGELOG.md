@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- An opt-in `geometry-products` feature, off by default, with forward and
+  reverse products of the aerodynamics with mesh-node directions for coupled
+  aeroelastic Jacobians. `gradients::MeshLinearization::strip_load_jvp` returns
+  every strip's force and moment tangent along a few node directions from one
+  batched tangent solve on the primal factorization, optionally with moment
+  points that move with the structure; it is the transpose of
+  `StripLoadAdjoint`. `MeshLinearization::jvp` and `vjp` give directional
+  derivatives and weighted node cotangents of the coefficients, and
+  `StripLoadAdjoint::moment_point_cotangents` the cotangents of the strip
+  moment points. Without the feature the public API is unchanged.
 - `analysis::Analysis`, `AnalysisRequest` and `AnalysisResult` for selecting
   individual aerodynamic outputs, derivative pairs and optional circulation,
   induced-velocity and surface-load arrays. Requests reuse cached operators,

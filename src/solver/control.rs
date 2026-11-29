@@ -32,7 +32,7 @@ pub(crate) fn rotate(vector: Vec3, axis: &Vec3, angle: Scalar) -> Vec3 {
     vector * cos + axis.cross(&vector) * sin + axis * axis.dot(&vector) * (1.0 - cos)
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "geometry-products"))]
 fn axis_jvp(vector: Vec3, axis: Vec3, direction: Vec3, angle: Scalar) -> Vec3 {
     let (sin, cos) = angle.sin_cos();
     direction.cross(&vector) * sin
@@ -42,9 +42,10 @@ fn axis_jvp(vector: Vec3, axis: Vec3, direction: Vec3, angle: Scalar) -> Vec3 {
 /// Derivative with respect to the base normal, normalized axes and gains.
 ///
 /// The geometry adjoints run in reverse through [`normal_vjp_with_gains`];
-/// this forward form is kept to pin that transpose in the tests below.
-#[cfg(test)]
-fn normal_jvp(
+/// the tests below pin this forward form to that transpose, and the
+/// `geometry-products` tangents run through it.
+#[cfg(any(test, feature = "geometry-products"))]
+pub(crate) fn normal_jvp(
     mut normal: Vec3,
     mut tangent: Vec3,
     influences: &[ControlSurfaceInfluence],

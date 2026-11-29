@@ -32,6 +32,8 @@ pub(crate) mod core_radius;
 mod coupled;
 mod forces;
 pub(crate) mod geometry_adjoint;
+#[cfg(feature = "geometry-products")]
+mod geometry_products;
 mod mach;
 pub(crate) mod section_geometry;
 mod selection;
@@ -57,6 +59,8 @@ pub use forces::{
     force_circulation_gradient, force_geometry_jvp, force_induced_velocity_gradient,
     selected_force_circulation_gradients,
 };
+#[cfg(feature = "geometry-products")]
+pub use geometry_products::{MeshLinearization, MeshNodeDirection, StripLoadTangent};
 pub use section_geometry::{interpolated_twist_jvp, panel_normal_jvp};
 pub use selection::{AeroOutput, OutputSelection};
 pub use trefftz::{
