@@ -267,6 +267,7 @@ pub fn horseshoe_velocity_pg_derivative(
 pub(crate) struct HorseshoeDerivatives {
     geometry: Geometry,
     prandtl_glauert_factor: Scalar,
+    core_radius: Scalar,
     /// `None` when the primal drops the bound segment.
     bound: Option<BoundTerms>,
     /// `None` when the left endpoint coincides with the field point.
@@ -298,10 +299,41 @@ impl HorseshoeDerivatives {
         Self {
             geometry,
             prandtl_glauert_factor,
+            core_radius,
             bound,
             leg_a,
             leg_b,
         }
+    }
+
+    /// Derivative of the velocity with respect to the core radius, with the
+    /// geometry held fixed.
+    ///
+    /// The radius enters only through `c^4`: in the two endpoint roots and the
+    /// `L^4 c^4` term of the bound segment's denominator, and in each trailing
+    /// leg's `sqrt(r^4 + c^4)`. Callers whose radius is itself a function of
+    /// the panel geometry chain this through that function.
+    #[inline]
+    pub(crate) fn core_derivative(&self) -> Vec3 {
+        let core = self.core_radius;
+        if core == 0.0 {
+            // d(c^4)/dc = 4 c^3 vanishes with the radius.
+            return Vec3::zeros();
+        }
+        let mut by_core_4 = Vec3::zeros();
+        if let Some(bound) = &self.bound {
+            by_core_4 += self.geometry.cross_ab * bound.t_core_4_derivative();
+        }
+        for leg in [&self.leg_a, &self.leg_b].into_iter().flatten() {
+            let d_t = leg.t_core_4_derivative();
+            by_core_4 += Vec3::new(0.0, leg.p_z * d_t, -leg.p_y * d_t);
+        }
+        let scale = 4.0 * core * core * core * INV_4_PI;
+        Vec3::new(
+            by_core_4.x * scale / self.prandtl_glauert_factor,
+            by_core_4.y * scale,
+            by_core_4.z * scale,
+        )
     }
 
     /// Single-seed VJP with respect to the left and right bound endpoints.
@@ -524,6 +556,12 @@ struct BoundTerms {
     root_a: Scalar,
     root_b: Scalar,
     t_den: Scalar,
+    /// `L^2`, the squared bound-segment length the denominator scales `c^4` by.
+    length_sq: Scalar,
+    /// Reciprocals [`Self::t_core_4_derivative`] reuses rather than divides by.
+    inv_r4_a: Scalar,
+    inv_r4_b: Scalar,
+    inv_t_den: Scalar,
 }
 
 impl BoundTerms {
@@ -587,7 +625,29 @@ impl BoundTerms {
             root_a,
             root_b,
             t_den,
+            length_sq,
+            inv_r4_a,
+            inv_r4_b,
+            inv_t_den,
         }
+    }
+
+    /// `dT/d(c^4)` at fixed geometry.
+    ///
+    /// `d (s^2 + c^4)^(-1/4) / d(c^4) = -1/4 (s^2 + c^4)^(-5/4)` for each root,
+    /// which is `-1/4` times the stored reciprocal root to the fifth power, and
+    /// the denominator `sqrt(|a x b|^4 + L^4 c^4)` contributes
+    /// `-T L^4 / (2 den^2)`. No divisions: the reciprocals are the primal's.
+    #[inline]
+    fn t_core_4_derivative(&self) -> Scalar {
+        let fifth = |inverse: Scalar| {
+            let square = inverse * inverse;
+            square * square * inverse
+        };
+        let by_roots =
+            -0.25 * (self.num_a * fifth(self.inv_r4_a) + self.num_b * fifth(self.inv_r4_b));
+        let length_4 = self.length_sq * self.length_sq;
+        (by_roots - 0.5 * self.t * length_4 * self.inv_t_den) * self.inv_t_den
     }
 
     /// Seed-contracted derivatives of `(a x b) * T` with respect to `a` and `b`.
@@ -636,6 +696,8 @@ struct LegTerms {
     p_z: Scalar,
     t: Scalar,
     d_t: Vec3,
+    /// `1 / sqrt((p_y^2 + p_z^2)^2 + c^4)`; the core radius enters only there.
+    inv_denom: Scalar,
 }
 
 impl LegTerms {
@@ -662,7 +724,15 @@ impl LegTerms {
             p_z: p.z,
             t,
             d_t: Vec3::new(d_t_x, d_t_y, d_t_z),
+            inv_denom,
         }
+    }
+
+    /// `dT/d(c^4)` at fixed geometry: `T = factor / denom`, and
+    /// `d denom / d(c^4) = 1 / (2 denom)`.
+    #[inline]
+    fn t_core_4_derivative(&self) -> Scalar {
+        -0.5 * self.t * self.inv_denom * self.inv_denom
     }
 
     /// Seed-contracted derivative of the leg with respect to its endpoint
@@ -992,6 +1062,61 @@ mod tests {
             let finite = (case.velocity(&case.field, &case.left, &case.right, case.pg + step)
                 - case.velocity(&case.field, &case.left, &case.right, case.pg - step))
                 / (2.0 * step);
+            assert_close(analytic, finite, 1.0e-6, 1.0e-8);
+        }
+    }
+
+    /// The radius only scales `c^4`, never selects a branch, so a difference
+    /// quotient in the radius is meaningful on the degenerate cases too. The
+    /// extra cases put the field point inside a trailing leg's core and inside
+    /// the bound segment's, where the radius changes the velocity at leading
+    /// order rather than as a far-field correction.
+    #[test]
+    fn the_core_derivative_matches_central_differences() {
+        let generic = base();
+        let midpoint = 0.5 * (generic.left + generic.right);
+        let mut cases = all_cases();
+        cases.extend([
+            Case {
+                field: generic.left + Vec3::new(2.0, 0.6 * 0.02, -0.4 * 0.02),
+                core: 0.02,
+                pg: 0.85,
+                ..generic
+            },
+            Case {
+                field: midpoint + Vec3::new(0.0, 0.0, 0.5 * 0.03),
+                core: 0.03,
+                ..generic
+            },
+            Case {
+                field: midpoint + Vec3::new(0.0, 0.0, 0.5 * 0.03),
+                core: 0.03,
+                include_bound: false,
+                ..generic
+            },
+            Case {
+                core: 0.0,
+                ..generic
+            },
+        ]);
+        for case in cases {
+            let analytic = case.kernel().core_derivative();
+            let step = 1.0e-4 * case.core.max(1.0e-3);
+            let velocity = |core: Scalar| {
+                horseshoe_vortex_velocity(
+                    &case.field,
+                    &case.left,
+                    &case.right,
+                    case.pg,
+                    core,
+                    case.include_bound,
+                )
+            };
+            let finite = (velocity(case.core + step) - velocity(case.core - step)) / (2.0 * step);
+            if case.core == 0.0 {
+                assert_eq!(analytic, Vec3::zeros());
+                continue;
+            }
             assert_close(analytic, finite, 1.0e-6, 1.0e-8);
         }
     }
