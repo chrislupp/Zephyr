@@ -30,6 +30,7 @@ use super::{
 };
 use crate::core::{EPSILON, MatX, Scalar, Vec3, VecX};
 use crate::error::{Result, ZephyrError};
+use crate::gradients::core_radius::SourceCore;
 use crate::gradients::geometry_adjoint::{LatticeCotangents, scatter_mesh_node_cotangents};
 use crate::gradients::section_geometry::section_direction;
 use crate::gradients::{HorseshoeVelocityJacobians, horseshoe_velocity_pg_derivative};
@@ -676,6 +677,22 @@ fn add_endpoints(
     }
 }
 
+/// Adds a core-radius cotangent to source `j`'s own geometry: its width, read
+/// from the bound endpoints, or its strip chord, whichever branch set the
+/// radius. Images share the source's radius, so nothing is reflected here.
+#[inline]
+fn add_core(
+    geometry: &mut LatticeCotangents,
+    j: usize,
+    by_core: Scalar,
+    width: Vec3,
+    chord: Scalar,
+) {
+    geometry.bound_right[j] += by_core * width;
+    geometry.bound_left[j] -= by_core * width;
+    geometry.local_chord[j] += by_core * chord;
+}
+
 /// Geometry cotangents of the residual and near-field loads for each column in
 /// `columns`.
 ///
@@ -704,6 +721,9 @@ fn geometry_reverse(
     let images = if half { 2 } else { 1 };
     let gamma = &s.solution().circulation;
     let sources: Vec<SourcePanel> = source_panels(s.mesh());
+    // The radii's geometry derivatives. A reflected image shares its source's
+    // radius, so its radius terms land on the source's own width and chord.
+    let cores: Vec<SourceCore> = s.mesh().vortices().iter().map(SourceCore::new).collect();
     let control_velocity = s.control_velocity_matrix() * gamma;
     // Fixed ranges preserve reduction order across serial/parallel builds and
     // pool sizes. Workers own their partial cotangents; no shared additions.
@@ -759,19 +779,24 @@ fn geometry_reverse(
                     continue;
                 }
                 let core = source.core(target.component_index);
+                let same_component =
+                    s.mesh().vortices()[j].component_index == target.component_index;
+                let core_width = cores[j].endpoint_gradient(same_component);
+                let core_chord = cores[j].chord_gradient(same_component);
                 for image in 0..images {
                     let (left, right) = source.endpoints(image);
                     if !residual_weights.is_empty() {
-                        let (by_left, by_right) = HorseshoeVelocityJacobians::shared_terms(
+                        let kernel = HorseshoeVelocityJacobians::shared_terms(
                             &target.control_point,
                             &left,
                             &right,
                             pg,
                             core,
                             true,
-                        )
-                        .endpoint_vjp(&normal);
+                        );
+                        let (by_left, by_right) = kernel.endpoint_vjp(&normal);
                         let by_point = -(by_left + by_right);
+                        let by_core = normal.dot(&kernel.core_derivative());
                         for &(local, lambda) in &residual_weights {
                             let weight = -lambda * g;
                             add_endpoints(
@@ -782,6 +807,13 @@ fn geometry_reverse(
                                 weight * by_right,
                             );
                             geometry[local].control_point[i] += weight * by_point;
+                            add_core(
+                                &mut geometry[local],
+                                j,
+                                weight * by_core,
+                                core_width,
+                                core_chord,
+                            );
                         }
                     }
                     if load_seeds.is_empty() {
@@ -795,16 +827,22 @@ fn geometry_reverse(
                         core,
                         image == 1 || i != j,
                     );
+                    let core_derivative = kernel.core_derivative();
                     if load_seeds.len() <= MAX_SEPARATE_SEEDS {
                         for &(local, seed) in &load_seeds {
-                            let (by_left, by_right) = kernel.endpoint_vjp(&(g * seed));
+                            let scaled = g * seed;
+                            let (by_left, by_right) = kernel.endpoint_vjp(&scaled);
                             geometry[local].bound_center[i] -= by_left + by_right;
                             add_endpoints(&mut geometry[local], j, image, by_left, by_right);
+                            let by_core = scaled.dot(&core_derivative);
+                            add_core(&mut geometry[local], j, by_core, core_width, core_chord);
                         }
                     } else {
                         let jacobians = kernel.jacobians();
                         for &(local, seed) in &load_seeds {
                             let scaled = g * seed;
+                            let by_core = scaled.dot(&core_derivative);
+                            add_core(&mut geometry[local], j, by_core, core_width, core_chord);
                             geometry[local].bound_center[i] +=
                                 jacobians.field_point.tr_mul(&scaled);
                             add_endpoints(
@@ -841,6 +879,7 @@ fn geometry_reverse(
                 target.control_point[i] += part.control_point[i];
                 target.bound_center[i] += part.bound_center[i];
                 target.normal[i] += part.normal[i];
+                target.local_chord[i] += part.local_chord[i];
             }
         }
     }
