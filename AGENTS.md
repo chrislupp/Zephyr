@@ -56,6 +56,25 @@ stack and async runtime it pulls in are not dependencies of the library itself.
 clean, which is what keeps the core crate's dependency graph unchanged for
 consumers who do not want MDO transport.
 
+## Pull requests
+
+Feature work targets `develop`; only release pull requests (`develop` into
+`main`) target `main`. Both branches are protected: they need the `format` and
+`build` checks and refuse force-pushes and deletion, but need no reviewer — the
+project has a single maintainer. Merged branches are deleted automatically.
+
+Label every pull request when you open it. A pull request into `develop` takes
+the labels that describe its change, one or more of:
+
+- `bug` — fixes incorrect behaviour or results
+- `enhancement` — adds or speeds up functionality
+- `documentation` — changes only documentation, the docs site or agent guidance
+
+A pull request into `main` takes the release labels described below instead.
+Check with `gh label list` that a label exists before relying on it, and create
+a missing one with `gh label create` rather than leaving the pull request
+unlabelled.
+
 ## Versioning and releases
 
 `CHANGELOG.md` follows Keep a Changelog. Every user-visible change must update
