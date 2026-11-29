@@ -50,6 +50,7 @@ use crate::geometry::MeshInput;
 use crate::solver::{FlightCondition, VortexLattice, VortexLatticeSolver};
 
 use super::biot_savart::HorseshoeDerivatives;
+use super::core_radius::SourceCore;
 use super::geometry_adjoint::{normalized_direction, reflected_direction};
 use super::{AdjointSolver, TotalDerivative};
 
@@ -100,12 +101,14 @@ pub struct MeshNodeCotangent {
 /// Cotangents of the lattice's own geometry, three components per vortex.
 ///
 /// Columns are the caller's functionals; rows are laid out `3 * vortex + d`,
-/// matching the velocity-influence matrix.
+/// matching the velocity-influence matrix. `local_chord` has one row per
+/// vortex: the strip chord each panel's other-component core radius reads.
 struct LatticeCotangents {
     bound_left: MatX,
     bound_right: MatX,
     control_point: MatX,
     normal: MatX,
+    local_chord: MatX,
 }
 
 impl LatticeCotangents {
@@ -115,6 +118,7 @@ impl LatticeCotangents {
             bound_right: MatX::zeros(3 * vortex_count, columns),
             control_point: MatX::zeros(3 * vortex_count, columns),
             normal: MatX::zeros(3 * vortex_count, columns),
+            local_chord: MatX::zeros(vortex_count, columns),
         }
     }
 }
@@ -532,6 +536,10 @@ impl<'a> StripLoadAdjoint<'a> {
     /// against each target's adjoint and seed: gathered for a few sources at a
     /// time, they become one dense matrix product against the stacked
     /// `[psi; seed]` weights instead of eight strided rank updates per pair.
+    ///
+    /// The core radius is a function of the source's geometry, so each pair
+    /// also contributes the kernel's radius derivative, chained onto the
+    /// source's bound endpoints (through its width) or its strip chord.
     fn accumulate_pairwise(
         &self,
         velocity_seed: &MatX,
@@ -556,21 +564,23 @@ impl<'a> StripLoadAdjoint<'a> {
         }
         // The core radius depends only on the source and on whether the target
         // shares its component, so it is evaluated once per source.
-        let (core_same_component, core_other_component) = (0..n)
-            .map(|source| {
-                (
-                    core_radius(mesh, source, true),
-                    core_radius(mesh, source, false),
-                )
-            })
-            .unzip();
+        let cores: Vec<_> = mesh.vortices().iter().map(SourceCore::new).collect();
+        // A radius that follows the strip chord needs a gathered row of its
+        // own; the width branches fold into the endpoint rows. Only a pair
+        // across components can select the chord, so a single-component
+        // lattice keeps the six-row layout.
+        let crosses_components = mesh
+            .vortices()
+            .windows(2)
+            .any(|pair| pair[0].component_index != pair[1].component_index);
+        let chord_row = crosses_components && cores.iter().any(SourceCore::other_from_chord);
         let inputs = PairwiseInputs {
             mesh,
             normals: self.solver.linearized_normals(),
             circulation: &solution.circulation,
             weights,
-            core_same_component,
-            core_other_component,
+            cores,
+            rows_per_source: ENDPOINT_ROWS + usize::from(chord_row),
             prandtl_glauert: self.prandtl_glauert,
         };
 
@@ -598,14 +608,20 @@ impl<'a> StripLoadAdjoint<'a> {
 
         let mut control_point = vec![Vec3::zeros(); n];
         let mut field_point = vec![Mat3::zeros(); n];
+        let rows_per_source = inputs.rows_per_source;
         for block in &partials {
             for (offset, source) in block.sources.clone().enumerate() {
+                let at = rows_per_source * offset;
                 for column in 0..columns {
                     for d in 0..3 {
                         out.bound_left[(3 * source + d, column)] +=
-                            block.endpoints[(6 * offset + d, column)];
+                            block.endpoints[(at + d, column)];
                         out.bound_right[(3 * source + d, column)] +=
-                            block.endpoints[(6 * offset + 3 + d, column)];
+                            block.endpoints[(at + 3 + d, column)];
+                    }
+                    if rows_per_source > ENDPOINT_ROWS {
+                        out.local_chord[(source, column)] +=
+                            block.endpoints[(at + ENDPOINT_ROWS, column)];
                     }
                 }
             }
@@ -705,6 +721,7 @@ impl<'a> StripLoadAdjoint<'a> {
                         let mut bound_left = read(&cotangents.bound_left, index, column);
                         let mut bound_right = read(&cotangents.bound_right, index, column);
                         let mut control_point = read(&cotangents.control_point, index, column);
+                        let mut chord = cotangents.local_chord[(index, column)];
                         let (mut normal, mut axes) = crate::solver::control::normal_vjp(
                             lattice.vortices()[index].normal_at_control_point,
                             read(&cotangents.normal, index, column),
@@ -736,6 +753,7 @@ impl<'a> StripLoadAdjoint<'a> {
                                 mirrored,
                                 column,
                             ));
+                            chord += cotangents.local_chord[(mirrored, column)];
                             let (mirror_normal, mirror_axes) = crate::solver::control::normal_vjp(
                                 lattice.vortices()[mirrored].normal_at_control_point,
                                 read(&cotangents.normal, mirrored, column),
@@ -785,6 +803,22 @@ impl<'a> StripLoadAdjoint<'a> {
                         nodes[n01] += 0.125 * control_point;
                         nodes[n11] += 0.375 * control_point;
 
+                        // Every panel in the strip carries the strip's mean
+                        // chord, half of each edge's leading-to-trailing length.
+                        if chord != 0.0 {
+                            for station in [strip_offset, strip_offset + 1] {
+                                let (leading, trailing) =
+                                    (node(0, station), node(surface.nx, station));
+                                let edge = surface.nodes[trailing] - surface.nodes[leading];
+                                let length = edge.norm();
+                                if length > crate::core::EPSILON {
+                                    let by_edge = (0.5 * chord / length) * edge;
+                                    nodes[trailing] += by_edge;
+                                    nodes[leading] -= by_edge;
+                                }
+                            }
+                        }
+
                         let position = |index: usize| surface.nodes[index];
                         let diagonal_a = position(n11) - position(n00);
                         let diagonal_b = position(n10) - position(n01);
@@ -825,18 +859,6 @@ fn prandtl_glauert_factor(mach: Scalar) -> Scalar {
     }
 }
 
-/// The Leishman core radius the influence matrix builder uses, at its defaults.
-fn core_radius(mesh: &VortexLattice, source_index: usize, same_component: bool) -> Scalar {
-    let source = &mesh.vortices()[source_index];
-    let width = (source.bound_vortex_right.y - source.bound_vortex_left.y)
-        .hypot(source.bound_vortex_right.z - source.bound_vortex_left.z);
-    if same_component {
-        0.0001 * width
-    } else {
-        (0.0001 * source.local_chord).max(0.0001 * width)
-    }
-}
-
 /// `matrix^T * rhs` without materializing the transpose of `matrix`.
 ///
 /// A single functional is a matrix-vector product, which the contiguous
@@ -856,6 +878,10 @@ fn transposed_product(matrix: &MatX, rhs: &MatX) -> MatX {
 
 /// Source panels whose endpoint cotangents share one dense product.
 const SOURCES_PER_PRODUCT: usize = 8;
+
+/// Gathered rows per source for its two bound endpoints. A strip-chord core
+/// radius adds one more.
+const ENDPOINT_ROWS: usize = 6;
 
 /// Target panels per slice of that product, which keeps the gathered block in
 /// cache while it is written and read back.
@@ -879,8 +905,9 @@ struct PairwiseInputs<'a> {
     circulation: &'a VecX,
     /// `4N x k`: target i's adjoint in row `4 i`, its velocity seed below it.
     weights: MatX,
-    core_same_component: Vec<Scalar>,
-    core_other_component: Vec<Scalar>,
+    cores: Vec<SourceCore>,
+    /// [`ENDPOINT_ROWS`], plus one when some pair's radius follows the chord.
+    rows_per_source: usize,
     prandtl_glauert: Scalar,
 }
 
@@ -888,8 +915,9 @@ struct PairwiseInputs<'a> {
 struct SourceBlock {
     sources: std::ops::Range<usize>,
     /// Cotangents of the block's own bound endpoints, complete: row
-    /// `6 (j - start) + d` is the left endpoint's component `d`, the row three
-    /// below it the right endpoint's.
+    /// `r (j - start) + d` is the left endpoint's component `d`, the row three
+    /// below it the right endpoint's, with `r` the rows per source. A seventh
+    /// row, when present, is the source's strip-chord cotangent.
     endpoints: MatX,
     /// Per target, `sum_j gamma_j d(n . v_j)/d(control point)` over the block.
     control_point: Vec<Vec3>,
@@ -909,19 +937,21 @@ fn sweep_sources(inputs: &PairwiseInputs<'_>, sources: std::ops::Range<usize>) -
     let vortices = mesh.vortices();
     let n = mesh.vortex_count();
     let columns = inputs.weights.ncols();
+    let per_source = inputs.rows_per_source;
+    let chord_row = per_source > ENDPOINT_ROWS;
     let mut block = SourceBlock {
         sources: sources.clone(),
-        endpoints: MatX::zeros(6 * sources.len(), columns),
+        endpoints: MatX::zeros(per_source * sources.len(), columns),
         control_point: vec![Vec3::zeros(); n],
         field_point: vec![Mat3::zeros(); n],
     };
-    let stride = 6 * SOURCES_PER_PRODUCT;
+    let stride = per_source * SOURCES_PER_PRODUCT;
     let mut gathered = MatX::zeros(stride, 4 * TARGETS_PER_PRODUCT);
     let mut product = MatX::zeros(stride, columns);
 
     for first in sources.clone().step_by(SOURCES_PER_PRODUCT) {
         let last = (first + SOURCES_PER_PRODUCT).min(sources.end);
-        let rows = 6 * (last - first);
+        let rows = per_source * (last - first);
         product.fill(0.0);
         for tile in (0..n).step_by(TARGETS_PER_PRODUCT) {
             let tile_end = (tile + TARGETS_PER_PRODUCT).min(n);
@@ -934,57 +964,75 @@ fn sweep_sources(inputs: &PairwiseInputs<'_>, sources: std::ops::Range<usize>) -
                 let mut field_point = Mat3::zeros();
                 for (offset, source) in vortices[first..last].iter().enumerate() {
                     let source_index = first + offset;
-                    let local = base + 6 * offset;
+                    let local = base + per_source * offset;
                     let gamma = inputs.circulation[source_index];
                     if gamma == 0.0 {
                         for q in 0..4 {
-                            data[local + q * stride..local + q * stride + 6].fill(0.0);
+                            data[local + q * stride..local + q * stride + per_source].fill(0.0);
                         }
                         continue;
                     }
-                    let core = if source.component_index == target.component_index {
-                        inputs.core_same_component[source_index]
-                    } else {
-                        inputs.core_other_component[source_index]
-                    };
+                    let same_component = source.component_index == target.component_index;
+                    let source_core = &inputs.cores[source_index];
+                    let core = source_core.radius(same_component);
 
                     // The AIC entry is `normal . velocity`, so its geometry
                     // gradient is the control-point kernel contracted with the
                     // one seed `normal`, the same for every functional: a
                     // single-seed VJP, not three Jacobians. This is exactly
                     // `aic_element_gradient`.
-                    let (by_left, by_right) = HorseshoeDerivatives::new(
+                    let kernel = HorseshoeDerivatives::new(
                         &target.control_point,
                         &source.bound_vortex_left,
                         &source.bound_vortex_right,
                         inputs.prandtl_glauert,
                         core,
                         true,
-                    )
-                    .endpoint_vjp(&normal);
+                    );
+                    let (by_left, by_right) = kernel.endpoint_vjp(&normal);
                     control_point -= gamma * (by_left + by_right);
 
                     // Load path: the induced velocity at this bound-force point
                     // moves when either the target or the source moves, and
                     // each functional contracts it with its own seed.
-                    let jacobians = HorseshoeDerivatives::new(
+                    let load_kernel = HorseshoeDerivatives::new(
                         &target.bound_vortex_center,
                         &source.bound_vortex_left,
                         &source.bound_vortex_right,
                         inputs.prandtl_glauert,
                         core,
                         row != source_index,
-                    )
-                    .assembled_jacobians();
+                    );
+                    let jacobians = load_kernel.assembled_jacobians();
                     field_point += gamma * jacobians.field_point;
 
+                    // The radius moves with the source alone. Its derivative
+                    // multiplies the adjoint as `-normal . dv/dc` and each
+                    // velocity seed component as `dv/dc`; the width branch
+                    // lands on the endpoints, the chord branch on its own row.
+                    let load_core = load_kernel.core_derivative();
+                    let by_core = [
+                        -normal.dot(&kernel.core_derivative()),
+                        load_core.x,
+                        load_core.y,
+                        load_core.z,
+                    ];
+                    let width = source_core.endpoint_gradient(same_component);
+
                     for d in 0..3 {
-                        data[local + d] = -by_left[d];
-                        data[local + 3 + d] = -by_right[d];
+                        data[local + d] = -by_left[d] - by_core[0] * width[d];
+                        data[local + 3 + d] = -by_right[d] + by_core[0] * width[d];
                         for m in 0..3 {
                             let at = local + (1 + m) * stride;
-                            data[at + d] = jacobians.bound_left[(m, d)];
-                            data[at + 3 + d] = jacobians.bound_right[(m, d)];
+                            data[at + d] = jacobians.bound_left[(m, d)] - by_core[1 + m] * width[d];
+                            data[at + 3 + d] =
+                                jacobians.bound_right[(m, d)] + by_core[1 + m] * width[d];
+                        }
+                    }
+                    if chord_row {
+                        let chord = source_core.chord_gradient(same_component);
+                        for (q, value) in by_core.iter().enumerate() {
+                            data[local + q * stride + ENDPOINT_ROWS] = chord * value;
                         }
                     }
                 }
@@ -1001,10 +1049,10 @@ fn sweep_sources(inputs: &PairwiseInputs<'_>, sources: std::ops::Range<usize>) -
         }
         for source_index in first..last {
             let gamma = inputs.circulation[source_index];
-            let local = 6 * (source_index - first);
-            let at = 6 * (source_index - sources.start);
+            let local = per_source * (source_index - first);
+            let at = per_source * (source_index - sources.start);
             for column in 0..columns {
-                for r in 0..6 {
+                for r in 0..per_source {
                     block.endpoints[(at + r, column)] = gamma * product[(local + r, column)];
                 }
             }
@@ -1177,11 +1225,8 @@ mod tests {
         let matrix = solver.control_velocity_matrix();
         for (row, target) in mesh.vortices().iter().enumerate() {
             for (column, source) in mesh.vortices().iter().enumerate() {
-                let core = core_radius(
-                    mesh,
-                    column,
-                    source.component_index == target.component_index,
-                );
+                let core = SourceCore::new(source)
+                    .radius(source.component_index == target.component_index);
                 let velocity = horseshoe_vortex_velocity(
                     &target.control_point,
                     &source.bound_vortex_left,

@@ -28,6 +28,7 @@ mod adjoint;
 mod aic;
 mod biot_savart;
 mod calculator;
+pub(crate) mod core_radius;
 mod coupled;
 mod forces;
 pub(crate) mod geometry_adjoint;
