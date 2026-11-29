@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-11-29
+
 ### Added
 
 - An opt-in `geometry-products` feature, off by default, with forward and
@@ -749,5 +751,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [0.2.0]: https://github.com/chrislupp/Pegasus/releases/tag/v0.2.0
 [0.3.0]: https://github.com/chrislupp/Pegasus/releases/tag/v0.3.0
 [0.4.0]: https://github.com/chrislupp/Pegasus/releases/tag/v0.4.0
-[Unreleased]: https://github.com/chrislupp/Zephyr/compare/v0.5.0...HEAD
 [0.5.0]: https://github.com/chrislupp/Pegasus/releases/tag/v0.5.0
+[Unreleased]: https://github.com/chrislupp/Zephyr/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/chrislupp/Zephyr/releases/tag/v0.6.0
