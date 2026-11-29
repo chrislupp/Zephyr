@@ -252,6 +252,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   at the default tolerance the returned state may differ within that tolerance.
 - `Analysis::evaluate` rejects flight conditions that name an unknown control,
   as `VortexLatticeSolver::solve` does, instead of ignoring the deflection.
+- Mesh-node gradients now include the vortex core radius's dependence on the
+  geometry. The radius is `0.0001` of the source panel's width, or across
+  components the larger of that and `0.0001` of its strip chord, but
+  `StripLoadAdjoint`, the coefficient geometry adjoint behind
+  `GradientCalculator` and the selective `Analysis` gradients all held it
+  fixed. Section gradients share the coefficient adjoint and pick up the same
+  term. It is negligible unless a field point lies within a few core radii of a
+  vortex line. With a tail one core radius from a wing's trailing leg, the
+  gradients were off by 0.1% to 0.9% of their largest entry; they now match
+  finite differences. Serial geometry gradients take about 7% longer.
 
 - Control-point normalwash includes each panel's own bound vortex, as in AVL.
   Force velocities are evaluated at the bound-force points with the self-bound
