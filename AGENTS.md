@@ -93,24 +93,37 @@ introduce a pinned version into prose, install snippets or examples.
 A release runs when a pull request into `main` merges carrying a `release` or
 `prerelease` label plus exactly one of `major`, `minor`, or `patch`; a
 `prerelease` additionally needs exactly one of `alpha`, `beta`, or `rc`. The
-workflow derives the current version from the highest stable `v*` git tag, not
-from `Cargo.toml` — the manifest is only a fallback used when no tag exists, so
-a stale version there is harmless and self-correcting. It then writes the new
-version via `scripts/update_copyright.py`, propagates it into `Cargo.lock`,
-rewrites `## [Unreleased]` into a dated release heading with updated compare
-links, snapshots the Docusaurus docs, commits, signs a tag, and attaches the
-packaged `.crate` to a GitHub release.
+version comes from the highest stable `v*` git tag, not from `Cargo.toml` —
+the manifest is only a fallback used when no tag exists, so a stale version
+there is harmless and self-correcting.
 
 The project is pre-1.0: a breaking change takes a `minor` bump.
 
-The workflow publishes to crates.io once it has pushed the tag and created the
-GitHub release, authenticating with the `CARGO_REGISTRY_TOKEN` repository
-secret. That step runs `cargo publish --locked` against the committed release
-tree and so needs no `--allow-dirty`, unlike the earlier `cargo package` step,
-which carries that flag because the version and changelog edits are still
-uncommitted at that point. Prereleases publish too, keeping their
-`-alpha.N`/`-beta.N`/`-rc.N` qualifier.
+The release is built and checked before anything is pushed, in four workflows:
+
+- `release-prepare.yml` (reusable) does the work. Its `prepare` job validates
+  the labels, computes the version, refuses one that is already tagged or on
+  crates.io, writes it via `scripts/update_copyright.py` and into `Cargo.lock`,
+  rewrites `## [Unreleased]` into a dated heading with compare links,
+  snapshots the stable Docusaurus docs, and makes a signed commit and tag that
+  stay local and travel as a git bundle. Its `verify` job checks out that
+  commit, confirms the tag matches the manifest, runs the release and
+  no-default-features tests, `cargo publish --dry-run --locked`, and the docs
+  build.
+- `release-check.yml` runs it on every pull request into `main`, and again
+  when a label changes. `release-check / prepare` and `release-check / verify`
+  are required checks on `main`, so a release that would fail cannot be
+  merged.
+- `release.yml` runs it again on the merge commit and, only if both jobs pass,
+  pushes the release commit and tag to `main` in one atomic push (refused if
+  `main` moved), creates the GitHub release with the tested `.crate`
+  attached, and merges `main` back into `develop`.
+- `publish.yml` runs when that GitHub release is published, or by hand with a
+  tag for a retry. It checks the tag against `Cargo.toml` and runs
+  `cargo publish --locked`, authenticating with crates.io trusted publishing
+  and falling back to the `CARGO_REGISTRY_TOKEN` secret. Prereleases publish
+  too, keeping their `-alpha.N`/`-beta.N`/`-rc.N` qualifier.
 
 A published version number can never be reused or overwritten, only yanked, so
-the publish step first asks crates.io whether that exact version exists and
-skips when it does, which keeps a re-run of the workflow safe.
+`publish.yml` first asks crates.io whether that exact version exists and skips
+when it does, which keeps a re-run safe.
