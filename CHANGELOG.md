@@ -7,37 +7,86 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Changed
-- Geometry and strip-load adjoints now support deflected control normals,
-  including hinge-direction changes with mesh deformation and section-control
-  coverage changes. Symmetry-plane and viscous geometry restrictions remain.
-- Control derivative calls reject stale solved states and unknown commands;
-  solves reject unknown control names. Fixed-control angle/rate updates reuse
-  the deflected factorization.
-- Corrected-force moment-reference gradients now translate bound-center moment
-  arms consistently with the primal force convention.
-
-- The `parallel` feature also threads the corrected-force mesh-adjoint pairwise
-  geometry sweep at 128 or more panels. Sixteen fixed blocks and an ordered
-  reduction preserve reproducibility across thread counts and serial/parallel
-  builds, with bounded O(N * outputs) scratch storage. Legacy-force and small
-  meshes retain their existing serial accumulation.
-- Philote VLM function and derivative requests reuse one solved state, keyed by
-  all input arrays and invalidated when options change. Node and flight
-  derivatives reuse that factorization instead of rebuilding separate solvers.
-- Optional Philote `outputs` and `fixed_inputs` selections restrict returned
-  coefficients and declared partials. Defaults retain the complete interface.
-  Alpha-only requests bypass unused Mach/rate/reference derivative calculations.
-
 ### Added
-- A runnable SciPy sizing optimization through explicit Philote RPCs, with
-  analytical gradients through internal trim, independent gradient checks,
-  and a recorded optimization maintaining Fz/My equilibrium at every evaluation.
+
+- An opt-in `geometry-products` feature, off by default, with forward and
+  reverse products of the aerodynamics with mesh-node directions for coupled
+  aeroelastic Jacobians. `gradients::MeshLinearization::strip_load_jvp` returns
+  every strip's force and moment tangent along a few node directions from one
+  batched tangent solve on the primal factorization, optionally with moment
+  points that move with the structure; it is the transpose of
+  `StripLoadAdjoint`. `MeshLinearization::jvp` and `vjp` give directional
+  derivatives and weighted node cotangents of the coefficients, and
+  `StripLoadAdjoint::moment_point_cotangents` the cotangents of the strip
+  moment points. Without the feature the public API is unchanged.
+- `analysis::Analysis`, `AnalysisRequest` and `AnalysisResult` for selecting
+  individual aerodynamic outputs, derivative pairs and optional circulation,
+  induced-velocity and surface-load arrays. Requests reuse cached operators,
+  factorizations, loads and adjoints; omitted quantities are absent from the
+  result. `Work` reports the operations and operator storage used by each call.
+- `SolverMode::HalfWing` solves only the original semispan and includes its
+  reflected influence, retaining full-aircraft coefficient normalization and
+  folding geometry derivatives onto the supplied inputs. Requested detail arrays
+  expand to the full wing. It requires surfaces duplicated about `y = 0` and
+  symmetric flight conditions and controls; unsupported cases return an error.
+  Full geometry remains the default. A native example and selective-analysis
+  guide demonstrate the API.
+- Philote `VlmDiscipline` options `analysis_outputs`, `analysis_gradients` and
+  `analysis_mode` expose selective requests and half-wing symmetry. The discipline
+  declares the selected outputs and derivative pairs and reuses the primal
+  analysis when computing partials at the same mesh and flight condition. These
+  options select their own outputs and partials and cannot be combined with the
+  `trim`, `outputs`, `fixed_inputs` or `controls` options.
+- The public release statement (case number AFRL-2026-2198) and the
+  accompanying DoD disclaimers, in the README and in the header of every Rust
+  and Python source file. Source headers now also carry the GPL notice, which
+  only `src/lib.rs` had before.
+- A logo: a Z whose diagonal is a swept vortex lattice, each panel filled
+  with Zephyr's own solution of that shape, between two thin swept bars. It
+  replaces the favicon and the navbar's colour chip, heads the README, and is
+  the rustdoc logo. `docs/scripts/render_logo.py` regenerates every variant
+  (mark, icon cut, one-colour, lockups, favicon and app icons) and records
+  how the panel loads were solved.
+- An "Origins" section in the README and on the documentation's Copyright and
+  License page. It credits AVL and OptVL: Zephyr started as an AVL port that
+  took OptVL's pared-down library structure as its starting point.
+- A shape-optimization example, `examples/chord_optimization.py`. It minimizes
+  far-field induced drag over the section chords of a rectangular wing at fixed
+  lift and planform area, using IPOPT through OpenMDAO against the `philote`
+  feature's mesh and VLM disciplines over gRPC. The chord distribution is
+  driven by a B-spline rather than one variable per station, which keeps the
+  optimizer out of the sawtooth directions a per-station parameterization
+  leaves open. Both report analytical
+  partials, so OpenMDAO assembles the total derivatives across the two by the
+  chain rule and nothing is finite-differenced; `--check-partials` compares
+  them with finite differences of the same chain. The wing converges to the
+  elliptical planform, and the recorded run is committed at
+  `examples/chord_optimization_results.json` and plotted on the Chord
+  Optimization documentation sheet.
+- A Copyright and License sheet in the documentation site, outside the
+  versioned docs so it applies to every version and listed in the rail of
+  every page. It carries the copyright, the GPL-3.0-or-later terms, and the
+  public release and distribution statement. The site footer is now the
+  copyright line alone, with no link columns and no clearance line.
+- `GradientCalculator::mesh_node_gradients_from` and
+  `flight_condition_gradients_from` reuse a solver's existing solution. The
+  Philote derivative path reuses its solved state the same way.
+- `VortexLatticeSolver::control_velocity_matrix` exposes the velocity influence
+  at boundary-condition control points, separately from the bound-force operator
+  returned by `velocity_matrix`.
+- Independent OptVL 2.1.1 reference fixtures and a regeneration script, covering
+  lattice coordinates, circulation, lift, drag, pitch and alpha derivatives.
+  Cases include cosine and negative-sine spacing, nonuniform CLAF, wing–tail
+  interference, and 40-/680-panel symmetric uCRM wings. Matching section cases
+  agree within 2e-8 for coefficients/circulation and 2e-7 for alpha derivatives.
 - Optional internal trim in the explicit Philote VLM discipline and a
   transport-independent `MeshTrimSolver`: selected operating-variable outputs,
   dimensional force/moment balances or coefficient targets, linked controls,
   scaled damped Newton with bounds and conditioning diagnostics, and exact
   direct/adjoint sensitivities through the converged trim solution.
+- A runnable SciPy sizing optimization through explicit Philote RPCs, with
+  analytical gradients through internal trim, independent gradient checks,
+  and a recorded optimization maintaining Fz/My equilibrium at every evaluation.
 - Dimensional Philote body resultants `Fx,Fy,Fz,Mx,My,Mz`, including analytical
   scaling and frame-conversion partials; native and explicit-client trim examples.
 - `MeshControlSurface` definitions on structured meshes: material hinge
@@ -50,17 +99,210 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Philote `controls` metadata and per-command `control_<name>` inputs with exact
   partials, cache invalidation and `fixed_inputs` support; native usage example
   and independent re-solve checks for controls and deformed geometry.
-
-- Opt-in `MeshInput::consistent_forces` and Philote `consistent_forces` option:
-  include the self bound leg in collocation, evaluate Kutta–Joukowski induced
-  velocity at bound centers, and take moments at those same centers. Defaults
-  remain unchanged for frozen legacy parity. Mesh, alpha, and Mach derivatives
-  use separate collocation and force influence matrices in this mode.
+- Philote `VlmDiscipline` declares a `consistent_forces` option for clients
+  written against the unreleased opt-in force convention.
+  Forces always use the bound-center convention described under Fixed, so the
+  option accepts only `true`, which is the default and changes nothing; `false`
+  is rejected because the legacy v0.2 force convention was removed. There is no
+  corresponding `MeshInput` field.
 - Batched strip-adjoint calculation of the six mesh-node coefficient gradients
-  in corrected-force mode when Trefftz induced drag is not requested. Philote
-  uses this path to avoid one aerodynamic geometry sweep per mesh node.
-- Exact single-horseshoe force/moment and corrected mesh-gradient regression
-  checks for the new force convention.
+  when Trefftz induced drag is not requested. Philote uses this path to avoid
+  one aerodynamic geometry sweep per mesh node.
+- Exact single-horseshoe force/moment and mesh-gradient regression checks for
+  the bound-center force convention.
+
+- `VortexLatticeSolver::set_symmetric_factorization` (off by default), with
+  `symmetric_factorization()` and `symmetric_factorization_applies()`. For
+  lattices built from `y_duplicated` surfaces whose system matrix is exactly
+  block-symmetric under the mirror pairing, the solver factorizes two half-size
+  systems instead of one full one (about a quarter of the LU cost); every solve
+  and adjoint solve uses the same factorization. Antisymmetric deflections,
+  unpaired meshes and half-wing models fall back to the full LU. Results agree
+  with the full LU to a few 1e-15 relative; with the setting off they are
+  unchanged.
+
+- `Analysis::set_mirror_reuse` and `Analysis::set_symmetric_factorization` (both
+  off by default, with getters and `Analysis::symmetric_factorization_applies`)
+  bring the solver's opt-in mirror reuse and block-symmetric factorization to the
+  selective analysis path in full mode. Mirror reuse is bit-identical; the
+  symmetric factorization agrees with the full LU to rounding. Neither has an
+  effect in half-wing mode. `set_mesh`/`set_aircraft` keep both settings.
+
+- Philote `VlmDiscipline` options `mirror_reuse` and `symmetric_factorization`
+  (booleans, both off by default) apply the solver's mirror reuse and
+  block-symmetric factorization to every solve the discipline makes: ordinary
+  function and partial evaluations, the internal trim iteration and its
+  sensitivities, and the selective `analysis_*` path. They combine with every
+  other option, clear the cached state when changed, and may be changed after
+  setup even with trim configured. Values that are not booleans are rejected.
+  `VlmDiscipline::symmetric_factorization_applies` reports whether the cached
+  solve used the half-size factorization. `MeshTrimSolver::solve_with_solver`
+  converges trim with a caller-configured solver, keeping its settings;
+  `MeshTrimSolver::solve` is unchanged.
+- The release workflow publishes the crate to crates.io after it pushes the tag
+  and creates the GitHub release, so released versions are installable from the
+  registry instead of only as a git dependency. Prereleases publish under their
+  qualifier, and a version already present on the registry is skipped rather
+  than re-published.
+- The documentation site now covers the library rather than pointing at it.
+  New sheets: Conventions (axes, units, signs, coefficient definitions, panel
+  ordering), Geometry, Control Surfaces, Loads and Coefficients, Trim, Dynamic
+  Modes, AVL Input Files, Coupled Interfaces, Performance, and Validity and
+  Limits, plus examples for the control-surface, mesh-trim, selective-analysis
+  and Philote-optimization programs and API sheets for `MeshInput`, `Analysis`,
+  `MeshTrimSolver`, `StripLoadAdjoint`, `VtkExporter` and `ZephyrError`. The
+  existing sheets were expanded from stubs. The selective-analysis guide moved
+  from `docs/selective-analysis.md` into the site as a Guide sheet.
+
+### Changed
+
+- Releases are built and checked before anything is pushed. Every pull
+  request into `main` now runs the release it would produce — version, changelog,
+  docs snapshot, signed commit and tag, tests, `cargo publish --dry-run` and the
+  docs build — as the required `release-check` checks. After the merge the
+  release workflow repeats them on the merge commit and pushes the commit and tag
+  atomically only if they pass. Publishing to crates.io moved to its own
+  workflow, triggered by the GitHub release and re-runnable by hand for a tag; it
+  prefers crates.io trusted publishing and falls back to the registry token.
+- The documentation's accent is now an engineering blue instead of a viridis
+  teal-green, and code listings use a calmer scheme: keywords in the accent,
+  names in plain ink, strings and literals in two warm tones.
+- The documentation's colour map is now an ice map, deep navy to pale ice,
+  instead of viridis, so nothing on the site is green. It colours the start
+  page's renders, the colour bar, the progress bar and the logo's lattice.
+- The documentation site has a new design and a start page. The site root
+  now shows Zephyr's own solution on the uCRM transport wing, coloured by
+  panel loading, with Get started and the install command, followed by three
+  capabilities and a short listing, in place of the redirect to Installation.
+  The site defaults to a dark theme with a light variant, and its fonts and
+  the KaTeX stylesheet are served by the site itself.
+
+- **Breaking:** the project is now named Zephyr. The package is `zephyr-vlm`
+  and the import name `zephyr_vlm` (previously `pegasus-vlm` / `pegasus_vlm`),
+  the error type is `ZephyrError`, the Philote disciplines report themselves as
+  `ZephyrVLM` and `ZephyrMesh`, and the repository and documentation site live
+  under `chrislupp/Zephyr`. The documentation site and its navbar are
+  titled "Zephyr" instead of "VLM".
+- The documentation site footer credits Christopher A. Lupp as copyright
+  holder instead of "VLM Authors" and notes the public release case number.
+- Mesh-node sensitivities now accumulate in a shared reverse geometry sweep and
+  scatter onto the input nodes, replacing a separate forward sweep for every
+  node coordinate. Section sensitivities contract against the same lattice
+  cotangents. Control-point and bound-force kernel Jacobians are each shared
+  across requested outputs.
+- The `parallel` feature covers geometry reverse sweeps and selective full- and
+  half-wing influence assembly, including Philote's `analysis_mode="half_wing"`.
+  Independent columns and fixed row chunks with ordered reductions preserve
+  results across thread counts. Systems below 128 circulation unknowns retain
+  serial loops; LU factorization remains serial. The VLM server reports whether
+  parallel support is enabled and the Rayon thread count at startup.
+- Near-field analysis now requires distinct control-point and bound-force
+  velocity operators. Work counters include both kernel passes and their
+  storage. Earlier timings of the single-operator implementation do not describe
+  the corrected calculation.
+- `force_geometry_jvp` now takes bound-force-point directions as its final
+  geometry argument, including any subtraction for motion of the moment
+  reference point. Callers that supplied control-point directions must update
+  them to match the corrected moment arms.
+- Geometry and strip-load adjoints now support deflected control normals,
+  including hinge-direction changes with mesh deformation and section-control
+  coverage changes. The reverse geometry sweep differentiates the rotated
+  normals and pulls their cotangents back onto the base normals, hinge axes and
+  gains. Symmetry-plane and viscous geometry restrictions remain.
+- Control derivative calls reject stale solved states and unknown commands;
+  solves reject unknown control names. Fixed-control angle/rate updates reuse
+  the deflected factorization.
+- The `parallel` feature also threads the strip-load mesh-adjoint pairwise
+  geometry sweep at 128 or more panels. Sixteen fixed blocks and an ordered
+  reduction preserve reproducibility across thread counts and serial/parallel
+  builds, with bounded O(N * outputs) scratch storage. Smaller meshes retain
+  serial accumulation.
+- Philote VLM function and derivative requests reuse one solved state, keyed by
+  all input arrays and invalidated when options change. Node and flight
+  derivatives reuse that factorization instead of rebuilding separate solvers.
+- Optional Philote `outputs` and `fixed_inputs` selections restrict returned
+  coefficients and declared partials. Defaults retain the complete interface.
+  Alpha-only requests bypass unused Mach/rate/reference derivative calculations.
+- `set_mirror_reuse` now also derives the bound-centre (force-velocity)
+  influence pass by reflection, halving its kernel evaluations. Output remains
+  bit-identical to plain assembly.
+- A repeated `solve()` at unchanged control deflections reuses the deflected
+  unit responses as well as the deflected factorization; results are unchanged.
+- Gradient kernels compute the shared horseshoe geometry once per vortex pair.
+  Flight-condition gradients at nonzero Mach are about 5x faster serially and
+  about 20x faster with `parallel`: the Mach derivative is applied to the
+  circulation directly instead of through a dense 3N x N matrix, is threaded
+  under `parallel`, and is skipped at Mach 0. Mesh-node gradients are 1.6-2.4x
+  faster, and the flight-condition circulation gradient no longer copies the
+  velocity matrix. Gradient values change only at rounding level; serial and
+  `parallel` builds stay bit-identical.
+- The selective analysis path is faster: full-mode operators come from the tuned
+  influence builder (bit-identical), half-wing assembly hoists per-source data,
+  the Mach derivative is threaded under `parallel` and skipped at Mach 0, the
+  mesh-node reverse sweep uses single-seed kernel products, and the near-field
+  seed no longer copies the transposed velocity operator. Primal results are
+  unchanged; derivatives change at rounding level only, except that the Mach
+  derivative below the Mach 0 threshold is now exactly zero.
+- `StripLoadAdjoint` and the batched mesh-node coefficient gradients that route
+  through it are faster: the pairwise sweep gathers its per-pair terms into one
+  dense product per group of source panels, takes single-seed products where
+  the panel normal is the only seed, and reuses the solver's control-point
+  influence matrix instead of re-evaluating the kernel. Each additional
+  functional costs about 1.3 ns per panel pair instead of 20. Results change
+  only at rounding level, and `parallel` output stays bit-identical to serial.
+- `StabilityDerivativeCalculator::compute` and `compute_body_axis` reuse a
+  solution the solver already holds for the same condition instead of solving
+  again. The values are unchanged.
+
+### Fixed
+
+- Mathematics on the documentation site rendered twice, once as formatted
+  output and once as raw text, because the KaTeX stylesheet was loaded from a
+  CDN with an integrity hash that no longer matched and the browser refused
+  it. The stylesheet now ships with the site.
+- The documentation site's favicon pointed at a file that did not exist.
+
+- `TrimSolver` now takes exact Newton steps. Its Jacobian left out the coupling
+  between state and control equations (for example dCL/d(elevator) and
+  dCm/d(alpha)) and used the frozen-induced-velocity stability derivatives, so
+  trims with a control variable converged linearly. A wing-tail elevator trim
+  now converges in 3 iterations instead of 12. The converged root is unchanged;
+  at the default tolerance the returned state may differ within that tolerance.
+- `Analysis::evaluate` rejects flight conditions that name an unknown control,
+  as `VortexLatticeSolver::solve` does, instead of ignoring the deflection.
+- Mesh-node gradients now include the vortex core radius's dependence on the
+  geometry. The radius is `0.0001` of the source panel's width, or across
+  components the larger of that and `0.0001` of its strip chord, but
+  `StripLoadAdjoint`, the coefficient geometry adjoint behind
+  `GradientCalculator` and the selective `Analysis` gradients all held it
+  fixed. Section gradients share the coefficient adjoint and pick up the same
+  term. It is negligible unless a field point lies within a few core radii of a
+  vortex line. With a tail one core radius from a wing's trailing leg, the
+  gradients were off by 0.1% to 0.9% of their largest entry; they now match
+  finite differences. Serial geometry gradients take about 7% longer.
+
+- Control-point normalwash includes each panel's own bound vortex, as in AVL.
+  Force velocities are evaluated at the bound-force points with the self-bound
+  leg excluded, and moments use those same force points. The previous port
+  omitted the self-bound contribution from the flow solve and reused
+  control-point velocities for force integration, producing incorrect lift,
+  drag and moments.
+- Legacy and selective full/half-wing derivatives now differentiate the
+  appropriate control and force operators separately, including cached control
+  updates, Mach/flight derivatives, moment-reference derivatives and mesh/section
+  adjoints. Section bound-force points have their own geometry sensitivities;
+  with cosine span spacing they need not lie halfway between the bound endpoints.
+- Section chordwise placement follows AVL CSPACER for the supported spacing
+  distributions. CLAF shifts control points, with consistent section and camber
+  sensitivities. Direct-node meshes retain node-defined panel placement.
+- Vortex-core widths use the bound leg's yz projection, and direct-mesh Trefftz
+  normals use the correct components and orientation.
+- Aerodynamic assertions that reproduced the v0.2.0 port errors now use the
+  independent OptVL references. Historical span-geometry and dynamics checks
+  remain, trim must reach its requested lift, and mesh/section gradients are
+  checked against re-solves. The finite-wing lift-slope test uses the corrected
+  Helmbold formula.
+
 
 ## [0.5.0] - 2026-09-05
 
@@ -507,5 +749,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [0.2.0]: https://github.com/chrislupp/Pegasus/releases/tag/v0.2.0
 [0.3.0]: https://github.com/chrislupp/Pegasus/releases/tag/v0.3.0
 [0.4.0]: https://github.com/chrislupp/Pegasus/releases/tag/v0.4.0
-[Unreleased]: https://github.com/chrislupp/Pegasus/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/chrislupp/Zephyr/compare/v0.5.0...HEAD
 [0.5.0]: https://github.com/chrislupp/Pegasus/releases/tag/v0.5.0

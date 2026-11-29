@@ -1,3 +1,27 @@
+/*
+    Project Zephyr
+
+    Copyright 2024-2026, Christopher A. Lupp
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This work has been cleared for public release, distribution unlimited, case
+    number: AFRL-2026-2198.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
+
 //! Node mesh and flight condition to force and moment coefficients, with
 //! adjoint partials.
 //!
@@ -6,10 +30,11 @@
 //! transposed solve per output rather than one primal solve per node
 //! coordinate — the reason to run this through an adjoint at all.
 
-use std::{
-    collections::HashMap,
-    sync::{Mutex, MutexGuard},
+use crate::analysis::{
+    Analysis, AnalysisRequest, GradientRequest, GradientValue, Input, Output, SolverMode,
 };
+use std::collections::HashMap;
+use std::sync::{Mutex, MutexGuard};
 
 use async_trait::async_trait;
 use philote_mdo::{
@@ -20,8 +45,8 @@ use philote_mdo::{
 
 use super::aero_evaluation::SolvedState;
 use super::{
-    flat, invalid, option_tokens, option_usize, parse_bool, rejected, scalar, scalar_input,
-    sized_input,
+    flat, invalid, option_flag, option_tokens, option_usize, parse_bool, rejected, scalar,
+    scalar_input, sized_input,
 };
 use crate::aero::ForceCalculator;
 use crate::core::Vec3;
@@ -81,6 +106,53 @@ impl SurfaceOption {
 /// The six coefficient outputs, in the order the C++ discipline used.
 const OUTPUTS: [&str; 6] = ["CL", "CD", "CY", "Cl", "Cm", "Cn"];
 
+/// Options that change neither the registry nor the trim configuration, so
+/// they may still be set after setup when trim is configured.
+const RUNTIME_OPTIONS: [&str; 3] = [
+    "consistent_forces",
+    "mirror_reuse",
+    "symmetric_factorization",
+];
+
+/// The opt-in solver accelerations, applied to every solver and [`Analysis`]
+/// the discipline builds.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct SolverSettings {
+    mirror_reuse: bool,
+    symmetric_factorization: bool,
+}
+
+impl SolverSettings {
+    /// These settings with any present in `options` replacing them. Absent
+    /// options keep their current value, as `outputs` and `fixed_inputs` do.
+    fn updated(self, options: &HashMap<String, serde_json::Value>) -> Result<Self> {
+        let mut settings = self;
+        if let Some(value) = options.get("mirror_reuse") {
+            settings.mirror_reuse = option_flag(value, "mirror_reuse")?;
+        }
+        if let Some(value) = options.get("symmetric_factorization") {
+            settings.symmetric_factorization = option_flag(value, "symmetric_factorization")?;
+        }
+        Ok(settings)
+    }
+
+    /// An empty solver carrying these settings.
+    fn solver(self) -> VortexLatticeSolver {
+        let mut solver = VortexLatticeSolver::new();
+        solver.set_mirror_reuse(self.mirror_reuse);
+        solver.set_symmetric_factorization(self.symmetric_factorization);
+        solver
+    }
+
+    /// A selective analysis of `mesh` carrying these settings.
+    fn analysis(self, mesh: &MeshInput) -> Analysis {
+        let mut analysis = Analysis::from_mesh(mesh);
+        analysis.set_mirror_reuse(self.mirror_reuse);
+        analysis.set_symmetric_factorization(self.symmetric_factorization);
+        analysis
+    }
+}
+
 /// Explicit discipline mapping a node mesh and flight condition to loads.
 ///
 /// `outputs` selects coefficient names (comma-separated, default all six).
@@ -97,11 +169,25 @@ const OUTPUTS: [&str; 6] = ["CL", "CD", "CY", "Cl", "Cm", "Cn"];
 /// variables become outputs; coefficient and dimensional load partials include
 /// their converged trim response. Configure trim before setup. `Fx,Fy,Fz` are
 /// dimensional mesh-axis forces; `Mx,My,Mz` are right-hand mesh-axis moments.
+///
+/// `mirror_reuse` and `symmetric_factorization` (booleans, both default
+/// `false`) switch on [`VortexLatticeSolver::set_mirror_reuse`] and
+/// [`VortexLatticeSolver::set_symmetric_factorization`] for every solve the
+/// discipline makes: the ordinary solved state, the internal trim iteration,
+/// and the selective `analysis_*` [`Analysis`]. Mirror reuse leaves results
+/// bit-identical; the symmetric factorization agrees with the full LU to
+/// rounding where it applies and is bit-identical where it falls back. They
+/// combine with every other option and, unlike the trim and registry options,
+/// may still be changed after setup when trim is configured. Changing either
+/// clears the cached state; [`Self::symmetric_factorization_applies`] reports
+/// whether the last solve used the half-size factorization.
 #[derive(Debug)]
 pub struct VlmDiscipline {
     registry: VariableRegistry,
     surfaces: Vec<SurfaceOption>,
-    consistent_forces: bool,
+    settings: SolverSettings,
+    analysis_request: Option<AnalysisRequest>,
+    analysis_cache: Mutex<Option<(MeshInput, Analysis)>>,
     outputs: Vec<String>,
     fixed_inputs: Vec<String>,
     trim: Option<MeshTrimProblem>,
@@ -114,7 +200,9 @@ impl Default for VlmDiscipline {
         Self {
             registry: VariableRegistry::new(false),
             surfaces: vec![SurfaceOption::default()],
-            consistent_forces: false,
+            settings: SolverSettings::default(),
+            analysis_request: None,
+            analysis_cache: Mutex::new(None),
             outputs: OUTPUTS.iter().map(|s| (*s).into()).collect(),
             fixed_inputs: Vec::new(),
             trim: None,
@@ -131,7 +219,9 @@ impl VlmDiscipline {
         Self {
             registry: VariableRegistry::new(false),
             surfaces,
-            consistent_forces: false,
+            settings: SolverSettings::default(),
+            analysis_request: None,
+            analysis_cache: Mutex::new(None),
             outputs: OUTPUTS.iter().map(|s| (*s).into()).collect(),
             fixed_inputs: Vec::new(),
             trim: None,
@@ -159,11 +249,12 @@ impl VlmDiscipline {
             }
             let mesh = self.build_mesh(inputs)?;
             let condition = self.build_condition(inputs)?;
-            let mut solver = VortexLatticeSolver::new();
+            let mut solver = self.settings.solver();
             let trim = if let Some(problem) = &self.trim {
                 Some(
                     MeshTrimSolver
-                        .solve(
+                        .solve_with_solver(
+                            self.settings.solver(),
                             &mesh,
                             &condition,
                             problem,
@@ -266,6 +357,34 @@ impl VlmDiscipline {
             .map(|t| t.diagnostics.clone()))
     }
 
+    /// Whether the cached solve factorized its system in the half-size block
+    /// form of the `symmetric_factorization` option.
+    ///
+    /// `None` when nothing is cached: before the first evaluation, after an
+    /// option change, or after a failed solve. `Some(false)` when the option is
+    /// off or the system fell back to the full LU (an antisymmetric control
+    /// deflection, a surface that is not y-duplicated, half-wing analysis
+    /// mode). With trim, this describes the converged trim solve; with the
+    /// `analysis_*` options, the cached selective analysis's last solve.
+    pub fn symmetric_factorization_applies(&self) -> Result<Option<bool>> {
+        if self.analysis_request.is_some() {
+            let cache = self
+                .analysis_cache
+                .lock()
+                .map_err(|_| invalid("analysis cache is poisoned"))?;
+            return Ok(cache
+                .as_ref()
+                .map(|(_, analysis)| analysis.symmetric_factorization_applies()));
+        }
+        let cache = self
+            .cache
+            .lock()
+            .map_err(|_| rejected("cache", "poisoned solution cache"))?;
+        Ok(cache
+            .as_ref()
+            .map(|state| state.solver().symmetric_factorization_applies()))
+    }
+
     /// The configured surfaces.
     #[must_use]
     pub fn surfaces(&self) -> &[SurfaceOption] {
@@ -283,10 +402,7 @@ impl VlmDiscipline {
 
     /// Assemble a [`MeshInput`] from the incoming node arrays.
     fn build_mesh(&self, inputs: &ArrayMap) -> Result<MeshInput> {
-        let mut mesh = MeshInput {
-            consistent_forces: self.consistent_forces,
-            ..MeshInput::default()
-        };
+        let mut mesh = MeshInput::default();
         for surface in &self.surfaces {
             let nodes = sized_input(inputs, &surface.name, surface.node_values())?;
             let mut generated = SurfaceMesh::new(&surface.name, surface.nx, surface.ny);
@@ -365,7 +481,7 @@ impl Discipline for VlmDiscipline {
     impl_registry!(registry);
 
     fn name(&self) -> &str {
-        "PegasusVLM"
+        "ZephyrVLM"
     }
 
     fn is_differentiable(&self) -> bool {
@@ -378,7 +494,12 @@ impl Discipline for VlmDiscipline {
 
     fn initialize(&mut self) -> Result<()> {
         self.add_option("num_surfaces", "int")?;
+        self.add_option("analysis_outputs", "str")?;
+        self.add_option("analysis_gradients", "dict")?;
+        self.add_option("analysis_mode", "str")?;
         self.add_option("consistent_forces", "bool")?;
+        self.add_option("mirror_reuse", "bool")?;
+        self.add_option("symmetric_factorization", "bool")?;
         self.add_option("outputs", "str")?;
         self.add_option("fixed_inputs", "str")?;
         self.add_option("controls", "str")?;
@@ -402,21 +523,34 @@ impl Discipline for VlmDiscipline {
     }
 
     fn set_options(&mut self, options: &HashMap<String, serde_json::Value>) -> Result<()> {
+        // Forces always act at bound-vortex centers. The option stays declared
+        // so clients that pass `true` keep working; `false` is refused rather
+        // than silently ignored.
+        if let Some(value) = options.get("consistent_forces") {
+            require_consistent_forces(value)?;
+        }
+        let settings = self.settings.updated(options)?;
         if self.setup_complete && self.trim.is_some() {
-            if options.keys().any(|name| name != "consistent_forces") {
+            if options
+                .keys()
+                .any(|name| !RUNTIME_OPTIONS.contains(&name.as_str()))
+            {
                 return Err(invalid(
                     "trim configuration and registry options must be set before setup; create a new discipline to reconfigure",
                 ));
             }
-            if let Some(value) = options.get("consistent_forces") {
-                self.consistent_forces = super::option_bool(value);
+            // Only the solver settings can change here. Keep the cached trim
+            // unless they did, as a repeated `consistent_forces` keeps it.
+            if settings != self.settings {
+                self.settings = settings;
+                *self
+                    .cache
+                    .get_mut()
+                    .map_err(|_| rejected("cache", "poisoned solution cache"))? = None;
             }
-            *self
-                .cache
-                .get_mut()
-                .map_err(|_| rejected("cache", "poisoned solution cache"))? = None;
             return Ok(());
         }
+        self.settings = settings;
         *self
             .cache
             .get_mut()
@@ -440,9 +574,6 @@ impl Discipline for VlmDiscipline {
         }
         if let Some(value) = options.get("fixed_inputs") {
             self.fixed_inputs = option_tokens(value, "fixed_inputs")?;
-        }
-        if let Some(value) = options.get("consistent_forces") {
-            self.consistent_forces = super::option_bool(value);
         }
         let count = match options.get("num_surfaces") {
             Some(value) => option_usize(value, "num_surfaces")?,
@@ -606,6 +737,58 @@ impl Discipline for VlmDiscipline {
                 surface.controls.push(control);
             }
         }
+        if ["analysis_outputs", "analysis_gradients", "analysis_mode"]
+            .iter()
+            .any(|key| options.contains_key(*key))
+        {
+            let mut request = self
+                .analysis_request
+                .clone()
+                .unwrap_or_else(|| AnalysisRequest {
+                    outputs: vec![
+                        Output::Lift,
+                        Output::Drag,
+                        Output::Side,
+                        Output::Roll,
+                        Output::Pitch,
+                        Output::Yaw,
+                    ],
+                    ..AnalysisRequest::default()
+                });
+            if let Some(value) = options.get("analysis_mode") {
+                request.mode = match value.as_str() {
+                    Some("full") => SolverMode::Full,
+                    Some("half_wing") => SolverMode::HalfWing,
+                    _ => return Err(invalid("analysis_mode must be 'full' or 'half_wing'")),
+                };
+            }
+            if let Some(value) = options.get("analysis_outputs") {
+                request.outputs = option_tokens(value, "analysis_outputs")?
+                    .iter()
+                    .map(|name| analysis_output(name))
+                    .collect::<Result<_>>()?;
+            }
+            if let Some(value) = options.get("analysis_gradients") {
+                let entries = value.as_object().ok_or_else(|| {
+                    invalid("analysis_gradients must map output names to input-name lists")
+                })?;
+                request.gradients.clear();
+                for (name, inputs) in entries {
+                    let output = analysis_output(name)?;
+                    for input in option_tokens(inputs, "analysis_gradients")? {
+                        request.gradients.push(GradientRequest {
+                            output,
+                            input: self.analysis_input(&input)?,
+                        });
+                    }
+                }
+            }
+            self.analysis_request = Some(request);
+        }
+        *self
+            .analysis_cache
+            .get_mut()
+            .map_err(|_| invalid("analysis cache is poisoned"))? = None;
         Ok(())
     }
 
@@ -635,8 +818,37 @@ impl Discipline for VlmDiscipline {
                 .validate(&layout)
                 .map_err(|e| invalid(e.to_string()))?;
         }
+        if self.analysis_request.is_some()
+            && (self.trim.is_some()
+                || !self.fixed_inputs.is_empty()
+                || self.outputs.iter().map(String::as_str).ne(OUTPUTS)
+                || self.surfaces.iter().any(|s| !s.controls.is_empty()))
+        {
+            // The selective path has no control inputs and its geometry
+            // adjoint requires an empty deflection list, so declared controls
+            // would make every mesh-node partial fail at evaluation time.
+            return Err(invalid(
+                "analysis_outputs, analysis_gradients and analysis_mode select their own outputs \
+                 and partials; they cannot be combined with trim, outputs, fixed_inputs or \
+                 controls",
+            ));
+        }
         let inputs = self.physical_inputs();
-        let outputs = self.output_names();
+        let outputs = match &self.analysis_request {
+            Some(request) => {
+                let mut outputs = request.outputs.clone();
+                // A gradient output must exist in the discipline registry, even if
+                // its value is only an internal dependency of the core request.
+                outputs.extend(request.gradients.iter().map(|g| g.output));
+                outputs.sort();
+                outputs.dedup();
+                outputs
+                    .into_iter()
+                    .map(|output| output_name(output).to_owned())
+                    .collect()
+            }
+            None => self.output_names(),
+        };
         let mut unique = std::collections::BTreeSet::new();
         for name in inputs.iter().chain(&outputs) {
             if !unique.insert(name) {
@@ -677,7 +889,11 @@ impl Discipline for VlmDiscipline {
             self.add_input(&name, &[1], units)?;
         }
         for name in outputs {
-            let units = AeroQuantity::from_name(&name).map_or("rad", AeroQuantity::units);
+            let units = if self.analysis_request.is_some() {
+                ""
+            } else {
+                AeroQuantity::from_name(&name).map_or("rad", AeroQuantity::units)
+            };
             self.add_output(&name, &[1], units)?;
         }
         self.setup_complete = true;
@@ -685,6 +901,17 @@ impl Discipline for VlmDiscipline {
     }
 
     fn setup_partials(&mut self) -> Result<()> {
+        if let Some(request) = &self.analysis_request {
+            let pairs: Vec<_> = request
+                .gradients
+                .iter()
+                .map(|g| (output_name(g.output), self.input_name(&g.input)))
+                .collect();
+            for (output, input) in pairs {
+                self.declare_partials(output, &input)?;
+            }
+            return Ok(());
+        }
         for output in self.output_names() {
             for input in self.physical_inputs() {
                 if self.active(&input) {
@@ -699,6 +926,19 @@ impl Discipline for VlmDiscipline {
 #[async_trait]
 impl ExplicitDiscipline for VlmDiscipline {
     async fn compute(&self, inputs: &ArrayMap) -> Result<ArrayMap> {
+        if let Some(request) = &self.analysis_request {
+            let mut values_request = request.clone();
+            values_request
+                .outputs
+                .extend(request.gradients.iter().map(|g| g.output));
+            values_request.gradients.clear();
+            let result = self.evaluate_selected(inputs, &values_request)?;
+            return Ok(result
+                .outputs
+                .into_iter()
+                .map(|(o, v)| (output_name(o).to_owned(), scalar(v)))
+                .collect());
+        }
         let cache = self.solved(inputs)?;
         let state = cache.as_ref().expect("solved state");
         let values = state.trim.as_ref().map_or_else(
@@ -731,6 +971,28 @@ impl ExplicitDiscipline for VlmDiscipline {
     }
 
     async fn compute_partials(&self, inputs: &ArrayMap) -> Result<PartialMap> {
+        if let Some(request) = &self.analysis_request {
+            let mut derivative_request = request.clone();
+            derivative_request.outputs.clear();
+            let result = self.evaluate_selected(inputs, &derivative_request)?;
+            return Ok(result
+                .gradients
+                .into_iter()
+                .map(|gradient| {
+                    let key = (
+                        output_name(gradient.request.output).to_owned(),
+                        self.input_name(&gradient.request.input),
+                    );
+                    let values = match gradient.value {
+                        GradientValue::Scalar(v) => vec![v],
+                        GradientValue::MeshNodes(nodes) => {
+                            nodes.iter().flat_map(|node| node.iter().copied()).collect()
+                        }
+                    };
+                    (key, flat(values))
+                })
+                .collect());
+        }
         if self.trim.is_some()
             || self
                 .outputs
@@ -791,6 +1053,9 @@ impl ExplicitDiscipline for VlmDiscipline {
             condition,
         );
 
+        // Both gradient sets run against the solution above rather than
+        // solving again: the factorization is the expensive part of an
+        // operating point, and one linearize used to pay for it three times.
         let mut calculator = GradientCalculator::new();
         calculator.set_output_selection(crate::gradients::OutputSelection {
             induced_drag: false,
@@ -925,5 +1190,118 @@ impl ExplicitDiscipline for VlmDiscipline {
         }
 
         Ok(partials)
+    }
+}
+
+/// Accept the retained `consistent_forces` option only in its supported form.
+///
+/// Forces act at bound-vortex centers, with the full collocation self
+/// influence. The historical v0.2 convention it once switched to is gone.
+fn require_consistent_forces(value: &serde_json::Value) -> Result<()> {
+    if super::option_bool(value) {
+        return Ok(());
+    }
+    Err(invalid(
+        "consistent_forces must be true: the legacy v0.2 force convention was removed, \
+         and forces always act at bound-vortex centers",
+    ))
+}
+
+fn analysis_output(name: &str) -> Result<Output> {
+    match name {
+        "CL" => Ok(Output::Lift),
+        "CD" => Ok(Output::Drag),
+        "CY" => Ok(Output::Side),
+        "Cl" => Ok(Output::Roll),
+        "Cm" => Ok(Output::Pitch),
+        "Cn" => Ok(Output::Yaw),
+        "CDi_near" => Ok(Output::NearFieldInducedDrag),
+        "CDv" => Ok(Output::ViscousDrag),
+        "CL_far" => Ok(Output::FarFieldLift),
+        "CY_far" => Ok(Output::FarFieldSide),
+        "CDi" => Ok(Output::FarFieldInducedDrag),
+        "e" => Ok(Output::SpanEfficiency),
+        _ => Err(invalid(format!("unknown analysis output '{name}'"))),
+    }
+}
+fn output_name(output: Output) -> &'static str {
+    match output {
+        Output::Lift => "CL",
+        Output::Drag => "CD",
+        Output::Side => "CY",
+        Output::Roll => "Cl",
+        Output::Pitch => "Cm",
+        Output::Yaw => "Cn",
+        Output::NearFieldInducedDrag => "CDi_near",
+        Output::ViscousDrag => "CDv",
+        Output::FarFieldLift => "CL_far",
+        Output::FarFieldSide => "CY_far",
+        Output::FarFieldInducedDrag => "CDi",
+        Output::SpanEfficiency => "e",
+    }
+}
+impl VlmDiscipline {
+    fn analysis_input(&self, name: &str) -> Result<Input> {
+        if let Some(index) = self.surfaces.iter().position(|s| s.name == name) {
+            return Ok(Input::MeshNodes(index));
+        }
+        match name {
+            "alpha" => Ok(Input::Alpha),
+            "beta" => Ok(Input::Beta),
+            "mach" => Ok(Input::Mach),
+            "roll_rate" => Ok(Input::RollRate),
+            "pitch_rate" => Ok(Input::PitchRate),
+            "yaw_rate" => Ok(Input::YawRate),
+            "moment_ref_x" => Ok(Input::MomentReference(0)),
+            "moment_ref_y" => Ok(Input::MomentReference(1)),
+            "moment_ref_z" => Ok(Input::MomentReference(2)),
+            "reference_area" => Ok(Input::ReferenceArea),
+            "reference_chord" => Ok(Input::ReferenceChord),
+            "reference_span" => Ok(Input::ReferenceSpan),
+            "dynamic_pressure" => Ok(Input::DynamicPressure),
+            _ => Err(invalid(format!("unknown analysis input '{name}'"))),
+        }
+    }
+    fn input_name(&self, input: &Input) -> String {
+        match input {
+            Input::Alpha => "alpha",
+            Input::Beta => "beta",
+            Input::Mach => "mach",
+            Input::RollRate => "roll_rate",
+            Input::PitchRate => "pitch_rate",
+            Input::YawRate => "yaw_rate",
+            Input::MomentReference(0) => "moment_ref_x",
+            Input::MomentReference(1) => "moment_ref_y",
+            Input::MomentReference(_) => "moment_ref_z",
+            Input::ReferenceArea => "reference_area",
+            Input::ReferenceChord => "reference_chord",
+            Input::ReferenceSpan => "reference_span",
+            Input::DynamicPressure => "dynamic_pressure",
+            Input::MeshNodes(i) => return self.surfaces[*i].name.clone(),
+            _ => unreachable!("only structured-mesh and flight inputs are parsed"),
+        }
+        .to_owned()
+    }
+    fn evaluate_selected(
+        &self,
+        inputs: &ArrayMap,
+        request: &AnalysisRequest,
+    ) -> Result<crate::analysis::AnalysisResult> {
+        let mesh = self.build_mesh(inputs)?;
+        let condition = self.build_condition(inputs)?;
+        let mut cache = self
+            .analysis_cache
+            .lock()
+            .map_err(|_| invalid("analysis cache is poisoned"))?;
+        if cache.as_ref().is_none_or(|(previous, _)| previous != &mesh) {
+            let analysis = self.settings.analysis(&mesh);
+            *cache = Some((mesh, analysis));
+        }
+        cache
+            .as_mut()
+            .unwrap()
+            .1
+            .evaluate(&condition, request)
+            .map_err(|e| rejected("selective analysis", e.to_string()))
     }
 }

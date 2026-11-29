@@ -1,10 +1,34 @@
+/*
+    Project Zephyr
+
+    Copyright 2024-2026, Christopher A. Lupp
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This work has been cleared for public release, distribution unlimited, case
+    number: AFRL-2026-2198.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
+
 //! Reflection reuse must be an optimization only: enabling it may never change
 //! a single bit of output, and it must decline meshes it cannot represent
 //! exactly rather than approximating them.
 
-use pegasus_vlm::core::{Scalar, SymmetryType, Vec3};
-use pegasus_vlm::geometry::{MeshInput, ReferenceQuantities, SurfaceMesh};
-use pegasus_vlm::solver::{
+use zephyr_vlm::core::{Scalar, SymmetryType, Vec3};
+use zephyr_vlm::geometry::{MeshInput, ReferenceQuantities, SurfaceMesh};
+use zephyr_vlm::solver::{
     FlightCondition, InfluenceMatrixBuilder, SymmetryConfig, VortexLatticeSolver,
 };
 
@@ -34,7 +58,6 @@ fn duplicated_wing(nx: usize, ny: usize) -> MeshInput {
         }
     }
     MeshInput {
-        consistent_forces: false,
         surfaces: vec![surface],
         reference: reference(),
     }
@@ -63,7 +86,6 @@ fn oblique_duplicated(nx: usize, ny: usize) -> MeshInput {
         }
     }
     MeshInput {
-        consistent_forces: false,
         surfaces: vec![surface],
         reference: reference(),
     }
@@ -91,7 +113,6 @@ fn offset_plane_wing(nx: usize, ny: usize) -> MeshInput {
         }
     }
     MeshInput {
-        consistent_forces: false,
         surfaces: vec![surface],
         reference: reference(),
     }
@@ -116,7 +137,6 @@ fn plain_wing(nx: usize, ny: usize) -> MeshInput {
         }
     }
     MeshInput {
-        consistent_forces: false,
         surfaces: vec![surface],
         reference: reference(),
     }
@@ -303,4 +323,99 @@ fn reflection_reuse_leaves_the_default_path_alone() {
         .collect();
     assert_eq!(observed, explicit[..observed.len()].to_vec());
     assert!(solution.is_valid);
+}
+
+/// Raw bits of every matrix the builder assembles, with reuse on or off.
+fn builder_bits(
+    input: &MeshInput,
+    symmetry: SymmetryConfig,
+    mach: Scalar,
+    mirror: bool,
+) -> (Vec<u64>, Vec<u64>, Vec<u64>) {
+    let mut solver = VortexLatticeSolver::new();
+    solver.set_mesh(input).unwrap();
+    let mut builder = InfluenceMatrixBuilder::new(solver.mesh());
+    builder.set_mach_number(mach);
+    builder.set_symmetry(symmetry);
+    builder.set_mirror_reuse(mirror);
+    let to_bits = |matrix: &zephyr_vlm::core::MatX| -> Vec<u64> {
+        matrix.iter().map(|value| value.to_bits()).collect()
+    };
+    let bound_only = builder.velocity_influence_matrix();
+    let (aic, bound) = builder.normalwash_and_velocity();
+    (to_bits(&bound_only), to_bits(&bound), to_bits(&aic))
+}
+
+/// The bound-centre (force-velocity) pass excludes each target's own bound
+/// leg, a rule the control-point pass does not have. Reflection reuse must
+/// still reproduce every one of its entries bit for bit, including the
+/// diagonal and the mirror-image diagonal.
+#[test]
+fn bound_centre_reuse_is_bit_identical_entry_by_entry() {
+    let none = SymmetryConfig::default();
+    let z_image = SymmetryConfig {
+        z_symmetry: SymmetryType::Symmetric,
+        z_symmetry_plane: 0.4,
+        ..SymmetryConfig::default()
+    };
+    for (label, input, symmetry, mach, engages) in [
+        ("flat even span", duplicated_wing(6, 8), none, 0.0, true),
+        ("flat odd span", duplicated_wing(6, 7), none, 0.0, true),
+        ("flat compressible", duplicated_wing(6, 8), none, 0.2, true),
+        ("oblique normals", oblique_duplicated(4, 6), none, 0.0, true),
+        (
+            "oblique compressible",
+            oblique_duplicated(4, 6),
+            none,
+            0.3,
+            true,
+        ),
+        (
+            "single chordwise row",
+            duplicated_wing(1, 5),
+            none,
+            0.0,
+            true,
+        ),
+        // Over both parallel gates (256 panels, 128 per half).
+        ("256 panels", duplicated_wing(8, 16), none, 0.0, true),
+        (
+            "256 panels oblique",
+            oblique_duplicated(8, 16),
+            none,
+            0.25,
+            true,
+        ),
+        // Declined: the plan refuses, so both runs evaluate every entry.
+        ("offset plane", offset_plane_wing(4, 6), none, 0.0, false),
+        ("z image", oblique_duplicated(4, 6), z_image, 0.0, false),
+        ("not duplicated", plain_wing(4, 6), none, 0.0, false),
+        (
+            "not duplicated, 160 panels",
+            plain_wing(8, 20),
+            none,
+            0.0,
+            false,
+        ),
+    ] {
+        assert_eq!(applies(&input, symmetry, mach), engages, "{label}");
+        let plain = builder_bits(&input, symmetry, mach, false);
+        let mirrored = builder_bits(&input, symmetry, mach, true);
+        for (name, left, right) in [
+            ("velocity_influence_matrix", &plain.0, &mirrored.0),
+            ("normalwash_and_velocity bound", &plain.1, &mirrored.1),
+            ("normalwash_and_velocity aic", &plain.2, &mirrored.2),
+        ] {
+            assert_eq!(left.len(), right.len(), "{label}: {name} shape changed");
+            let differing = left.iter().zip(right).filter(|(a, b)| a != b).count();
+            assert_eq!(
+                differing,
+                0,
+                "{label}: {name} changed {differing} of {} entries",
+                left.len()
+            );
+        }
+        // Both passes of one builder agree with each other too.
+        assert_eq!(plain.0, plain.1, "{label}: bound passes disagree");
+    }
 }

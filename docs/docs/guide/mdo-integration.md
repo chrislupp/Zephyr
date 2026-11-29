@@ -1,10 +1,10 @@
 ---
-sidebar_position: 5
+sidebar_position: 15
 ---
 
 # MDO Integration
 
-Pegasus provides a native Rust aerodynamic solver and analytical gradients.
+Zephyr provides a native Rust aerodynamic solver and analytical gradients.
 The optional `philote` feature exposes two explicit gRPC disciplines:
 `MeshDiscipline` maps section parameters to a structured mesh and reference
 quantities, and `VlmDiscipline` maps a mesh and operating condition to aerodynamic
@@ -29,10 +29,50 @@ Without trim, the VLM inputs are surface nodes, `reference_area`,
 `dynamic_pressure`, normalized `roll_rate/pitch_rate/yaw_rate`, and each control
 command. Its default outputs remain `CL,CD,CY,Cl,Cm,Cn`.
 
+The selective `analysis_outputs`, `analysis_gradients` and `analysis_mode`
+options described in [Selective Analysis](./selective-analysis.md) choose their
+own outputs and partials, so they cannot be combined with `trim`, `outputs`,
+`fixed_inputs` or `controls`.
+
 The `outputs` option selects coefficients or dimensional resultants
 `Fx,Fy,Fz,Mx,My,Mz`. Each is a scalar function with analytical gradients.
 `fixed_inputs` suppresses selected input derivative columns while retaining
 their physical effect. Geometry derivatives include moving control hinge axes.
+
+## Solver accelerations
+
+Two boolean options switch on the solver's opt-in accelerations for lattices
+built from y-duplicated surfaces. Both default to `false`:
+
+```json
+{
+  "surface_y_duplicated": [true, true],
+  "mirror_reuse": true,
+  "symmetric_factorization": true
+}
+```
+
+- `mirror_reuse` derives the mirrored half of the influence operators by
+  reflection instead of evaluating it. Results are bit-identical to having it
+  off.
+- `symmetric_factorization` factorizes two half-size systems instead of one
+  full one when the system matrix is exactly mirror-symmetric. Outputs and
+  partials then agree with the full factorization to rounding of the
+  elimination, not bit for bit. Where the half-size form
+  cannot apply, the discipline silently uses the full factorization and results
+  are bit-identical to having it off: antisymmetric control deflections such as
+  ailerons, surfaces that are not y-duplicated, and `analysis_mode` `half_wing`.
+
+Each accepts a JSON boolean, `0`/`1`, or the strings `true`/`false` (also
+`yes`/`no`); any other value is rejected. They apply to every solve the
+discipline makes: ordinary function and partial evaluations, every iteration of
+the internal trim and its sensitivities, and the selective `analysis_*` path.
+They combine with every other option. Changing either clears the cached solved
+state. Like `outputs`, an option omitted from a later request keeps its value.
+Unlike the registry and trim options, they may also be changed after setup when
+trim is configured; re-sending the current values there keeps the converged
+trim. `VlmDiscipline::symmetric_factorization_applies` tells native callers
+whether the cached solve used the half-size factorization.
 
 ## Internal trim configuration
 
@@ -46,7 +86,6 @@ same request as the complete surface and control configuration, before setup:
   "surface_nx": [2, 2],
   "surface_ny": [3, 3],
   "surface_y_duplicated": [true, true],
-  "consistent_forces": true,
   "controls": [
     {"surface": "Tail", "name": "elevator", "span_start": 0,
      "span_end": 3, "hinge": 1.2}
@@ -69,8 +108,13 @@ Selected `alpha`, `beta`, or control commands become outputs. Supply unselected
 operating variables as inputs; supply no physical input for solved variables.
 All solved variables are exposed even if `outputs` selects only one function.
 Registry and trim settings are fixed after setup; create a new discipline to
-change them. `consistent_forces` may change after setup and invalidates the
-solved-state and derivative cache.
+change them.
+
+Forces always act at bound-vortex centers, with every bound leg included in the
+control-point normalwash. The `consistent_forces` option is still declared so
+existing clients keep working: it accepts only `true`, which is the default and
+changes nothing, and `false` is rejected because the legacy v0.2 force
+convention was removed.
 
 For the example, each evaluation includes scalar `trim_target_Fz` and
 `trim_target_My`, plus all six `external_Fx/Fy/Fz/Mx/My/Mz` inputs. Each dimensional
@@ -173,21 +217,26 @@ residuals, iteration count, and scaled singular-value ratio.
 An external aeroelastic framework supplies deformed meshes and external loads,
 receives a locally trimmed response, and converges structural and other feedback
 connections using these explicit derivatives. External loads are fixed inside
-each Pegasus solve. Loads depending on solved operating variables must be
+each Zephyr solve. Loads depending on solved operating variables must be
 connected through the external model and converged there. Angle of attack is
 not an aircraft-attitude model for gravity.
 
 The explicit mapping requires a nonsingular local trim Jacobian. Ineffective
 controls, infeasible bounds, or branch changes can prevent a differentiable
 local solution. Bound-active optimal control allocation is not provided.
-Distributed loads are available through native strip-load APIs; transporting
-them through this Philote discipline is a separate extension.
+Distributed loads are available through the native strip-load APIs described in
+[Coupled Interfaces](./coupled-interfaces.md); transporting them through this
+Philote discipline is a separate extension.
 
 Run the native example without transport:
 
 ```bash
 cargo run --example mesh_trim
 ```
+
+See [Mesh Trim](../examples/mesh-trim.md) for a walk-through, and
+[Philote Optimization](../examples/philote-optimization.md) for the SciPy
+driver.
 
 For the explicit wire example, start a fresh VLM server and run this in another
 terminal:

@@ -1,16 +1,37 @@
+/*
+    Project Zephyr
+
+    Copyright 2024-2026, Christopher A. Lupp
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This work has been cleared for public release, distribution unlimited, case
+    number: AFRL-2026-2198.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
+
 #![allow(dead_code)]
-use pegasus_vlm::core::Vec3;
-use pegasus_vlm::geometry::{MeshControlSurface, MeshInput, SurfaceMesh};
-use pegasus_vlm::solver::{FlightCondition, VortexLatticeSolver};
-use pegasus_vlm::trim::{
+use zephyr_vlm::core::Vec3;
+use zephyr_vlm::geometry::{MeshControlSurface, MeshInput, SurfaceMesh};
+use zephyr_vlm::solver::{FlightCondition, VortexLatticeSolver};
+use zephyr_vlm::trim::{
     AeroQuantity, MeshTrimProblem, TrimBalance, TrimVariable, aerodynamic_values,
 };
 
-pub fn mesh(consistent: bool) -> MeshInput {
-    let mut mesh = MeshInput {
-        consistent_forces: consistent,
-        ..MeshInput::default()
-    };
+pub fn mesh() -> MeshInput {
+    let mut mesh = MeshInput::default();
     for (name, xle, span, chord) in [("Wing", 0.0, 3.0, 1.0), ("Tail", 3.0, 1.3, 0.65)] {
         let mut s = SurfaceMesh::new(name, 2, 3);
         s.y_duplicated = true;
@@ -78,10 +99,10 @@ pub fn problem() -> MeshTrimProblem {
             TrimBalance::new(AeroQuantity::Fz, 1000.0),
             TrimBalance::new(AeroQuantity::My, 1000.0),
         ],
-        options: pegasus_vlm::trim::MeshTrimOptions {
+        options: zephyr_vlm::trim::MeshTrimOptions {
             absolute_tolerance: 1e-12,
             relative_tolerance: 0.0,
-            ..pegasus_vlm::trim::MeshTrimOptions::default()
+            ..zephyr_vlm::trim::MeshTrimOptions::default()
         },
         ..MeshTrimProblem::default()
     }

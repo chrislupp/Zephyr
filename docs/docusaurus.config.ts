@@ -1,20 +1,50 @@
-import { themes as prismThemes } from "prism-react-renderer";
+import type { PrismTheme } from "prism-react-renderer";
 import type { Config } from "@docusaurus/types";
 import type * as Preset from "@docusaurus/preset-classic";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 
+// Listing colours. Dark is the default theme; light is its variant.
+const listingLight: PrismTheme = {
+    plain: { color: "#0D1520", backgroundColor: "#FFFFFF" },
+    styles: [
+        { types: ["comment", "prolog", "doctype", "cdata"], style: { color: "#5F6B78" } },
+        { types: ["keyword", "atrule", "important", "deleted"], style: { color: "#1D5FC9" } },
+        { types: ["string", "char", "attr-value", "inserted"], style: { color: "#8A5200" } },
+        { types: ["function", "class-name", "builtin", "macro", "tag"], style: { color: "#0D1520" } },
+        { types: ["number", "boolean", "constant", "symbol", "lifetime"], style: { color: "#B3411A" } },
+        { types: ["punctuation", "operator", "namespace"], style: { color: "#46525F", opacity: 1 } },
+    ],
+};
+
+const listingDark: PrismTheme = {
+    plain: { color: "#E6EDF3", backgroundColor: "#10161D" },
+    styles: [
+        { types: ["comment", "prolog", "doctype", "cdata"], style: { color: "#7D8C9B" } },
+        { types: ["keyword", "atrule", "important", "deleted"], style: { color: "#8CC2FF" } },
+        { types: ["string", "char", "attr-value", "inserted"], style: { color: "#F3C48A" } },
+        { types: ["function", "class-name", "builtin", "macro", "tag"], style: { color: "#DBE4EE" } },
+        { types: ["number", "boolean", "constant", "symbol", "lifetime"], style: { color: "#FF9F7A" } },
+        { types: ["punctuation", "operator", "namespace"], style: { color: "#8796A5", opacity: 1 } },
+    ],
+};
+
 const config: Config = {
-    title: "VLM",
-    tagline:
-        "Vortex Lattice Method Library for Aerodynamic Analysis",
-    favicon: "img/favicon.ico",
+    title: "Zephyr",
+    tagline: "Vortex lattice method library",
+    favicon: "img/favicon.svg",
+    headTags: [
+        {
+            tagName: "link",
+            attributes: { rel: "apple-touch-icon", href: "/Zephyr/img/logo/apple-touch-icon.png" },
+        },
+    ],
 
     url: "https://chrislupp.github.io",
-    baseUrl: "/Pegasus/",
+    baseUrl: "/Zephyr/",
 
     organizationName: "chrislupp",
-    projectName: "Pegasus",
+    projectName: "Zephyr",
 
     onBrokenLinks: "throw",
 
@@ -23,35 +53,42 @@ const config: Config = {
         locales: ["en"],
     },
 
-    stylesheets: [
-        {
-            href: "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css",
-            type: "text/css",
-            integrity:
-                "sha384-nB0miv6/jRmo5RLHO8BIp/8hwC1slNFDuv3VUgI4A7O/lEKmpRgiuNOQI2bRpFB",
-            crossorigin: "anonymous",
-        },
-    ],
-
     presets: [
         [
             "classic",
             {
                 docs: {
                     sidebarPath: "./sidebars.ts",
+                    // The live docs are the default version, served at
+                    // /docs/. Released snapshots keep their own numbered
+                    // paths (/docs/0.5.0/...) and stay reachable from the
+                    // version dropdown. Without this, /docs/ would resolve to
+                    // the newest frozen snapshot, which cannot carry a page
+                    // added since that release.
+                    lastVersion: "current",
+                    // Every page starts listed: the rail is a contents page.
+                    sidebarCollapsed: false,
                     remarkPlugins: [remarkMath],
                     rehypePlugins: [rehypeKatex],
                     editUrl:
-                        "https://github.com/chrislupp/Pegasus/tree/develop/docs/",
+                        "https://github.com/chrislupp/Zephyr/tree/develop/docs/",
                     versions: {
                         current: {
-                            label: "Next",
+                            // The live docs track the development branch; released
+                            // snapshots carry their own numbers in the dropdown.
+                            label: "Development",
                         },
                     },
                 },
                 blog: false,
                 theme: {
-                    customCss: "./src/css/custom.css",
+                    // KaTeX ships from node_modules so the build carries the
+                    // stylesheet that matches the renderer; no CDN, no hash to
+                    // keep in step.
+                    customCss: [
+                        require.resolve("katex/dist/katex.min.css"),
+                        "./src/css/custom.css",
+                    ],
                 },
             } satisfies Preset.Options,
         ],
@@ -59,71 +96,54 @@ const config: Config = {
 
     themeConfig: {
         colorMode: {
+            // Dark is the default, as in a post-processor's render window;
+            // the switch in the navbar offers the light variant.
             defaultMode: "dark",
-            respectPrefersColorScheme: true,
+            respectPrefersColorScheme: false,
         },
         navbar: {
-            title: "VLM",
+            title: "Zephyr",
             items: [
                 {
                     type: "docSidebar",
                     sidebarId: "docsSidebar",
-                    position: "left",
+                    position: "right",
                     label: "Docs",
                 },
                 {
                     type: "docSidebar",
                     sidebarId: "apiSidebar",
-                    position: "left",
+                    position: "right",
                     label: "API",
+                },
+                {
+                    to: "/docs/examples/basic-analysis",
+                    label: "Examples",
+                    position: "right",
+                    activeBaseRegex: "/docs/examples/",
                 },
                 {
                     type: "docsVersionDropdown",
                     position: "right",
                 },
                 {
-                    href: "https://github.com/chrislupp/Pegasus",
+                    href: "https://github.com/chrislupp/Zephyr",
                     label: "GitHub",
                     position: "right",
                 },
             ],
         },
         footer: {
-            style: "dark",
-            links: [
-                {
-                    title: "Documentation",
-                    items: [
-                        {
-                            label: "Getting Started",
-                            to: "/docs/getting-started/installation",
-                        },
-                        {
-                            label: "API Reference",
-                            to: "/docs/api",
-                        },
-                    ],
-                },
-                {
-                    title: "More",
-                    items: [
-                        {
-                            label: "GitHub",
-                            href: "https://github.com/chrislupp/Pegasus",
-                        },
-                        {
-                            label: "Changelog",
-                            href: "https://github.com/chrislupp/Pegasus/blob/main/CHANGELOG.md",
-                        },
-                    ],
-                },
-            ],
-            copyright: `Copyright \u00A9 ${new Date().getFullYear()} VLM Authors. Built with Docusaurus.`,
+            // The footer is the copyright line and nothing else. Copyright,
+            // licence terms, and the distribution statement live on the
+            // Copyright and License page, which the rail lists on every doc
+            // page and the start page links to.
+            copyright: `Copyright © 2024-${new Date().getFullYear()} Christopher A. Lupp.`,
         },
         prism: {
-            theme: prismThemes.github,
-            darkTheme: prismThemes.dracula,
-            additionalLanguages: ["rust", "bash"],
+            theme: listingLight,
+            darkTheme: listingDark,
+            additionalLanguages: ["rust", "bash", "toml"],
         },
     } satisfies Preset.ThemeConfig,
 };

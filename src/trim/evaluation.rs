@@ -1,10 +1,34 @@
+/*
+    Project Zephyr
+
+    Copyright 2024-2026, Christopher A. Lupp
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This work has been cleared for public release, distribution unlimited, case
+    number: AFRL-2026-2198.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
+
 //! Selected aerodynamic quantities and their fixed-operating-state partials.
 
 use std::collections::BTreeMap;
 
 use crate::aero::ForceCalculator;
 use crate::core::MatX;
-use crate::error::{PegasusError, Result};
+use crate::error::{Result, ZephyrError};
 use crate::geometry::MeshInput;
 use crate::gradients::{GradientCalculator, OutputSelection};
 use crate::solver::{FlightCondition, VortexLatticeSolver};
@@ -110,7 +134,7 @@ pub struct AeroLinearization {
 
 /// Evaluate coefficients and dimensional, right-hand body resultants.
 ///
-/// Moments are about `mesh.reference.moment_reference_point`. Pegasus's Cl/Cn
+/// Moments are about `mesh.reference.moment_reference_point`. Zephyr's Cl/Cn
 /// sign flips are removed for Mx/Mz; all moment coefficients use reference chord.
 #[must_use]
 pub fn aerodynamic_values(
@@ -199,7 +223,7 @@ fn linearize(
 ) -> Result<AeroLinearization> {
     solver.check_solved_condition(condition)?;
     if solver.mesh().mesh_input() != Some(mesh) {
-        return Err(PegasusError::InvalidTrim(
+        return Err(ZephyrError::InvalidTrim(
             "linearization mesh must match the solved aerodynamic mesh".into(),
         ));
     }

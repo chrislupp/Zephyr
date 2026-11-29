@@ -1,0 +1,967 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-27T00:00:00Z",
+  "title": "Design System: Zephyr",
+  "extensions": {
+    "colorMeta": {
+      "ground": {
+        "role": "neutral",
+        "displayName": "Graphite Ground",
+        "canonical": "#0a0e13",
+        "tonalRamp": [
+          "#090b0e",
+          "#222529",
+          "#3e4247",
+          "#5d6268",
+          "#7e8389",
+          "#a1a5ab",
+          "#c6c9ce",
+          "#eceff3"
+        ]
+      },
+      "ground-glow": {
+        "role": "neutral",
+        "displayName": "Graphite Glow",
+        "canonical": "#16202b",
+        "tonalRamp": [
+          "#070c10",
+          "#1f262d",
+          "#3a434d",
+          "#58626f",
+          "#788491",
+          "#9ca6b2",
+          "#c2cad4",
+          "#e8eff7"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Panel Surface",
+        "canonical": "#10161d",
+        "tonalRamp": [
+          "#090b0f",
+          "#21252a",
+          "#3d4349",
+          "#5b626a",
+          "#7c838c",
+          "#9fa6ad",
+          "#c4cad0",
+          "#ebeff4"
+        ]
+      },
+      "raised": {
+        "role": "neutral",
+        "displayName": "Raised Panel",
+        "canonical": "#161e27",
+        "tonalRamp": [
+          "#080b0f",
+          "#20262c",
+          "#3c434b",
+          "#59626c",
+          "#7a838e",
+          "#9ea6af",
+          "#c3cad2",
+          "#eaeff5"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Near-white Ink",
+        "canonical": "#e6edf3",
+        "tonalRamp": [
+          "#090b0d",
+          "#222528",
+          "#3e4346",
+          "#5c6267",
+          "#7d8388",
+          "#a1a6aa",
+          "#c5cacd",
+          "#ebeff2"
+        ]
+      },
+      "ink-2": {
+        "role": "neutral",
+        "displayName": "Secondary Ink",
+        "canonical": "#a9b6c3",
+        "tonalRamp": [
+          "#080c10",
+          "#1f262c",
+          "#3a434c",
+          "#58636d",
+          "#78848f",
+          "#9ca6b0",
+          "#c2cad3",
+          "#e9eff6"
+        ]
+      },
+      "ink-3": {
+        "role": "neutral",
+        "displayName": "Muted Ink",
+        "canonical": "#8796a5",
+        "tonalRamp": [
+          "#070c11",
+          "#1e262e",
+          "#39434d",
+          "#566370",
+          "#768492",
+          "#9ba7b3",
+          "#c0cad5",
+          "#e8f0f8"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Cool Rule",
+        "canonical": "#1f2a35",
+        "tonalRamp": [
+          "#070c10",
+          "#1f262d",
+          "#3a434c",
+          "#57636e",
+          "#788490",
+          "#9ca6b1",
+          "#c1cad3",
+          "#e8eff7"
+        ]
+      },
+      "line-strong": {
+        "role": "neutral",
+        "displayName": "Strong Rule",
+        "canonical": "#2c3a48",
+        "tonalRamp": [
+          "#070c11",
+          "#1e262e",
+          "#38434f",
+          "#556371",
+          "#758493",
+          "#9aa7b4",
+          "#c0cbd6",
+          "#e7f0f8"
+        ]
+      },
+      "accent": {
+        "role": "primary",
+        "displayName": "Engineering Blue",
+        "canonical": "#5ea8ff",
+        "tonalRamp": [
+          "#001306",
+          "#00311c",
+          "#005236",
+          "#007652",
+          "#0d9973",
+          "#5dba98",
+          "#93dbbe",
+          "#c6fde6"
+        ]
+      },
+      "accent-ink": {
+        "role": "primary",
+        "displayName": "Engineering Blue Ink",
+        "canonical": "#8cc2ff",
+        "tonalRamp": [
+          "#001207",
+          "#00301e",
+          "#005139",
+          "#007456",
+          "#2d9776",
+          "#68b79b",
+          "#9ad9c0",
+          "#cafbe7"
+        ]
+      },
+      "accent-soft": {
+        "role": "primary",
+        "displayName": "Blue Wash",
+        "canonical": "rgba(80, 130, 255, 0.16)",
+        "tonalRamp": [
+          "#001306",
+          "#00311c",
+          "#005236",
+          "#007652",
+          "#0d9973",
+          "#5dba98",
+          "#93dbbe",
+          "#c6fde6"
+        ]
+      },
+      "select": {
+        "role": "primary",
+        "displayName": "Blue Selection",
+        "canonical": "rgba(94, 168, 255, 0.26)",
+        "tonalRamp": [
+          "#001306",
+          "#00311c",
+          "#005236",
+          "#007652",
+          "#0d9973",
+          "#5dba98",
+          "#93dbbe",
+          "#c6fde6"
+        ]
+      },
+      "install-fill": {
+        "role": "neutral",
+        "displayName": "Install Fill",
+        "canonical": "rgba(18, 26, 35, 0.8)",
+        "tonalRamp": [
+          "#080b10",
+          "#20262c",
+          "#3c434b",
+          "#59626d",
+          "#7a838e",
+          "#9ea6b0",
+          "#c3cad2",
+          "#e9eff6"
+        ]
+      },
+      "white": {
+        "role": "neutral",
+        "displayName": "White",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "ground-light": {
+        "role": "neutral",
+        "displayName": "Graphite Ground (light)",
+        "canonical": "#f6f8fa",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#242526",
+          "#414243",
+          "#606163",
+          "#818284",
+          "#a4a5a7",
+          "#c8c9ca",
+          "#edeeef"
+        ]
+      },
+      "surface-light": {
+        "role": "neutral",
+        "displayName": "Panel Surface (light)",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "raised-light": {
+        "role": "neutral",
+        "displayName": "Raised Panel (light)",
+        "canonical": "#eef2f5",
+        "tonalRamp": [
+          "#0a0b0c",
+          "#232527",
+          "#404244",
+          "#5e6264",
+          "#7f8385",
+          "#a2a5a8",
+          "#c7c9cb",
+          "#edeff0"
+        ]
+      },
+      "ink-light": {
+        "role": "neutral",
+        "displayName": "Near-white Ink (light)",
+        "canonical": "#0d1520",
+        "tonalRamp": [
+          "#080b10",
+          "#20252d",
+          "#3b434d",
+          "#59626f",
+          "#798391",
+          "#9da6b2",
+          "#c2cad4",
+          "#e9eff7"
+        ]
+      },
+      "ink-2-light": {
+        "role": "neutral",
+        "displayName": "Secondary Ink (light)",
+        "canonical": "#46525f",
+        "tonalRamp": [
+          "#070c10",
+          "#1f262d",
+          "#3a434d",
+          "#57636f",
+          "#788491",
+          "#9ca6b2",
+          "#c1cad4",
+          "#e8eff7"
+        ]
+      },
+      "ink-3-light": {
+        "role": "neutral",
+        "displayName": "Muted Ink (light)",
+        "canonical": "#5f6b78",
+        "tonalRamp": [
+          "#070c10",
+          "#1f262d",
+          "#3a434c",
+          "#58626e",
+          "#788490",
+          "#9ca6b1",
+          "#c2cad3",
+          "#e8eff7"
+        ]
+      },
+      "line-light": {
+        "role": "neutral",
+        "displayName": "Cool Rule (light)",
+        "canonical": "#dde3e9",
+        "tonalRamp": [
+          "#090b0d",
+          "#232528",
+          "#3f4246",
+          "#5d6267",
+          "#7e8388",
+          "#a1a6aa",
+          "#c6cacd",
+          "#eceff2"
+        ]
+      },
+      "line-strong-light": {
+        "role": "neutral",
+        "displayName": "Strong Rule (light)",
+        "canonical": "#c4ccd5",
+        "tonalRamp": [
+          "#090b0e",
+          "#22252a",
+          "#3d4348",
+          "#5b6269",
+          "#7c838b",
+          "#a0a6ac",
+          "#c5cacf",
+          "#ebeff3"
+        ]
+      },
+      "accent-light": {
+        "role": "primary",
+        "displayName": "Deep Blue (light)",
+        "canonical": "#1d5fc9",
+        "tonalRamp": [
+          "#00110b",
+          "#002e25",
+          "#004e42",
+          "#137161",
+          "#3f9382",
+          "#71b4a5",
+          "#a0d6c9",
+          "#cff9ee"
+        ]
+      },
+      "accent-ink-light": {
+        "role": "primary",
+        "displayName": "Deep Blue Ink (light)",
+        "canonical": "#174ea6",
+        "tonalRamp": [
+          "#00100b",
+          "#002d25",
+          "#154c42",
+          "#2c6e62",
+          "#509083",
+          "#7cb2a5",
+          "#a8d4c9",
+          "#d5f7ef"
+        ]
+      },
+      "accent-soft-light": {
+        "role": "primary",
+        "displayName": "Blue Wash (light)",
+        "canonical": "rgba(29, 80, 220, 0.1)",
+        "tonalRamp": [
+          "#00110b",
+          "#002e25",
+          "#004e42",
+          "#137161",
+          "#3f9382",
+          "#71b4a5",
+          "#a0d6c9",
+          "#cff9ee"
+        ]
+      },
+      "select-light": {
+        "role": "primary",
+        "displayName": "Blue Selection (light)",
+        "canonical": "rgba(29, 95, 201, 0.2)",
+        "tonalRamp": [
+          "#001110",
+          "#002e2d",
+          "#004e4c",
+          "#00706e",
+          "#349390",
+          "#6bb4b1",
+          "#9cd6d3",
+          "#ccf9f6"
+        ]
+      },
+      "ice-00": {
+        "role": "tertiary",
+        "displayName": "Ice 00%",
+        "canonical": "#0c1a3a",
+        "tonalRamp": [
+          "#040914",
+          "#070e20",
+          "#09142c",
+          "#0c1a3a",
+          "#49536b",
+          "#798193",
+          "#aaafba",
+          "#dbdde1"
+        ]
+      },
+      "ice-20": {
+        "role": "tertiary",
+        "displayName": "Ice 20%",
+        "canonical": "#16357a",
+        "tonalRamp": [
+          "#08132b",
+          "#0c1d43",
+          "#10285c",
+          "#16357a",
+          "#50689b",
+          "#7f90b6",
+          "#adb8d0",
+          "#dce1eb"
+        ]
+      },
+      "ice-40": {
+        "role": "tertiary",
+        "displayName": "Ice 40%",
+        "canonical": "#1f55c4",
+        "tonalRamp": [
+          "#0b1e45",
+          "#112f6c",
+          "#174093",
+          "#1f55c4",
+          "#5780d3",
+          "#84a2df",
+          "#b1c4ea",
+          "#dde6f6"
+        ]
+      },
+      "ice-60": {
+        "role": "tertiary",
+        "displayName": "Ice 60%",
+        "canonical": "#3f8cff",
+        "tonalRamp": [
+          "#163159",
+          "#234d8c",
+          "#2f69bf",
+          "#3f8cff",
+          "#6fa9ff",
+          "#95c0ff",
+          "#bcd7ff",
+          "#e2eeff"
+        ]
+      },
+      "ice-80": {
+        "role": "tertiary",
+        "displayName": "Ice 80%",
+        "canonical": "#86c0ff",
+        "tonalRamp": [
+          "#2f4359",
+          "#4a6a8c",
+          "#6490bf",
+          "#86c0ff",
+          "#a4d0ff",
+          "#bcdcff",
+          "#d5e9ff",
+          "#edf6ff"
+        ]
+      },
+      "ice-100": {
+        "role": "tertiary",
+        "displayName": "Ice 100%",
+        "canonical": "#d6ebff",
+        "tonalRamp": [
+          "#4b5259",
+          "#76818c",
+          "#a0b0bf",
+          "#d6ebff",
+          "#e0f0ff",
+          "#e8f4ff",
+          "#f1f8ff",
+          "#f9fcff"
+        ]
+      },
+      "caution": {
+        "role": "tertiary",
+        "displayName": "Caution Amber",
+        "canonical": "#b7791f",
+        "tonalRamp": [
+          "#1a0500",
+          "#3c1c00",
+          "#623600",
+          "#8a5300",
+          "#ae7526",
+          "#cc9a5e",
+          "#ebc190",
+          "#ffe8c3"
+        ]
+      },
+      "listing-comment": {
+        "role": "neutral",
+        "displayName": "Listing Comment",
+        "canonical": "#7d8c9b",
+        "tonalRamp": [
+          "#070c11",
+          "#1e262e",
+          "#39434e",
+          "#566370",
+          "#768492",
+          "#9ba7b3",
+          "#c0cad5",
+          "#e7f0f8"
+        ]
+      },
+      "listing-keyword": {
+        "role": "neutral",
+        "displayName": "Listing Keyword",
+        "canonical": "#8cc2ff",
+        "tonalRamp": [
+          "#0f041e",
+          "#2b1b42",
+          "#4a3569",
+          "#6c5293",
+          "#8d73b7",
+          "#ae98d4",
+          "#d1bff1",
+          "#f4e7ff"
+        ]
+      },
+      "listing-string": {
+        "role": "neutral",
+        "displayName": "Listing String",
+        "canonical": "#f3c48a",
+        "tonalRamp": [
+          "#001207",
+          "#00301e",
+          "#005139",
+          "#007456",
+          "#2d9776",
+          "#68b79b",
+          "#9ad9c0",
+          "#cafbe7"
+        ]
+      },
+      "listing-name": {
+        "role": "neutral",
+        "displayName": "Listing Name",
+        "canonical": "#dbe4ee",
+        "tonalRamp": [
+          "#000b1f",
+          "#0a2643",
+          "#20436b",
+          "#376395",
+          "#5885b9",
+          "#81a8d6",
+          "#acccf3",
+          "#d7f1ff"
+        ]
+      },
+      "listing-literal": {
+        "role": "neutral",
+        "displayName": "Listing Literal",
+        "canonical": "#ff9f7a",
+        "tonalRamp": [
+          "#170700",
+          "#372000",
+          "#5a3c00",
+          "#805900",
+          "#a37b28",
+          "#c2a05f",
+          "#e2c591",
+          "#ffecc3"
+        ]
+      },
+      "listing-punctuation": {
+        "role": "neutral",
+        "displayName": "Listing Punctuation",
+        "canonical": "#8796a5",
+        "tonalRamp": [
+          "#080c10",
+          "#1f262c",
+          "#3a434c",
+          "#58636d",
+          "#78848f",
+          "#9ca6b0",
+          "#c2cad3",
+          "#e9eff6"
+        ]
+      },
+      "listing-comment-light": {
+        "role": "neutral",
+        "displayName": "Listing Comment (Light)",
+        "canonical": "#5f6b78",
+        "tonalRamp": [
+          "#070c10",
+          "#1f262d",
+          "#3a434c",
+          "#58626e",
+          "#788490",
+          "#9ca6b1",
+          "#c2cad3",
+          "#e8eff7"
+        ]
+      },
+      "listing-keyword-light": {
+        "role": "neutral",
+        "displayName": "Listing Keyword (Light)",
+        "canonical": "#1d5fc9",
+        "tonalRamp": [
+          "#140028",
+          "#310e50",
+          "#52277d",
+          "#7642ac",
+          "#9864d2",
+          "#b88eec",
+          "#d9b7ff",
+          "#fbe1ff"
+        ]
+      },
+      "listing-string-light": {
+        "role": "neutral",
+        "displayName": "Listing String (Light)",
+        "canonical": "#8a5200",
+        "tonalRamp": [
+          "#001107",
+          "#002e1f",
+          "#0b4e39",
+          "#237156",
+          "#499377",
+          "#77b49b",
+          "#a5d6c1",
+          "#d2f9e8"
+        ]
+      },
+      "listing-name-light": {
+        "role": "neutral",
+        "displayName": "Listing Name (Light)",
+        "canonical": "#0d1520",
+        "tonalRamp": [
+          "#00062c",
+          "#032056",
+          "#163d84",
+          "#2b5db5",
+          "#4b80dc",
+          "#77a5f5",
+          "#a3caff",
+          "#d0f0ff"
+        ]
+      },
+      "listing-literal-light": {
+        "role": "neutral",
+        "displayName": "Listing Literal (Light)",
+        "canonical": "#b3411a",
+        "tonalRamp": [
+          "#1e0200",
+          "#421600",
+          "#692f00",
+          "#944a0f",
+          "#b96c38",
+          "#d79369",
+          "#f4bb98",
+          "#ffe4c8"
+        ]
+      },
+      "listing-punctuation-light": {
+        "role": "neutral",
+        "displayName": "Listing Punctuation (Light)",
+        "canonical": "#46525f",
+        "tonalRamp": [
+          "#070c10",
+          "#1f262d",
+          "#3a434d",
+          "#57636f",
+          "#788491",
+          "#9ca6b2",
+          "#c1cad4",
+          "#e8eff7"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "The start page headline only, held to 15ch over two lines."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Doc page titles; 2.25rem on API pages."
+      },
+      "section-title": {
+        "displayName": "Section Title",
+        "purpose": "Start page section headings, held to 22ch."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Doc page h2, 3rem above."
+      },
+      "title-sm": {
+        "displayName": "Title Sm",
+        "purpose": "Doc h3 and capability names."
+      },
+      "lede": {
+        "displayName": "Lede",
+        "purpose": "The one sentence under the start page headline."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Doc prose, held to the 42rem measure."
+      },
+      "button": {
+        "displayName": "Button",
+        "purpose": "Start page action labels."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Table heads, rail category heads, code block titles, admonition heads."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Render captions, readout labels, breadcrumbs, footer, contents links."
+      },
+      "readout": {
+        "displayName": "Readout",
+        "purpose": "Numeric solver results on the start page."
+      },
+      "code": {
+        "displayName": "Code",
+        "purpose": "Listings; inline code at 0.875em with ligatures off."
+      }
+    },
+    "shadows": [
+      {
+        "name": "floating-light",
+        "value": "0 8px 24px rgba(13, 21, 32, 0.12)",
+        "purpose": "Infima medium and top-level shadow in light: dropdowns and other overlays only."
+      },
+      {
+        "name": "floating-dark",
+        "value": "0 12px 32px rgba(0, 0, 0, 0.45)",
+        "purpose": "The same in dark."
+      },
+      {
+        "name": "none",
+        "value": "none",
+        "purpose": "Everything at rest: code blocks, notes, keys, back-to-top, Infima's low shadow."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease",
+        "value": "cubic-bezier(0.2, 0.8, 0.2, 1)",
+        "purpose": "--z-ease: every transition."
+      },
+      {
+        "name": "state",
+        "value": "150ms",
+        "purpose": "Hover and focus colour and border changes on links, buttons, pager."
+      },
+      {
+        "name": "resolve",
+        "value": "opacity 0 to 1, 1100ms, 300ms delay, once",
+        "purpose": "The start page solution fading in over its panel mesh; none under reduced motion."
+      },
+      {
+        "name": "copied",
+        "value": "1600ms",
+        "purpose": "How long the install button reads Copied."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "phone",
+        "value": "760px"
+      },
+      {
+        "name": "docs-desktop",
+        "value": "997px"
+      },
+      {
+        "name": "narrow",
+        "value": "1100px"
+      }
+    ],
+    "gradients": [
+      {
+        "name": "ice",
+        "value": "linear-gradient(90deg, #0c1a3a, #16357a, #1f55c4, #3f8cff, #86c0ff, #d6ebff)",
+        "purpose": "--z-map: colour bar, progress bar; its stops fill the logo's lattice."
+      },
+      {
+        "name": "result-window",
+        "value": "radial-gradient(120% 90% at 62% 58%, #16202b 0%, #0a0e13 70%)",
+        "purpose": "The start page hero ground, dark in both themes."
+      },
+      {
+        "name": "capability-visual",
+        "value": "radial-gradient(100% 90% at 50% 55%, #16202b 0%, #0a0e13 100%)",
+        "purpose": "Capability visual frames, dark in both themes."
+      }
+    ],
+    "focus": {
+      "value": "outline: 2px solid var(--z-accent); outline-offset: 2px; border-radius: 4px",
+      "purpose": "Every :focus-visible."
+    },
+    "navbar": {
+      "backdrop": "saturate(1.4) blur(12px)",
+      "background": "color-mix(in srgb, var(--z-ground) 88%, transparent)",
+      "height": "4rem",
+      "purpose": "Doc pages; on the start page the navbar is transparent with no backdrop."
+    }
+  },
+  "components": [
+    {
+      "name": "Primary Button (result window)",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The filled near-white action laid over the dark result window: Get started.",
+      "html": "<div class=\"ds-window\"><a class=\"ds-btn-primary\" href=\"#\">Get started</a></div>",
+      "css": ".ds-window{background:radial-gradient(120% 90% at 62% 58%,#16202b 0%,#0a0e13 70%);padding:24px;border-radius:8px}.ds-btn-primary{display:inline-flex;align-items:center;min-height:3rem;padding:0 1.25rem;border-radius:10px;background:#e6edf3;color:#0a0e13;font-family:\"Host Grotesk\",ui-sans-serif,system-ui,sans-serif;font-size:1rem;font-weight:600;text-decoration:none;transition:background-color 150ms cubic-bezier(0.2, 0.8, 0.2, 1),color 150ms cubic-bezier(0.2, 0.8, 0.2, 1)}.ds-btn-primary:hover{background:#ffffff}.ds-btn-primary:focus-visible{outline:2px solid #5ea8ff;outline-offset:2px}"
+    },
+    {
+      "name": "Install Button",
+      "kind": "button",
+      "refersTo": "button-install",
+      "description": "The install command as an outlined mono button that copies on click.",
+      "html": "<div class=\"ds-window\"><button class=\"ds-btn-install\" type=\"button\"><code>cargo add zephyr-vlm</code><span class=\"ds-copy\">Copy</span></button></div>",
+      "css": ".ds-window{background:#0a0e13;padding:24px;border-radius:8px}.ds-btn-install{display:inline-flex;align-items:center;gap:.75rem;min-height:3rem;padding:0 1.25rem;border:1px solid #2c3a48;border-radius:10px;background:rgba(18,26,35,.8);color:#e6edf3;font-family:\"Host Grotesk\",ui-sans-serif,system-ui,sans-serif;font-weight:500;cursor:pointer;transition:border-color 150ms cubic-bezier(0.2, 0.8, 0.2, 1)}.ds-btn-install code{font-family:\"Red Hat Mono\",ui-monospace,monospace;font-size:.9375rem;color:#e6edf3}.ds-copy{padding-left:.75rem;border-left:1px solid #2c3a48;font-size:.8125rem;color:#8796a5}.ds-btn-install:hover{border-color:#8796a5}.ds-btn-install:focus-visible{outline:2px solid #5ea8ff;outline-offset:2px}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Outlined themed action below the result window: API reference.",
+      "html": "<a class=\"ds-btn-secondary\" href=\"#\">API reference</a>",
+      "css": ".ds-btn-secondary{display:inline-flex;align-items:center;min-height:3rem;padding:0 1.25rem;border:1px solid var(--z-line-strong,#2c3a48);border-radius:10px;color:var(--z-ink,#e6edf3);font-family:\"Host Grotesk\",ui-sans-serif,system-ui,sans-serif;font-size:1rem;font-weight:600;text-decoration:none;transition:border-color 150ms cubic-bezier(0.2, 0.8, 0.2, 1)}.ds-btn-secondary:hover{border-color:var(--z-ink-3,#8796a5)}.ds-btn-secondary:focus-visible{outline:2px solid var(--z-accent,#5ea8ff);outline-offset:2px}"
+    },
+    {
+      "name": "Rail",
+      "kind": "nav",
+      "refersTo": "menu-link-active",
+      "description": "The doc sidebar: category head, links, the active page on the blue wash.",
+      "html": "<nav class=\"ds-rail\"><div class=\"ds-rail-head\">Guide</div><a class=\"ds-rail-link\" href=\"#\">Loads</a><a class=\"ds-rail-link ds-active\" href=\"#\">Stability analysis</a><a class=\"ds-rail-link\" href=\"#\">Trim</a></nav>",
+      "css": ".ds-rail{width:16rem;padding:.75rem .5rem;background:var(--z-ground,#0a0e13);border-right:1px solid var(--z-line,#1f2a35);font-family:\"Host Grotesk\",ui-sans-serif,system-ui,sans-serif;font-size:.9375rem}.ds-rail-head{padding:.375rem .75rem;font-size:.8125rem;font-weight:600;color:var(--z-ink,#e6edf3)}.ds-rail-link{display:block;padding:.375rem .75rem;border-radius:6px;line-height:1.35;color:var(--z-ink-2,#a9b6c3);text-decoration:none;transition:color 150ms cubic-bezier(0.2, 0.8, 0.2, 1)}.ds-rail-link:hover{background:var(--z-raised,#161e27)}.ds-rail-link.ds-active{background:var(--z-accent-soft,rgba(80,130,255,.16));color:var(--z-accent-ink,#8cc2ff);font-weight:600}.ds-rail-link:focus-visible{outline:2px solid var(--z-accent,#5ea8ff);outline-offset:2px}"
+    },
+    {
+      "name": "Code Block",
+      "kind": "card",
+      "refersTo": "code-block",
+      "description": "A titled Rust listing on the surface colour with a 1px rule and no shadow.",
+      "html": "<div class=\"ds-code\"><div class=\"ds-code-title\">main.rs</div><pre><code><span class=\"k\">let</span> lift = TotalDerivative::<span class=\"f\">compute</span>(&amp;solver, &amp;condition, AeroOutput::Lift)?;\n<span class=\"f\">println!</span>(<span class=\"s\">\"dCL/dalpha = {}\"</span>, lift.by_alpha);</code></pre></div>",
+      "css": ".ds-code{border:1px solid var(--z-line,#1f2a35);border-radius:8px;background:#10161d;overflow:hidden}.ds-code-title{padding:.5rem 1.125rem;border-bottom:1px solid var(--z-line,#1f2a35);font-family:\"Host Grotesk\",ui-sans-serif,sans-serif;font-size:.8125rem;font-weight:600;color:#a9b6c3}.ds-code pre{margin:0;padding:1.125rem;overflow-x:auto}.ds-code code{font-family:\"Red Hat Mono\",ui-monospace,monospace;font-size:.875rem;line-height:1.65;color:#e6edf3;font-variant-ligatures:none}.ds-code .k{color:#c4a7f5}.ds-code .f{color:#8fc3ff}.ds-code .s{color:#8cc2ff}"
+    },
+    {
+      "name": "Table",
+      "kind": "card",
+      "refersTo": "table-head",
+      "description": "A rounded, bordered table block with a raised head and row rules only.",
+      "html": "<table class=\"ds-table\"><thead><tr><th>Case</th><th>Panels</th></tr></thead><tbody><tr><td>wing_tail</td><td>44</td></tr><tr><td>ucrm_17_40</td><td>680</td></tr></tbody></table>",
+      "css": ".ds-table{border:1px solid var(--z-line,#1f2a35);border-radius:8px;border-collapse:separate;border-spacing:0;overflow:hidden;font-family:\"Host Grotesk\",ui-sans-serif,sans-serif;font-size:.9375rem;line-height:1.5;color:var(--z-ink,#e6edf3)}.ds-table th{background:var(--z-raised,#161e27);font-size:.8125rem;font-weight:600;color:var(--z-ink-2,#a9b6c3);text-align:left}.ds-table th,.ds-table td{padding:.625rem .875rem;border-bottom:1px solid var(--z-line,#1f2a35)}.ds-table tbody tr:last-child td{border-bottom:0}"
+    },
+    {
+      "name": "Note",
+      "kind": "card",
+      "refersTo": "alert",
+      "description": "An admonition: surface fill, 1px strong rule, no shadow; caution amber for warnings.",
+      "html": "<div class=\"ds-note\"><div class=\"ds-note-head\">NOTE</div><p>Twist and incidence are degrees; flight angles are <a href=\"#\">radians</a>.</p></div><div class=\"ds-note ds-warn\"><div class=\"ds-note-head\">WARNING</div><p>Released snapshots are frozen.</p></div>",
+      "css": ".ds-note{max-width:42rem;margin-bottom:12px;padding:1rem;border:1px solid var(--z-line-strong,#2c3a48);border-radius:8px;background:var(--z-surface,#10161d);color:var(--z-ink,#e6edf3);font-family:\"Host Grotesk\",ui-sans-serif,sans-serif}.ds-warn{border-color:#b7791f}.ds-note-head{font-size:.8125rem;font-weight:600;letter-spacing:.02em}.ds-note p{margin:.5rem 0 0}.ds-note a{color:var(--z-accent-ink,#8cc2ff);text-decoration:underline}"
+    },
+    {
+      "name": "Pager Link",
+      "kind": "card",
+      "refersTo": "pager-link",
+      "description": "Next/previous page box whose border turns accent on hover.",
+      "html": "<a class=\"ds-pager\" href=\"#\"><span class=\"ds-pager-sub\">Next</span><span class=\"ds-pager-label\">Stability analysis</span></a>",
+      "css": ".ds-pager{display:flex;flex-direction:column;gap:.25rem;padding:1rem;border:1px solid var(--z-line,#1f2a35);border-radius:8px;background:var(--z-surface,#10161d);text-decoration:none;font-family:\"Host Grotesk\",ui-sans-serif,sans-serif;transition:border-color 150ms cubic-bezier(0.2, 0.8, 0.2, 1)}.ds-pager:hover{border-color:var(--z-accent,#5ea8ff)}.ds-pager:focus-visible{outline:2px solid var(--z-accent,#5ea8ff);outline-offset:2px}.ds-pager-sub{font-size:.8125rem;color:var(--z-ink-3,#8796a5)}.ds-pager-label{font-weight:600;color:var(--z-accent-ink,#8cc2ff)}"
+    },
+    {
+      "name": "Readouts and Colour Bar",
+      "kind": "custom",
+      "refersTo": "colour-bar",
+      "description": "The result window's bottom strip: mono solver readouts and the ice-map panel-loading colour bar.",
+      "html": "<dl class=\"ds-readouts\"><div><dt>C<sub>L</sub></dt><dd>0.1723</dd></div><div><dt>C<sub>Di</sub></dt><dd>0.00340</dd></div><div class=\"ds-scale\"><dt>Panel loading ΔC<sub>p</sub></dt><dd><i class=\"ds-ramp\"></i><span class=\"ds-ticks\"><span>0</span><span>0.5</span><span>≥ 1.0</span></span></dd></div></dl>",
+      "css": ".ds-readouts{display:flex;flex-wrap:wrap;align-items:flex-end;gap:1.5rem 3rem;margin:0;padding:24px;border-radius:8px;background:#0a0e13;font-family:\"Host Grotesk\",ui-sans-serif,sans-serif}.ds-readouts dt{font-size:.8125rem;color:#8796a5}.ds-readouts dd{margin:.375rem 0 0;font-family:\"Red Hat Mono\",ui-monospace,monospace;font-size:1.25rem;font-weight:500;color:#e6edf3}.ds-scale{margin-left:auto;width:19rem}.ds-ramp{display:block;height:8px;margin:.5rem 0 .375rem;border-radius:4px;background:linear-gradient(90deg,#0c1a3a,#16357a,#1f55c4,#3f8cff,#86c0ff,#d6ebff)}.ds-ticks{display:flex;justify-content:space-between;font-family:\"Host Grotesk\",ui-sans-serif,sans-serif;font-size:.75rem;color:#8796a5}"
+    },
+    {
+      "name": "Brand Mark",
+      "kind": "custom",
+      "refersTo": "brand-mark",
+      "description": "The navbar brand: the logo's icon cut (a Z whose diagonal is a solved vortex lattice), then the name.",
+      "html": "<a class=\"ds-brand\" href=\"#\">Zephyr</a>",
+      "css": ".ds-brand{display:inline-flex;align-items:center;font-family:\"Host Grotesk\",ui-sans-serif,sans-serif;font-size:1.1875rem;font-weight:650;letter-spacing:-.02em;color:var(--z-ink,#e6edf3);text-decoration:none}.ds-brand::before{content:\"\";width:1.75rem;height:1.4rem;margin-right:.625rem;background:url(docs/static/img/logo/zephyr-icon-dark.svg) center/contain no-repeat}.ds-brand:focus-visible{outline:2px solid var(--z-accent,#5ea8ff);outline-offset:2px;border-radius:4px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Post-processor",
+    "overview": "**Creative North Star: \"The Post-processor\"**\n\nThe site is a post-processor's result window. The ground is graphite, the ink is near-white, and the saturated colour is the ice colour map that Zephyr's own solutions are coloured with, navy to pale ice: the data's colour bar, and a single non-data accent, an engineering blue, for links and the reader's current place. Dark is the default (`colorMode.defaultMode: \"dark\"`, `respectPrefersColorScheme: false`); light is the variant, the same structure on a cool white ground, offered by the navbar switch.\n\nThe start page opens on one result: the uCRM transport wing, panelled and solved by Zephyr, filling a dark viewport with the offer laid over it, then three capabilities each shown by real output, then one listing. Doc pages keep the standard Docusaurus structure (rail, page, on-page contents) in the same palette. Density is a reference tool's: compact chrome, quiet 1px cool borders, prose held to a reading measure, and figures, tables and code allowed full width.\n\nDepth comes from tone, not shadow. Surfaces step from ground to surface to raised; nothing glows. Motion is a 150ms colour or border change, plus one resolve on the start page where the solution fades in over its own panel mesh.",
+    "keyCharacteristics": [
+      "Graphite ground, near-white ink, blue as the one saturated family: the ice map for data, the engineering blue for interaction. No green.",
+      "One accent, an engineering blue, for links, active rail entries, focus rings and the caret. It is the only saturated colour that is not data.",
+      "Host Grotesk for text and headings; Red Hat Mono for code and numeric readouts.",
+      "Small radii (4 to 12px), 1px cool borders, flat surfaces.",
+      "Every image is the library's own output, rendered from a solved case.",
+      "The start page's result window is dark in both themes."
+    ],
+    "rules": [
+      {
+        "name": "The Colour Bar Rule",
+        "body": "Outside code listings and the caution border, the saturated colours on any page are the ice map, reserved for data and the logo's lattice, and the one engineering-blue accent for navigation and interaction. A new hue needs a data reason.",
+        "section": "colors"
+      },
+      {
+        "name": "The Result Window Rule",
+        "body": "The start page's hero and the three capability visuals are dark in both themes. Their renders carry pale wake lines and ice-map polygons on a transparent ground that only read on graphite, so the hero pins its own palette (`--h-ground`, `--h-ink`, and so on, equal to the dark tokens) and the navbar over it is forced to dark ink. Everything outside those frames follows the theme.",
+        "section": "colors"
+      },
+      {
+        "name": "The Readout Rule",
+        "body": "Red Hat Mono is for code and for numbers a solver produced. It is never a label face or a decorative voice.",
+        "section": "typography"
+      },
+      {
+        "name": "The Tight Display Rule",
+        "body": "Tracking tightens as size grows: -0.035em at display, -0.03em at headline, -0.02em at h2, -0.01em at h3, none in body.",
+        "section": "typography"
+      },
+      {
+        "name": "The No-Glow Rule",
+        "body": "Nothing emits light. No coloured shadows, no halos, no neon edges; a surface separates from its ground by tone and a 1px rule.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do take every colour from the `--z-*` tokens so both themes follow; hard-code hexes only inside the dark-in-both-themes result window and capability visuals.",
+      "Do keep the ice map for data, the colour bar, the logo's lattice and the progress bar, and the blue accent for links, the current place and focus.",
+      "Do render every image from a solved Zephyr case with `docs/scripts/render_loading.py`, keeping its provenance comment, and name the case beside the image.",
+      "Do separate surfaces with a 1px cool rule and a tonal step.",
+      "Do hold prose, headings, notes and captions to the 42rem measure and let tables, code and figures run wider.",
+      "Do keep hover and focus to 150ms colour and border changes, with a 2px accent outline offset 2px for focus.",
+      "Do honour reduced motion: the resolve and every transition collapse to nothing."
+    ],
+    "donts": [
+      "Don't add glow, coloured shadows, or shadows on code blocks, notes or keys.",
+      "Don't introduce a second accent hue or use the ice map as decoration away from data. Don't introduce green.",
+      "Don't place an illustration, stock image or mock screenshot; images are the library's output.",
+      "Don't let the result window or capability visuals follow the light theme.",
+      "Don't set labels, headings or prose in Red Hat Mono.",
+      "Don't pin a crate version in prose, install lines or examples."
+    ]
+  }
+}

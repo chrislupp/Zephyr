@@ -1,25 +1,40 @@
-# Pegasus VLM
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/chrislupp/Zephyr/main/docs/static/img/logo/zephyr-logo-dark.svg">
+    <img alt="Zephyr" width="360" src="https://raw.githubusercontent.com/chrislupp/Zephyr/main/docs/static/img/logo/zephyr-logo-light.svg">
+  </picture>
+</p>
 
-Pegasus is a safe, Rust-only vortex-lattice-method library for aircraft
+# Zephyr VLM
+
+Zephyr is a safe, Rust-only vortex-lattice-method library for aircraft
 geometry, aerodynamic analysis, stability and control derivatives, trim,
 eigenmodes, analytical/adjoint gradients, AVL input, and VTK output.
 
-The package is named `pegasus-vlm` and imported as `pegasus_vlm`. The
-unreleased Rust API is a breaking replacement for the former C++ API. The
-repository is publication-ready, but this port does not publish it to
-crates.io.
+The package is named `zephyr-vlm` and imported as `zephyr_vlm`. The Rust API
+is a breaking replacement for the former C++ API. Tagged releases are
+published to crates.io by the release workflow.
 
 ## Status
 
-The Rust port preserves the numerical conventions and panel ordering of
-Pegasus 0.2.0. The legacy source at tag `v0.2.0` (commit `556b0ea`) is the
-behavioral oracle for parity fixtures. The optional `philote` feature exposes
-mesh and VLM disciplines for external MDO workflows. The crate has no C, C++,
-or Python runtime dependency.
+Aerodynamic results are checked against independent OptVL 2.1.1 fixtures,
+including full and symmetric section wings, a wing–tail configuration, and
+680-panel uCRM geometry. The old v0.2.0 oracle remains useful for unaffected
+span geometry and dynamics, but its aerodynamic values contain port errors.
+
+Normalwash includes every bound vortex at the control points; force velocities
+exclude the self-bound leg and are evaluated at the bound-force points.
+Moments use those same points. The solver retains separate control and force
+velocity operators, and the adjoints differentiate both. Section cosine spacing
+and CLAF follow AVL CSPACER. Direct node meshes retain quarter/three-quarter
+panel placement and physically twisted nodes, so importing sections and
+supplying twisted nodes need not produce identical lattices.
+
+The crate has no C, C++, or Python runtime dependency. Philote is optional.
 
 ## Units and axes
 
-Pegasus uses double precision throughout. Geometry is expressed in a
+Zephyr uses double precision throughout. Geometry is expressed in a
 right-handed body frame with x aft, y starboard, and z up. The following unit
 distinction is deliberate:
 
@@ -32,22 +47,46 @@ distinction is deliberate:
 
 ## Add the crate
 
+```bash
+cargo add zephyr-vlm
+```
+
+For a minimal build without the default `vtk` feature:
+
+```bash
+cargo add zephyr-vlm --no-default-features
+```
+
+To follow unreleased work instead, depend on the repository:
+
 ```toml
 [dependencies]
-pegasus-vlm = { git = "https://github.com/chrislupp/Pegasus.git" }
+zephyr-vlm = { git = "https://github.com/chrislupp/Zephyr.git" }
 ```
 
 The default `vtk` feature uses the pure-Rust `vtkio` crate. A minimal build is
 available with `default-features = false`; visualization functions then return
-`PegasusError::FeatureDisabled`.
+`ZephyrError::FeatureDisabled`.
+
+The optional `parallel` feature distributes influence assembly and geometry
+reverse sweeps, including the selective half-wing analysis used by Philote.
+Set `RAYON_NUM_THREADS` before starting the process. Fewer than 128 circulation
+unknowns use serial loops; LU factorization remains serial. Geometry partial
+sums use fixed row groups and ordered accumulation, independent of pool size.
+For a ten-thread Philote server:
+
+```bash
+RAYON_NUM_THREADS=10 cargo run --release --features philote,parallel \
+  --example philote_vlm_server 127.0.0.1:50053
+```
 
 ## Basic analysis
 
 ```rust
-use pegasus_vlm::aero::ForceCalculator;
-use pegasus_vlm::core::{DEGREES_TO_RADIANS, Vec3};
-use pegasus_vlm::geometry::{Aircraft, Section, Surface};
-use pegasus_vlm::solver::{FlightCondition, VortexLatticeSolver};
+use zephyr_vlm::aero::ForceCalculator;
+use zephyr_vlm::core::{DEGREES_TO_RADIANS, Vec3};
+use zephyr_vlm::geometry::{Aircraft, Section, Surface};
+use zephyr_vlm::solver::{FlightCondition, VortexLatticeSolver};
 
 let mut wing = Surface::new("Wing");
 wing.set_chordwise_panel_count(4);
@@ -78,20 +117,20 @@ let results = ForceCalculator::new().compute_for_aircraft(
 
 assert!(results.is_valid);
 assert!(results.coefficients.lift > 0.0);
-# Ok::<(), pegasus_vlm::PegasusError>(())
+# Ok::<(), zephyr_vlm::ZephyrError>(())
 ```
 
 ## Controls in external optimizations and coupled simulations
 
 A `SurfaceMesh` can carry `MeshControlSurface` definitions. Pass the structurally
 deformed mesh **before control actuation** and put each command's deflection in
-`FlightCondition::control_deflections`, in radians. Pegasus rotates the flow
+`FlightCondition::control_deflections`, in radians. Zephyr rotates the flow
 boundary-condition normals; it does not rotate mesh nodes or the wake. If the
 caller already physically deflected the mesh, omit the corresponding control
 actuation here.
 
 ```rust
-use pegasus_vlm::geometry::MeshControlSurface;
+use zephyr_vlm::geometry::MeshControlSurface;
 
 // For a 4 x 6 panel mesh: strips 1 through 5, hinge at chordwise node row 3.
 let flap = MeshControlSurface::trailing_edge("flap", 1..6, vec![3.0; 7]);
@@ -218,10 +257,8 @@ cargo run --features philote --example philote_vlm_server
 Then, in another terminal, run the Python driver:
 
 ```bash
-python3 -m venv /tmp/pegasus-optimization-env
-/tmp/pegasus-optimization-env/bin/python -m pip install --upgrade pip
-/tmp/pegasus-optimization-env/bin/python -m pip install numpy scipy
-/tmp/pegasus-optimization-env/bin/python examples/trim_optimization.py
+pip install numpy scipy
+python examples/trim_optimization.py
 ```
 
 The script verifies analytical objective and trim-state gradients against
@@ -242,12 +279,12 @@ corresponding path and string APIs for AVL mass files. Parse errors retain the
 source name, line, and active keyword.
 
 ```rust,no_run
-use pegasus_vlm::io::{AvlReader, MassReader};
+use zephyr_vlm::io::{AvlReader, MassReader};
 
 let aircraft = AvlReader::new().read_path("aircraft.avl")?;
 let mass = MassReader::read_path("aircraft.mass")?;
 # let _ = (aircraft, mass);
-# Ok::<(), pegasus_vlm::PegasusError>(())
+# Ok::<(), zephyr_vlm::ZephyrError>(())
 ```
 
 ## Analytical gradients
@@ -259,10 +296,10 @@ solve and cached batched transpose solves. Objectives use `AeroOutput` instead
 of integer selectors.
 
 ```rust,no_run
-use pegasus_vlm::gradients::{AeroOutput, TotalDerivative};
-use pegasus_vlm::solver::{FlightCondition, VortexLatticeSolver};
-# use pegasus_vlm::geometry::Aircraft;
-# fn evaluate(aircraft: &Aircraft) -> pegasus_vlm::Result<()> {
+use zephyr_vlm::gradients::{AeroOutput, TotalDerivative};
+use zephyr_vlm::solver::{FlightCondition, VortexLatticeSolver};
+# use zephyr_vlm::geometry::Aircraft;
+# fn evaluate(aircraft: &Aircraft) -> zephyr_vlm::Result<()> {
 
 let condition = FlightCondition::default();
 let mut solver = VortexLatticeSolver::new();
@@ -273,6 +310,54 @@ println!("dCL/dalpha = {}", lift.by_alpha);
 # Ok(())
 # }
 ```
+
+## Shape optimization in OpenMDAO
+
+`examples/chord_optimization.py` minimizes the far-field induced drag of a
+rectangular wing over the six B-spline control points of its chord distribution
+and its angle of attack, subject to a lift constraint and a planform-area
+constraint. The wing converges
+to the elliptical planform lifting-line theory predicts, which makes the run a
+check on the analytical gradients as much as an optimization.
+
+The optimizer is IPOPT, through OpenMDAO's pyOptSparse driver. The analysis is
+two Zephyr
+disciplines behind gRPC — `MeshDiscipline` mapping section parameters to a
+structured mesh and its reference quantities, `VlmDiscipline` mapping that mesh
+and a flight condition to `CL` and `CDi` — each reporting analytical partials,
+so OpenMDAO assembles the total derivatives across both by the chain rule.
+Nothing is finite-differenced.
+
+```bash
+cargo run --release --features philote --example philote_mesh_server
+cargo run --release --features philote --example philote_vlm_server
+pip install openmdao philote-mdo pyoptsparse numpy scipy
+python examples/chord_optimization.py
+```
+
+Pass `--check-partials` to compare the total derivatives across both
+disciplines against finite differences of the same chain before optimizing.
+
+A recorded run is committed at
+[`examples/chord_optimization_results.json`](examples/chord_optimization_results.json):
+induced drag falls 4.06 % at constant lift and area, in 29 IPOPT iterations and
+well under a second, with both constraints satisfied to machine precision. The converged drag lands 2.1 % below the lifting-line
+minimum, which is Trefftz-plane discretization error at that resolution rather
+than physics; the
+[documentation sheet](docs/docs/examples/chord-optimization.mdx) says where it
+comes from and plots both the planform and the driver's convergence.
+
+## Selective outputs and half-wing analysis
+
+`analysis::Analysis` accepts explicit output and derivative requests. Unrequested
+force calculations, Trefftz interactions, detailed arrays, and derivative stages
+are skipped. An optional `SolverMode::HalfWing` solves only the original half's
+unknowns while accounting for reflected influences. Full geometry is the default;
+existing APIs keep their current behavior.
+
+See [the selective analysis guide](docs/docs/guide/selective-analysis.md) for the request API,
+symmetry restrictions, reference conventions, caching, and Philote options. Run
+`cargo run --release --example selective_analysis` for a working example.
 
 ## VTK visualization
 
@@ -297,7 +382,35 @@ The repository also contains native Rust examples, Criterion scaling
 benchmarks, committed parity fixtures, and a manifest mapping the non-Philote
 0.2.0 CTest cases to Rust replacements.
 
+## Origins
+
+Zephyr started as a port of [AVL](https://web.mit.edu/drela/Public/web/avl/),
+the vortex-lattice program by Mark Drela and Harold Youngren. The port took
+[OptVL](https://github.com/joanibal/optvl), by Josh Anibal, as its starting
+point instead of AVL itself, because OptVL already restructures AVL as a
+pared-down library. That left little of AVL's interactive program to separate
+from the analysis code. The first implementation was a C++ library, which
+release v0.2.0 still holds. Zephyr is its Rust successor, and it replaces
+OptVL's automatically differentiated routines with hand-derived analytical
+adjoints. It keeps AVL's geometry and mass file formats and its conventions.
+Like AVL and OptVL, it is distributed under the GPL.
+
 ## License
 
-Pegasus is licensed under GPL-3.0-or-later. See the repository's `LICENSE`
+Zephyr is licensed under GPL-3.0-or-later. See the repository's `LICENSE`
 file.
+
+## Public release
+
+This work has been cleared for public release, distribution unlimited, case
+number: AFRL-2026-2198.
+
+The views expressed are those of the authors and do not reflect the official
+guidance or position of the United States Government, the Department of
+Defense or of the United States Air Force.
+
+Statement from DoD: The Appearance of external hyperlinks does not constitute
+endorsement by the United States Department of Defense (DoD) of the linked
+websites, of the information, products, or services contained therein. The
+DoD does not exercise any editorial, security, or other control over the
+information you may find at these locations.

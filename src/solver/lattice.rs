@@ -1,9 +1,32 @@
+/*
+    Project Zephyr
+
+    Copyright 2024-2026, Christopher A. Lupp
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This work has been cleared for public release, distribution unlimited, case
+    number: AFRL-2026-2198.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
+
 //! Aircraft and structured-grid discretization.
 
 use crate::core::{DEGREES_TO_RADIANS, EPSILON, Scalar, SpacingType, Vec3};
-use crate::error::{PegasusError, Result};
+use crate::error::{Result, ZephyrError};
 use crate::geometry::{Aircraft, MeshInput, Surface, SurfaceMesh};
-use crate::utils::spacing;
 
 use super::{ControlSurfaceInfluence, HorseshoeVortex, Strip, SurfaceMeshInfo};
 
@@ -34,24 +57,6 @@ impl Default for VortexLattice {
 }
 
 impl VortexLattice {
-    /// Whether the direct mesh requests physically consistent force locations.
-    #[must_use]
-    pub fn consistent_forces(&self) -> bool {
-        self.mesh_input
-            .as_ref()
-            .is_some_and(|input| input.consistent_forces)
-    }
-
-    /// Location where Kutta-Joukowski forces act for the selected convention.
-    #[must_use]
-    pub fn force_point(&self, vortex: &HorseshoeVortex) -> Vec3 {
-        if self.consistent_forces() {
-            vortex.bound_vortex_center
-        } else {
-            vortex.control_point
-        }
-    }
-
     #[must_use]
     pub fn new() -> Self {
         Self::default()
@@ -82,7 +87,7 @@ impl VortexLattice {
     fn generate_surface(&mut self, surface: &Surface) -> Result<()> {
         let sections = surface.sections();
         if sections.len() < 2 {
-            return Err(PegasusError::InvalidGeometry(format!(
+            return Err(ZephyrError::InvalidGeometry(format!(
                 "surface '{}' needs at least two sections",
                 surface.name()
             )));
@@ -93,7 +98,7 @@ impl VortexLattice {
         let surface_slot = self.surface_info.len();
         let nx = surface.chordwise_panel_count();
         if nx == 0 {
-            return Err(PegasusError::InvalidGeometry(format!(
+            return Err(ZephyrError::InvalidGeometry(format!(
                 "surface '{}' needs at least one chordwise panel",
                 surface.name()
             )));
@@ -104,7 +109,7 @@ impl VortexLattice {
         // accumulation and the per-interval rounding in a second place is how
         // the aircraft counting helpers drifted out of step with the mesher.
         let layout = surface.spanwise_layout().ok_or_else(|| {
-            PegasusError::InvalidGeometry(format!("surface '{}' has zero span", surface.name()))
+            ZephyrError::InvalidGeometry(format!("surface '{}' has zero span", surface.name()))
         })?;
         let arc = &layout.arc;
         let per_interval = &layout.per_interval;
@@ -115,7 +120,6 @@ impl VortexLattice {
         let scale = surface.scale();
         let translation = surface.translation();
         let angle_offset = surface.angle_offset_degrees() * DEGREES_TO_RADIANS;
-        let x_edges = spacing(nx + 1, surface.chordwise_spacing());
         let mut strip_index = 0;
         let mut wetted_area = 0.0;
         let mut total_width = 0.0;
@@ -203,7 +207,7 @@ impl VortexLattice {
 
                 let claf = (1.0 - fc) * chord_left / strip.chord_center * left.cl_alpha_factor()
                     + fc * chord_right / strip.chord_center * right.cl_alpha_factor();
-                let (x_vortex, x_control) =
+                let (x_edges, x_vortex, x_control, _) =
                     chordwise_spacing(nx, surface.chordwise_spacing(), claf);
                 self.strips.push(strip.clone());
 
@@ -389,8 +393,8 @@ impl VortexLattice {
             if yz_mag > EPSILON {
                 strip.leading_edge_sweep_slope = (le_right.x - le_left.x) / yz_mag;
                 strip.trailing_edge_sweep_slope = (te_right.x - te_left.x) / yz_mag;
-                strip.trefftz_normal_y = dy / yz_mag;
-                strip.trefftz_normal_z = dz / yz_mag;
+                strip.trefftz_normal_y = -dz / yz_mag;
+                strip.trefftz_normal_z = dy / yz_mag;
             }
             strip.reference_point = strip.leading_edge_center;
             strip.reference_point.x += 0.25 * strip.chord_center;
@@ -682,12 +686,12 @@ fn validate_sections(surface: &Surface) -> Result<()> {
             || !section.chord().is_finite()
             || !section.twist_degrees().is_finite()
         {
-            return Err(PegasusError::InvalidGeometry(format!(
+            return Err(ZephyrError::InvalidGeometry(format!(
                 "surface '{name}' section {index} has non-finite geometry"
             )));
         }
         if section.chord() <= 0.0 {
-            return Err(PegasusError::InvalidGeometry(format!(
+            return Err(ZephyrError::InvalidGeometry(format!(
                 "surface '{name}' section {index} has chord {}; chord must be positive",
                 section.chord()
             )));
@@ -703,14 +707,14 @@ fn validate_sections(surface: &Surface) -> Result<()> {
         .map(|delta| delta.yz().norm())
         .fold(0.0, Scalar::max);
     if longest <= 0.0 {
-        return Err(PegasusError::InvalidGeometry(format!(
+        return Err(ZephyrError::InvalidGeometry(format!(
             "surface '{name}' has zero span"
         )));
     }
 
     for (index, delta) in deltas.iter().enumerate() {
         if delta.yz().norm() <= MIN_STATION_SEPARATION * longest {
-            return Err(PegasusError::InvalidGeometry(format!(
+            return Err(ZephyrError::InvalidGeometry(format!(
                 "surface '{name}' sections {index} and {} share a spanwise station; \
                  use a single section, or separate them to define a break",
                 index + 1
@@ -721,7 +725,7 @@ fn validate_sections(surface: &Surface) -> Result<()> {
     // A reversal in the y-z plane means the surface doubles back on itself.
     for (index, pair) in deltas.windows(2).enumerate() {
         if pair[0].yz().dot(&pair[1].yz()) < 0.0 {
-            return Err(PegasusError::InvalidGeometry(format!(
+            return Err(ZephyrError::InvalidGeometry(format!(
                 "surface '{name}' reverses spanwise direction at section {}; \
                  sections must be ordered monotonically along the span",
                 index + 1
@@ -736,23 +740,44 @@ fn reflect_swapped(point: &Vec3, y_offset: Scalar) -> Vec3 {
     Vec3::new(point.x, y_offset - point.y, point.z)
 }
 
+/// AVL CSPACER: panel boundaries, bound vortices, control points, and the
+/// control-point derivative with respect to the section lift-slope factor.
 pub(crate) fn chordwise_spacing(
     count: usize,
     distribution: SpacingType,
     cl_alpha_factor: Scalar,
-) -> (Vec<Scalar>, Vec<Scalar>) {
-    let edges = spacing(count + 1, distribution);
-    let mut vortex = vec![0.0; count];
-    let mut control = vec![0.0; count];
+) -> (Vec<Scalar>, Vec<Scalar>, Vec<Scalar>, Vec<Scalar>) {
+    let d0 = 1.0 / (4 * count) as Scalar;
+    let d1 = std::f64::consts::PI / (4 * count + 2) as Scalar;
+    let d2 = 0.5 * std::f64::consts::PI / (4 * count + 1) as Scalar;
+    let mut edges = Vec::with_capacity(count + 1);
+    let mut vortex = Vec::with_capacity(count);
+    let mut control = Vec::with_capacity(count);
+    let mut control_claf = Vec::with_capacity(count);
     for i in 0..count {
-        let dx = edges[i + 1] - edges[i];
-        let fraction = if cl_alpha_factor != 1.0 && i == 0 {
-            (0.25 / cl_alpha_factor).clamp(0.1, 0.4)
-        } else {
-            0.25
+        let uniform = |offset: Scalar| (4 * i) as Scalar * d0 + offset * d0;
+        let cosine = |offset: Scalar| 0.5 * (1.0 - (((4 * i + 1) as Scalar + offset) * d1).cos());
+        // SpacingType::Sine and negative AVL CSPACE cluster at the trailing edge.
+        let sine = |offset: Scalar| (((4 * i) as Scalar + offset) * d2).sin();
+        let position = |offset: Scalar| match distribution {
+            SpacingType::None | SpacingType::Uniform => uniform(offset),
+            SpacingType::Cosine => cosine(offset),
+            SpacingType::Sine => sine(offset),
+            SpacingType::Blend => 0.5 * (uniform(offset) + cosine(offset)),
         };
-        vortex[i] = edges[i] + fraction * dx;
-        control[i] = edges[i] + 0.75 * dx;
+        edges.push(position(0.0));
+        vortex.push(position(1.0));
+        let offset = 1.0 + 2.0 * cl_alpha_factor;
+        control.push(position(offset));
+        let cosine_derivative = d1 * (((4 * i + 1) as Scalar + offset) * d1).sin();
+        control_claf.push(match distribution {
+            SpacingType::None | SpacingType::Uniform => 2.0 * d0,
+            SpacingType::Cosine => cosine_derivative,
+            SpacingType::Sine => 2.0 * d2 * (((4 * i) as Scalar + offset) * d2).cos(),
+            SpacingType::Blend => 0.5 * (2.0 * d0 + cosine_derivative),
+        });
     }
-    (vortex, control)
+    edges[0] = 0.0;
+    edges.push(1.0);
+    (edges, vortex, control, control_claf)
 }

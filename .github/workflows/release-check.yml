@@ -1,0 +1,28 @@
+name: Release check
+
+# Runs the release on every pull request into main exactly as release.yml will
+# after the merge (release-prepare.yml): labels, version, changelog, docs
+# snapshot, signed commit and tag, tests, `cargo publish --dry-run` and the
+# docs build. Nothing is pushed or published. A release that would fail
+# therefore fails here, before it is merged, instead of after its tag exists.
+#
+# `release-check / prepare` and `release-check / verify` are required checks on
+# main. Labels are part of the input, so adding or removing one re-runs it.
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  release-check:
+    uses: ./.github/workflows/release-prepare.yml
+    with:
+      labels: ${{ join(github.event.pull_request.labels.*.name, ' ') }}

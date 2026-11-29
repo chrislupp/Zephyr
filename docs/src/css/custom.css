@@ -1,104 +1,718 @@
-@import url("https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Crimson+Pro:ital,wght@0,400;0,600;1,400&display=swap");
+/*
+ * Zephyr documentation: the post-processor.
+ *
+ * A result window's palette: a graphite ground, near-white ink, and the
+ * ice colour map of the solution (navy to pale ice), reserved for data and the
+ * logo. The accent, an engineering blue from the same family, marks links and
+ * the reader's place. Nothing on the site is green. Dark is the
+ * default; light is the same structure on a cool white ground.
+ */
 
-/* ── CSS custom properties for use in modules ── */
+/* ── Faces ─────────────────────────────────────────────────────────────── */
+
+@font-face {
+    font-family: "Host Grotesk";
+    font-style: normal;
+    font-weight: 300 800;
+    font-display: swap;
+    src: url("../fonts/host-grotesk-latin-wght-normal.woff2") format("woff2");
+    unicode-range:
+        U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+        U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
+        U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+    font-family: "Host Grotesk";
+    font-style: normal;
+    font-weight: 300 800;
+    font-display: swap;
+    src: url("../fonts/host-grotesk-latin-ext-wght-normal.woff2") format("woff2");
+    unicode-range:
+        U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF,
+        U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB,
+        U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+    font-family: "Red Hat Mono";
+    font-style: normal;
+    font-weight: 300 800;
+    font-display: swap;
+    src: url("../fonts/red-hat-mono-latin-wght-normal.woff2") format("woff2");
+    unicode-range:
+        U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+        U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
+        U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+    font-family: "Red Hat Mono";
+    font-style: normal;
+    font-weight: 300 800;
+    font-display: swap;
+    src: url("../fonts/red-hat-mono-latin-ext-wght-normal.woff2") format("woff2");
+    unicode-range:
+        U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF,
+        U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB,
+        U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+/* ── Tokens ────────────────────────────────────────────────────────────── */
+
+/* Light: the variant. A cool white ground with the same structure. */
 :root {
-    --font-display: "Instrument Sans", sans-serif;
-    --font-mono: "JetBrains Mono", monospace;
-    --font-body: "Crimson Pro", serif;
+    --z-ground: #f6f8fa;
+    --z-surface: #ffffff;
+    --z-raised: #eef2f5;
+    --z-ink: #0d1520;
+    --z-ink-2: #46525f;
+    --z-ink-3: #5f6b78;
+    --z-line: #dde3e9;
+    --z-line-strong: #c4ccd5;
+    --z-accent: #1d5fc9;
+    --z-accent-ink: #174ea6;
+    --z-accent-soft: rgba(29, 80, 220, 0.1);
+    --z-accent-hover: rgba(29, 80, 220, 0.05);
+    --z-select: rgba(29, 95, 201, 0.2);
+    --z-map: linear-gradient(90deg, #0c1a3a, #16357a, #1f55c4, #3f8cff, #86c0ff, #d6ebff);
 
-    --ifm-color-primary: #00829e;
-    --ifm-color-primary-dark: #00748e;
-    --ifm-color-primary-darker: #006d86;
-    --ifm-color-primary-darkest: #005a6e;
-    --ifm-color-primary-light: #0090ae;
-    --ifm-color-primary-lighter: #0097b6;
-    --ifm-color-primary-lightest: #00aed2;
-    --ifm-code-font-size: 95%;
-    --ifm-font-family-base: "Instrument Sans", sans-serif;
-    --ifm-font-family-monospace: "JetBrains Mono", monospace;
-    --ifm-heading-font-family: "Instrument Sans", sans-serif;
-    --docusaurus-highlighted-code-line-bg: rgba(0, 130, 158, 0.08);
+    --z-sans: "Host Grotesk", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    --z-mono: "Red Hat Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --z-radius: 8px;
+    --z-measure: 42rem;
+    --z-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+    --ifm-font-family-base: var(--z-sans);
+    --ifm-font-family-monospace: var(--z-mono);
+    --ifm-heading-font-family: var(--z-sans);
+    --ifm-font-size-base: 100%;
+    --ifm-line-height-base: 1.65;
+    --ifm-heading-font-weight: 650;
+    --ifm-font-weight-semibold: 600;
+    --ifm-font-weight-bold: 650;
+    --ifm-heading-line-height: 1.2;
+
+    --ifm-background-color: var(--z-ground);
+    --ifm-background-surface-color: var(--z-surface);
+    --ifm-font-color-base: var(--z-ink);
+    --ifm-heading-color: var(--z-ink);
+    --ifm-color-content: var(--z-ink);
+    --ifm-color-content-secondary: var(--z-ink-2);
+    --ifm-color-emphasis-100: var(--z-raised);
+    --ifm-color-emphasis-200: var(--z-line);
+    --ifm-color-emphasis-300: var(--z-line-strong);
+    --ifm-toc-border-color: var(--z-line);
+    --ifm-hr-background-color: var(--z-line);
+
+    --ifm-color-primary: #1d5fc9;
+    --ifm-color-primary-dark: #1a56b5;
+    --ifm-color-primary-darker: #1951ab;
+    --ifm-color-primary-darkest: #14438d;
+    --ifm-color-primary-light: #2068dd;
+    --ifm-color-primary-lighter: #2a70e0;
+    --ifm-color-primary-lightest: #4a86e5;
+
+    --ifm-link-color: var(--z-accent-ink);
+    --ifm-link-hover-color: var(--z-accent-ink);
+    --ifm-link-decoration: none;
+    --ifm-link-hover-decoration: underline;
+
+    --ifm-global-radius: var(--z-radius);
+    --ifm-global-shadow-lw: none;
+    --ifm-global-shadow-md: 0 8px 24px rgba(13, 21, 32, 0.12);
+    --ifm-global-shadow-tl: 0 8px 24px rgba(13, 21, 32, 0.12);
+    --ifm-code-border-radius: 5px;
+    --ifm-code-background: var(--z-raised);
+    --ifm-code-font-size: 0.875em;
+    --ifm-code-padding-horizontal: 0.35em;
+    --ifm-code-padding-vertical: 0.1em;
+    --ifm-pre-padding: 1.125rem;
+    --ifm-pre-border-radius: var(--z-radius);
+
+    --ifm-navbar-height: 4rem;
+    --ifm-navbar-background-color: color-mix(in srgb, var(--z-ground) 88%, transparent);
+    --ifm-navbar-shadow: none;
+    --ifm-navbar-link-color: var(--z-ink-2);
+    --ifm-navbar-link-hover-color: var(--z-ink);
+    --ifm-navbar-link-active-color: var(--z-ink);
+    --ifm-navbar-item-padding-horizontal: 0.875rem;
+
+    --ifm-menu-color: var(--z-ink-2);
+    --ifm-menu-color-active: var(--z-accent-ink);
+    --ifm-menu-color-background-active: var(--z-accent-soft);
+    --ifm-menu-color-background-hover: var(--z-accent-hover);
+    --ifm-menu-link-padding-horizontal: 0.75rem;
+    --ifm-menu-link-padding-vertical: 0.375rem;
+
+    --ifm-footer-background-color: var(--z-ground);
+    --ifm-footer-color: var(--z-ink-3);
+    --ifm-footer-link-color: var(--z-ink-2);
+
+    --ifm-table-border-color: var(--z-line);
+    --ifm-table-stripe-background: transparent;
+    --ifm-table-head-background: var(--z-raised);
+    --ifm-table-cell-padding: 0.625rem 0.875rem;
+    --ifm-alert-border-radius: var(--z-radius);
+    --ifm-toc-link-color: var(--z-ink-2);
+    --ifm-dropdown-background-color: var(--z-surface);
+    --ifm-breadcrumb-border-radius: 6px;
+    --ifm-breadcrumb-item-background-active: var(--z-raised);
+    --ifm-breadcrumb-color-active: var(--z-ink);
+
+    --docusaurus-highlighted-code-line-bg: rgba(29, 95, 201, 0.1);
 }
 
-/* ── Dark mode ── */
-[data-theme="dark"] {
-    --ifm-color-primary: #00d4ff;
-    --ifm-color-primary-dark: #00bfe6;
-    --ifm-color-primary-darker: #00b4d9;
-    --ifm-color-primary-darkest: #0094b3;
-    --ifm-color-primary-light: #1ad9ff;
-    --ifm-color-primary-lighter: #26dbff;
-    --ifm-color-primary-lightest: #52e3ff;
-    --ifm-background-color: #08101d;
-    --ifm-background-surface-color: #0c1829;
-    --ifm-navbar-background-color: #04080fee;
-    --ifm-footer-background-color: #04080f;
-    --ifm-font-color-base: #c8d8e8;
-    --ifm-heading-color: #e8f0f8;
-    --docusaurus-highlighted-code-line-bg: rgba(0, 212, 255, 0.12);
+/* The theme sets its own rail width on :root after this file loads. */
+html:root {
+    --doc-sidebar-width: 18rem;
 }
 
-/* ── Dark navbar & footer ── */
-[data-theme="dark"] .navbar {
-    backdrop-filter: blur(16px) saturate(1.2);
-    border-bottom: 1px solid rgba(0, 212, 255, 0.08);
+/* Dark: the default. The ground of a post-processor's render window. The
+   doubled selector outranks Infima's own dark rule, which loads later. */
+:root[data-theme="dark"] {
+    --z-ground: #0a0e13;
+    --z-surface: #10161d;
+    --z-raised: #161e27;
+    --z-ink: #e6edf3;
+    --z-ink-2: #a9b6c3;
+    --z-ink-3: #8796a5;
+    --z-line: #1f2a35;
+    --z-line-strong: #2c3a48;
+    --z-accent: #5ea8ff;
+    --z-accent-ink: #8cc2ff;
+    --z-accent-soft: rgba(80, 130, 255, 0.16);
+    --z-accent-hover: rgba(80, 130, 255, 0.07);
+    --z-select: rgba(94, 168, 255, 0.26);
+
+    --ifm-background-color: var(--z-ground);
+    --ifm-background-surface-color: var(--z-surface);
+    --ifm-color-emphasis-100: var(--z-raised);
+    --ifm-color-emphasis-200: var(--z-line);
+    --ifm-color-emphasis-300: var(--z-line-strong);
+    --ifm-table-stripe-background: transparent;
+    --ifm-table-head-background: var(--z-raised);
+    --ifm-code-background: var(--z-raised);
+    --ifm-dropdown-background-color: var(--z-surface);
+    --ifm-footer-background-color: var(--z-ground);
+
+    --ifm-color-primary: #5ea8ff;
+    --ifm-color-primary-dark: #3e96ff;
+    --ifm-color-primary-darker: #2e8dff;
+    --ifm-color-primary-darkest: #0071f8;
+    --ifm-color-primary-light: #7ebaff;
+    --ifm-color-primary-lighter: #8ec3ff;
+    --ifm-color-primary-lightest: #bedcff;
+
+    --ifm-global-shadow-md: 0 12px 32px rgba(0, 0, 0, 0.45);
+    --ifm-global-shadow-tl: 0 12px 32px rgba(0, 0, 0, 0.45);
+    --docusaurus-highlighted-code-line-bg: rgba(94, 168, 255, 0.12);
 }
 
-[data-theme="dark"] .footer {
-    border-top: 1px solid rgba(0, 212, 255, 0.06);
+/* ── Browser surfaces ──────────────────────────────────────────────────── */
+
+html {
+    scrollbar-color: var(--z-line-strong) transparent;
+    caret-color: var(--z-accent);
+    -webkit-font-smoothing: antialiased;
 }
 
-[data-theme="dark"] .footer .footer__title {
-    font-family: var(--font-mono);
-    text-transform: uppercase;
-    font-size: 0.7rem;
-    letter-spacing: 0.12em;
-    color: #5a7089;
+/* Family names written out, not only in the tokens: the CSS minifier drops
+   any @font-face whose family it cannot find in a literal `font-family`. */
+body {
+    background: var(--z-ground);
+    font-family: "Host Grotesk", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
-/* ── Markdown content ── */
-[data-theme="dark"] .markdown h1,
-[data-theme="dark"] .markdown h2,
-[data-theme="dark"] .markdown h3 {
-    font-family: var(--font-display);
-    font-weight: 600;
-    letter-spacing: -0.01em;
+code,
+kbd,
+pre,
+samp {
+    font-family: "Red Hat Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 
-[data-theme="dark"] .markdown p,
-[data-theme="dark"] .markdown li {
-    font-family: var(--font-body);
-    font-size: 1.08rem;
-    line-height: 1.72;
-    color: #b0c4d8;
+::selection {
+    background: var(--z-select);
+    color: var(--z-ink);
 }
 
-[data-theme="dark"] .markdown code {
-    font-family: var(--font-mono);
-    background: #0c182966;
-    border: 1px solid rgba(0, 212, 255, 0.08);
-    padding: 0.1em 0.35em;
-    border-radius: 3px;
+:focus-visible {
+    outline: 2px solid var(--z-accent);
+    outline-offset: 2px;
+    border-radius: 4px;
 }
 
-[data-theme="dark"] pre.prism-code {
-    border: 1px solid rgba(0, 212, 255, 0.06);
-    border-radius: 6px;
+a {
+    text-underline-offset: 0.2em;
+    transition: color 150ms var(--z-ease);
 }
 
-/* ── Sidebar ── */
-[data-theme="dark"] .menu__link {
-    font-family: var(--font-display);
-    font-size: 0.88rem;
+.z-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+/* ── Navbar ────────────────────────────────────────────────────────────── */
+
+.navbar {
+    border-bottom: 1px solid var(--z-line);
+    backdrop-filter: saturate(1.4) blur(12px);
+    -webkit-backdrop-filter: saturate(1.4) blur(12px);
+}
+
+.navbar__brand,
+.navbar__brand:hover {
+    color: var(--z-ink);
+}
+
+/* The brand mark: the logo's icon cut, a Z whose diagonal is a solved vortex
+   lattice. Its bars take the ground's ink, so each theme gets its own file;
+   the start page's navbar is dark in both themes and takes the dark one.
+   Regenerate with docs/scripts/render_logo.py. */
+.navbar__brand::before {
+    content: "";
+    flex: none;
+    width: 1.75rem;
+    height: 1.4rem;
+    margin-right: 0.625rem;
+    background: url("../../static/img/logo/zephyr-icon-light.svg") center / contain no-repeat;
+}
+
+[data-theme="dark"] .navbar__brand::before,
+html.z-home .navbar__brand::before {
+    background-image: url("../../static/img/logo/zephyr-icon-dark.svg");
+}
+
+.navbar__title {
+    font-size: 1.1875rem;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+}
+
+.navbar__link {
+    font-size: 0.9375rem;
     font-weight: 500;
 }
 
-[data-theme="dark"] .theme-doc-sidebar-container {
-    border-right: 1px solid rgba(0, 212, 255, 0.06) !important;
+.navbar__link--active {
+    color: var(--z-ink);
 }
 
-/* ── Table of contents ── */
-[data-theme="dark"] .table-of-contents__link {
-    font-family: var(--font-mono);
+/* GitHub sits in an outlined button, as on the start page. */
+.navbar__items--right > a.navbar__link[href*="github.com"] {
+    margin-left: 0.5rem;
+    padding: 0.375rem 0.875rem;
+    border: 1px solid var(--z-line-strong);
+    border-radius: var(--z-radius);
+    color: var(--z-ink);
+}
+
+.navbar__items--right > a.navbar__link[href*="github.com"]:hover {
+    border-color: var(--z-ink-3);
+    text-decoration: none;
+}
+
+.navbar__items--right > a.navbar__link[href*="github.com"] svg {
+    display: none;
+}
+
+.dropdown__menu {
+    border: 1px solid var(--z-line);
+    border-radius: var(--z-radius);
+    padding: 0.375rem;
+}
+
+.dropdown__link {
+    border-radius: 6px;
+    font-size: 0.875rem;
+}
+
+.dropdown__link--active {
+    background: var(--z-accent-soft);
+    color: var(--z-accent-ink);
+}
+
+[class*="colorModeToggle"] button {
+    border-radius: var(--z-radius);
+}
+
+/* On the start page the navbar floats over the result window, which is dark
+   in both themes, so the navbar over it is dark in both themes too. */
+html.z-home .navbar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    background: transparent;
+    border-bottom-color: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    --ifm-navbar-link-color: #a9b6c3;
+    --ifm-navbar-link-hover-color: #ffffff;
+    --ifm-navbar-link-active-color: #ffffff;
+    --z-ink: #e6edf3;
+    --z-line-strong: #2c3a48;
+    --z-ink-3: #8796a5;
+}
+
+/* The start page offers no version choice; the doc pages do. */
+html.z-home .navbar__item.dropdown {
+    display: none;
+}
+
+html.z-home .navbar__toggle,
+html.z-home [class*="colorModeToggle"] button {
+    color: #e6edf3;
+}
+
+html.z-home [class*="colorModeToggle"] button:hover {
+    background: rgba(255, 255, 255, 0.08);
+}
+
+/* ── Sidebar ───────────────────────────────────────────────────────────── */
+
+.theme-doc-sidebar-container {
+    border-right: 1px solid var(--z-line) !important;
+}
+
+.theme-doc-sidebar-menu {
+    padding-top: 0.75rem;
+    font-size: 0.9375rem;
+}
+
+.theme-doc-sidebar-menu .menu__link {
+    border-radius: 6px;
+    line-height: 1.35;
+}
+
+.theme-doc-sidebar-item-category-level-1 > .menu__list-item-collapsible > .menu__link {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--z-ink);
+}
+
+.theme-doc-sidebar-item-category-level-1 {
+    margin-bottom: 0.5rem;
+}
+
+.menu__link--active:not(.menu__link--sublist) {
+    font-weight: 600;
+}
+
+/* ── Doc page ──────────────────────────────────────────────────────────── */
+
+.theme-doc-markdown > :is(p, ul, ol, dl, blockquote, h2, h3, h4) {
+    max-width: var(--z-measure);
+}
+
+.markdown {
+    font-size: 1.0625rem;
+}
+
+.markdown h1:first-child,
+.markdown > header h1 {
+    --ifm-h1-font-size: 2.75rem;
+    margin-bottom: 1.25rem;
+    font-weight: 650;
+    letter-spacing: -0.03em;
+    line-height: 1.08;
+    text-wrap: balance;
+}
+
+html[class*="docs-doc-id-api/"] .markdown > header h1 {
+    --ifm-h1-font-size: 2.25rem;
+    overflow-wrap: anywhere;
+}
+
+.markdown > h2 {
+    --ifm-h2-font-size: 1.625rem;
+    margin-top: 3rem;
+    letter-spacing: -0.02em;
+}
+
+.markdown > h3 {
+    --ifm-h3-font-size: 1.25rem;
+    margin-top: 2.25rem;
+    letter-spacing: -0.01em;
+}
+
+.markdown > h4 {
+    --ifm-h4-font-size: 1.0625rem;
+}
+
+.markdown blockquote {
+    border-left: 2px solid var(--z-line-strong);
+    color: var(--z-ink-2);
+}
+
+.markdown hr {
+    margin: 2.5rem 0;
+}
+
+.breadcrumbs__link {
+    font-size: 0.8125rem;
+    color: var(--z-ink-3);
+}
+
+.theme-doc-version-badge {
+    border: 1px solid var(--z-line);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--z-ink-3);
     font-size: 0.75rem;
+    font-weight: 500;
+}
+
+/* ── Code ──────────────────────────────────────────────────────────────── */
+
+code {
+    border: 0;
+    font-variant-ligatures: none;
+}
+
+.theme-code-block {
+    border: 1px solid var(--z-line);
+    box-shadow: none;
+}
+
+.theme-code-block pre code {
+    font-size: 0.875rem;
+    line-height: 1.65;
+}
+
+.theme-code-block [class*="codeBlockTitle"] {
+    border-bottom: 1px solid var(--z-line);
+    font-family: var(--z-sans);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--z-ink-2);
+}
+
+.theme-code-block [class*="buttonGroup"] button {
+    border: 1px solid var(--z-line-strong);
+    background: var(--z-raised);
+    color: var(--z-ink-2);
+}
+
+/* ── Equations ─────────────────────────────────────────────────────────── */
+
+.katex {
+    font-size: 1.1em;
+}
+
+.theme-doc-markdown .katex-display {
+    max-width: var(--z-measure);
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 0.25rem 0;
+}
+
+/* ── Tables ────────────────────────────────────────────────────────────── */
+
+.markdown table {
+    display: block;
+    width: fit-content;
+    max-width: 100%;
+    overflow-x: auto;
+    border: 1px solid var(--z-line);
+    border-radius: var(--z-radius);
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 0.9375rem;
+    line-height: 1.5;
+}
+
+.markdown table tr {
+    border: 0;
+}
+
+.markdown table th,
+.markdown table td {
+    border: 0;
+    border-bottom: 1px solid var(--z-line);
+    text-align: left;
+    vertical-align: top;
+}
+
+.markdown table tbody tr:last-child > * {
+    border-bottom: 0;
+}
+
+.markdown table th {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--z-ink-2);
+    white-space: nowrap;
+}
+
+/* A head row with nothing in it is a table used as a list; drop the row. */
+.markdown table thead:has(th:empty:first-child):not(:has(th:not(:empty))) {
+    display: none;
+}
+
+/* ── Notes ─────────────────────────────────────────────────────────────── */
+
+.alert {
+    --ifm-alert-background-color: var(--z-surface);
+    --ifm-alert-background-color-highlight: transparent;
+    --ifm-alert-foreground-color: var(--z-ink);
+    --ifm-alert-border-color: var(--z-line-strong);
+    border: 1px solid var(--ifm-alert-border-color);
+    box-shadow: none;
+    max-width: var(--z-measure);
+}
+
+.alert--warning,
+.alert--danger {
+    --ifm-alert-border-color: #b7791f;
+}
+
+.theme-admonition [class*="admonitionHeading"] {
+    font-size: 0.8125rem;
+    letter-spacing: 0.02em;
+}
+
+.alert a {
+    color: var(--z-accent-ink);
+    text-decoration: underline;
+}
+
+/* ── Contents of the page ──────────────────────────────────────────────── */
+
+.table-of-contents {
+    font-size: 0.8125rem;
+}
+
+.table-of-contents__link {
+    color: var(--z-ink-3);
+}
+
+.table-of-contents__link:hover,
+.table-of-contents__link--active {
+    color: var(--z-accent-ink);
+}
+
+.theme-doc-toc-mobile {
+    border: 1px solid var(--z-line);
+    border-radius: var(--z-radius);
+    background: var(--z-surface);
+}
+
+/* ── Pager ─────────────────────────────────────────────────────────────── */
+
+.pagination-nav__link {
+    border: 1px solid var(--z-line);
+    border-radius: var(--z-radius);
+    background: var(--z-surface);
+    transition: border-color 150ms var(--z-ease);
+}
+
+.pagination-nav__link:hover {
+    border-color: var(--z-accent);
+}
+
+.pagination-nav__sublabel {
+    font-size: 0.8125rem;
+    color: var(--z-ink-3);
+}
+
+.pagination-nav__label {
+    font-weight: 600;
+}
+
+.theme-back-to-top-button {
+    border: 1px solid var(--z-line-strong);
+    background: var(--z-surface);
+    box-shadow: none;
+}
+
+.theme-back-to-top-button::after {
+    background-color: var(--z-ink);
+}
+
+/* ── Pages outside the docs plugin (Copyright and License) ─────────────── */
+
+.z-page {
+    display: flex;
+    flex-direction: column-reverse;
+}
+
+.z-page__main {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 2rem 1rem 4rem;
+}
+
+@media (min-width: 997px) {
+    .z-page {
+        flex-direction: row;
+    }
+
+    .z-page__main {
+        padding: 2rem 3rem 5rem;
+    }
+}
+
+/* ── Figures on a doc page ─────────────────────────────────────────────── */
+
+.zm-figure {
+    max-width: none;
+    margin: 1.5rem 0 1.75rem;
+    min-width: 0;
+}
+
+.zm-figure__frame {
+    padding: 1rem 1rem 0.5rem;
+    border: 1px solid var(--z-line);
+    border-radius: var(--z-radius);
+    background: var(--z-surface);
+    overflow-x: auto;
+}
+
+.zm-figure figcaption {
+    max-width: var(--z-measure);
+    padding-top: 0.625rem;
+    font-size: 0.875rem;
+    line-height: 1.5;
+    color: var(--z-ink-2);
+}
+
+.zm-figure figcaption b {
+    color: var(--z-ink);
+}
+
+/* ── Footer ────────────────────────────────────────────────────────────── */
+
+.footer {
+    border-top: 1px solid var(--z-line);
+    padding: 1.5rem 1rem;
+}
+
+.footer__copyright {
+    font-size: 0.8125rem;
+}
+
+kbd {
+    border: 1px solid var(--z-line-strong);
+    border-radius: 5px;
+    box-shadow: none;
+    background: var(--z-raised);
+    color: var(--z-ink);
+}
+
+#nprogress .bar {
+    background: var(--z-map);
+}
+
+#nprogress .peg {
+    box-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+    }
 }

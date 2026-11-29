@@ -1,3 +1,27 @@
+/*
+    Project Zephyr
+
+    Copyright 2024-2026, Christopher A. Lupp
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This work has been cleared for public release, distribution unlimited, case
+    number: AFRL-2026-2198.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
+
 //! Reverse-mode sensitivities of per-strip loads to the lattice geometry.
 //!
 //! The aerodynamic coefficient adjoints behind [`GradientCalculator`] answer
@@ -20,15 +44,15 @@
 //!
 //! [`GradientCalculator`]: super::GradientCalculator
 
-use crate::core::{MatX, Scalar, SymmetryType, Vec3};
-use crate::error::{PegasusError, Result};
+use crate::core::{Mat3, MatX, Scalar, SymmetryType, Vec3, VecX};
+use crate::error::{Result, ZephyrError};
 use crate::geometry::MeshInput;
-use crate::solver::{
-    FlightCondition, VortexLattice, VortexLatticeSolver, horseshoe_vortex_velocity,
-};
+use crate::solver::{FlightCondition, VortexLattice, VortexLatticeSolver};
 
+use super::biot_savart::HorseshoeDerivatives;
+use super::core_radius::SourceCore;
 use super::geometry_adjoint::{normalized_direction, reflected_direction};
-use super::{AdjointSolver, TotalDerivative, horseshoe_velocity_jacobians};
+use super::{AdjointSolver, TotalDerivative};
 
 /// One linear functional of a lattice's strip loads.
 ///
@@ -77,12 +101,14 @@ pub struct MeshNodeCotangent {
 /// Cotangents of the lattice's own geometry, three components per vortex.
 ///
 /// Columns are the caller's functionals; rows are laid out `3 * vortex + d`,
-/// matching the velocity-influence matrix.
+/// matching the velocity-influence matrix. `local_chord` has one row per
+/// vortex: the strip chord each panel's other-component core radius reads.
 struct LatticeCotangents {
     bound_left: MatX,
     bound_right: MatX,
     control_point: MatX,
     normal: MatX,
+    local_chord: MatX,
 }
 
 impl LatticeCotangents {
@@ -92,6 +118,7 @@ impl LatticeCotangents {
             bound_right: MatX::zeros(3 * vortex_count, columns),
             control_point: MatX::zeros(3 * vortex_count, columns),
             normal: MatX::zeros(3 * vortex_count, columns),
+            local_chord: MatX::zeros(vortex_count, columns),
         }
     }
 }
@@ -115,7 +142,7 @@ pub struct StripLoadAdjoint<'a> {
     condition: &'a FlightCondition,
     /// The point each strip's moment cotangent is taken about.
     moment_points: Vec<Vec3>,
-    /// Total velocity at each control point, freestream plus induced.
+    /// Total velocity at each bound-force point, freestream plus induced.
     velocity: Vec<Vec3>,
     /// Kutta–Joukowski force on each panel.
     panel_force: Vec<Vec3>,
@@ -134,9 +161,9 @@ impl<'a> StripLoadAdjoint<'a> {
     ///
     /// # Errors
     ///
-    /// Returns [`PegasusError::InvalidSolution`] when the solution is stale, and
-    /// [`PegasusError::InvalidGeometry`] or
-    /// [`PegasusError::InvalidFlightCondition`] for the unsupported cases listed
+    /// Returns [`ZephyrError::InvalidSolution`] when the solution is stale, and
+    /// [`ZephyrError::InvalidGeometry`] or
+    /// [`ZephyrError::InvalidFlightCondition`] for the unsupported cases listed
     /// above or a moment-point count that does not match the lattice.
     pub fn new(
         solver: &'a VortexLatticeSolver,
@@ -144,13 +171,13 @@ impl<'a> StripLoadAdjoint<'a> {
         moment_points: &[Vec3],
     ) -> Result<Self> {
         if !solver.solution().is_valid {
-            return Err(PegasusError::InvalidSolution);
+            return Err(ZephyrError::InvalidSolution);
         }
         solver.check_solved_condition(condition)?;
         if solver.symmetry().y_symmetry != SymmetryType::None
             || solver.symmetry().z_symmetry != SymmetryType::None
         {
-            return Err(PegasusError::InvalidGeometry(
+            return Err(ZephyrError::InvalidGeometry(
                 "strip load adjoints require explicit mirrored lattice geometry".into(),
             ));
         }
@@ -160,7 +187,7 @@ impl<'a> StripLoadAdjoint<'a> {
             .iter()
             .any(|strip| strip.has_viscous_data)
         {
-            return Err(PegasusError::InvalidGeometry(
+            return Err(ZephyrError::InvalidGeometry(
                 "strip load adjoints do not yet support section drag polars; the strip \
                  area and lift-coefficient sensitivities they need are not represented"
                     .into(),
@@ -168,7 +195,7 @@ impl<'a> StripLoadAdjoint<'a> {
         }
         let mesh = solver.mesh();
         if moment_points.len() != mesh.strip_count() {
-            return Err(PegasusError::InvalidGeometry(format!(
+            return Err(ZephyrError::InvalidGeometry(format!(
                 "{} moment points for {} strips",
                 moment_points.len(),
                 mesh.strip_count()
@@ -225,7 +252,7 @@ impl<'a> StripLoadAdjoint<'a> {
     ///
     /// # Errors
     ///
-    /// Returns [`PegasusError::InvalidGeometry`] if a cotangent's length does not
+    /// Returns [`ZephyrError::InvalidGeometry`] if a cotangent's length does not
     /// match the strip count or if the mesh does not describe this lattice, and
     /// propagates adjoint solve failures.
     pub fn mesh_node_cotangents(
@@ -234,7 +261,7 @@ impl<'a> StripLoadAdjoint<'a> {
         columns: &[StripLoadCotangent],
     ) -> Result<Vec<MeshNodeCotangent>> {
         if self.mesh().mesh_input() != Some(input) {
-            return Err(PegasusError::InvalidMesh(
+            return Err(ZephyrError::InvalidMesh(
                 "mesh input does not describe the solved lattice".into(),
             ));
         }
@@ -242,7 +269,7 @@ impl<'a> StripLoadAdjoint<'a> {
         for column in columns {
             if column.force.len() != mesh.strip_count() || column.moment.len() != mesh.strip_count()
             {
-                return Err(PegasusError::InvalidGeometry(
+                return Err(ZephyrError::InvalidGeometry(
                     "strip load cotangent length does not match the solved lattice".into(),
                 ));
             }
@@ -259,6 +286,64 @@ impl<'a> StripLoadAdjoint<'a> {
         self.accumulate_explicit(columns, &panel_seed, &mut cotangents);
         self.accumulate_pairwise(&velocity_seed, &adjoints, &mut cotangents);
         self.to_mesh_nodes(input, &cotangents)
+    }
+
+    /// Cotangents of the strip moment points, one per functional and strip.
+    ///
+    /// Available with the `geometry-products` feature.
+    ///
+    /// [`mesh_node_cotangents`](Self::mesh_node_cotangents) holds the moment
+    /// points fixed. When they move with the structure — beam control points
+    /// on a deforming member — the functional also sees them directly: with
+    /// `M_s = sum_i (c_i - p_s) x F_i`, the moment-point cotangent is
+    /// `bar(p_s) = bar(M_s) x F_s`, `F_s` the strip's resultant force. The
+    /// flow does not depend on where moments are taken, so no solve is needed.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ZephyrError::InvalidGeometry`] if a cotangent's length does
+    /// not match the strip count or it holds a non-finite value.
+    #[cfg(feature = "geometry-products")]
+    pub fn moment_point_cotangents(
+        &self,
+        columns: &[StripLoadCotangent],
+    ) -> Result<Vec<Vec<Vec3>>> {
+        let mesh = self.mesh();
+        let strip_count = mesh.strip_count();
+        if columns.iter().any(|column| {
+            column.force.len() != strip_count
+                || column.moment.len() != strip_count
+                || !column
+                    .force
+                    .iter()
+                    .chain(&column.moment)
+                    .all(|v| v.iter().all(|x| x.is_finite()))
+        }) {
+            return Err(ZephyrError::InvalidGeometry(
+                "strip load cotangent does not match the solved lattice or is not finite".into(),
+            ));
+        }
+        let strip_forces: Vec<Vec3> = mesh
+            .strips()
+            .iter()
+            .map(|strip| {
+                self.panel_force
+                    [strip.first_vortex_index..strip.first_vortex_index + strip.num_vortices]
+                    .iter()
+                    .sum()
+            })
+            .collect();
+        Ok(columns
+            .iter()
+            .map(|column| {
+                column
+                    .moment
+                    .iter()
+                    .zip(&strip_forces)
+                    .map(|(moment, force)| moment.cross(force))
+                    .collect()
+            })
+            .collect())
     }
 
     /// Derivatives of the same functionals with respect to the flight
@@ -285,7 +370,7 @@ impl<'a> StripLoadAdjoint<'a> {
     ///
     /// # Errors
     ///
-    /// Returns [`PegasusError::InvalidGeometry`] if a cotangent's length does
+    /// Returns [`ZephyrError::InvalidGeometry`] if a cotangent's length does
     /// not match the strip count, and propagates adjoint solve failures.
     ///
     /// [`GradientCalculator::compute_alpha_gradients`]:
@@ -298,7 +383,7 @@ impl<'a> StripLoadAdjoint<'a> {
         for column in columns {
             if column.force.len() != mesh.strip_count() || column.moment.len() != mesh.strip_count()
             {
-                return Err(PegasusError::InvalidGeometry(
+                return Err(ZephyrError::InvalidGeometry(
                     "strip load cotangent length does not match the solved lattice".into(),
                 ));
             }
@@ -359,7 +444,7 @@ impl<'a> StripLoadAdjoint<'a> {
             if column.force.len() != self.mesh().strip_count()
                 || column.moment.len() != self.mesh().strip_count()
             {
-                return Err(PegasusError::InvalidGeometry(
+                return Err(ZephyrError::InvalidGeometry(
                     "strip load cotangent length does not match the solved lattice".into(),
                 ));
             }
@@ -413,7 +498,7 @@ impl<'a> StripLoadAdjoint<'a> {
             for offset in 0..strip.num_vortices {
                 let index = strip.first_vortex_index + offset;
                 let vortex = &mesh.vortices()[index];
-                let arm = mesh.force_point(vortex) - point;
+                let arm = vortex.bound_vortex_center - point;
                 let line = vortex.bound_vortex_right - vortex.bound_vortex_left;
                 for (column, cotangent) in columns.iter().enumerate() {
                     let seed =
@@ -451,7 +536,7 @@ impl<'a> StripLoadAdjoint<'a> {
                 direct[(index, column)] = rate.dot(&seed);
             }
         }
-        direct + self.solver.velocity_matrix().transpose() * velocity_seed
+        direct + transposed_product(self.solver.velocity_matrix(), velocity_seed)
     }
 
     /// The geometry terms that need no sweep over vortex pairs.
@@ -484,12 +569,8 @@ impl<'a> StripLoadAdjoint<'a> {
                     for d in 0..3 {
                         out.bound_right[(3 * index + d, column)] += line[d];
                         out.bound_left[(3 * index + d, column)] -= line[d];
-                        if mesh.consistent_forces() {
-                            out.bound_left[(3 * index + d, column)] += 0.5 * arm[d];
-                            out.bound_right[(3 * index + d, column)] += 0.5 * arm[d];
-                        } else {
-                            out.control_point[(3 * index + d, column)] += arm[d];
-                        }
+                        out.bound_left[(3 * index + d, column)] += 0.5 * arm[d];
+                        out.bound_right[(3 * index + d, column)] += 0.5 * arm[d];
                     }
                 }
             }
@@ -501,191 +582,151 @@ impl<'a> StripLoadAdjoint<'a> {
     /// One sweep serves both: the residual's dependence on geometry, contracted
     /// with the adjoints, and the induced velocity's, contracted with the
     /// velocity seeds. They share the horseshoe kernel — an AIC entry is just
-    /// the induced velocity projected onto the target normal — so evaluating the
-    /// dense Jacobian blocks once per pair covers both, for every column at
-    /// once. Evaluating a seeded VJP per column instead would re-derive the same
-    /// geometry `ndof` times per pair.
+    /// the induced velocity projected onto the target normal.
+    ///
+    /// Each pair `(target i, source j)` contributes to the target's control
+    /// point, normal and bound-force point, and to the source's two bound
+    /// endpoints. The target-side terms factor: every functional sees the same
+    /// sum over sources, weighted by the target's own adjoint or velocity seed,
+    /// so the sweep accumulates one vector or 3x3 block per target and applies
+    /// the functionals once per target afterwards. The source-side terms do not
+    /// factor, but for a fixed source they are a sum over targets of 3-vectors
+    /// against each target's adjoint and seed: gathered for a few sources at a
+    /// time, they become one dense matrix product against the stacked
+    /// `[psi; seed]` weights instead of eight strided rank updates per pair.
+    ///
+    /// The core radius is a function of the source's geometry, so each pair
+    /// also contributes the kernel's radius derivative, chained onto the
+    /// source's bound endpoints (through its width) or its strip chord.
     fn accumulate_pairwise(
         &self,
         velocity_seed: &MatX,
         adjoints: &MatX,
         out: &mut LatticeCotangents,
     ) {
-        let n = self.mesh().vortex_count();
-        if !self.mesh().consistent_forces() || n < 128 {
-            self.accumulate_pairwise_rows(velocity_seed, adjoints, out, 0..n);
-            return;
+        let mesh = self.mesh();
+        let n = mesh.vortex_count();
+        let columns = adjoints.ncols();
+        let solution = self.solver.solution();
+
+        // Row `4 i` carries target i's adjoint, rows `4 i + 1 ..= 4 i + 3` its
+        // velocity seed: the order the gathered source rows are laid out in.
+        let mut weights = MatX::zeros(4 * n, columns);
+        for column in 0..columns {
+            for row in 0..n {
+                weights[(4 * row, column)] = adjoints[(row, column)];
+                for d in 0..3 {
+                    weights[(4 * row + 1 + d, column)] = velocity_seed[(3 * row + d, column)];
+                }
+            }
         }
-        // Fixed blocks and ordered reduction make the arithmetic independent
-        // of the pool size (and of whether the parallel feature is enabled).
-        // Bound scratch storage to 16 O(N * outputs) blocks, not O(N^2).
-        let block_size = n.div_ceil(16);
+        // The core radius depends only on the source and on whether the target
+        // shares its component, so it is evaluated once per source.
+        let cores: Vec<_> = mesh.vortices().iter().map(SourceCore::new).collect();
+        // A radius that follows the strip chord needs a gathered row of its
+        // own; the width branches fold into the endpoint rows. Only a pair
+        // across components can select the chord, so a single-component
+        // lattice keeps the six-row layout.
+        let crosses_components = mesh
+            .vortices()
+            .windows(2)
+            .any(|pair| pair[0].component_index != pair[1].component_index);
+        let chord_row = crosses_components && cores.iter().any(SourceCore::other_from_chord);
+        let inputs = PairwiseInputs {
+            mesh,
+            normals: self.solver.linearized_normals(),
+            circulation: &solution.circulation,
+            weights,
+            cores,
+            rows_per_source: ENDPOINT_ROWS + usize::from(chord_row),
+            prandtl_glauert: self.prandtl_glauert,
+        };
+
+        // Fixed source blocks, each a whole number of gathered products, and an
+        // ordered reduction make the arithmetic independent of the pool size
+        // and of whether the parallel feature is enabled.
+        let block_size = n
+            .div_ceil(PAIRWISE_BLOCKS)
+            .next_multiple_of(SOURCES_PER_PRODUCT)
+            .max(SOURCES_PER_PRODUCT);
         let blocks: Vec<_> = (0..n)
             .step_by(block_size)
             .map(|start| start..(start + block_size).min(n))
             .collect();
-        let evaluate = |rows: &std::ops::Range<usize>| {
-            let mut local = LatticeCotangents::zeros(n, adjoints.ncols());
-            self.accumulate_pairwise_rows(velocity_seed, adjoints, &mut local, rows.clone());
-            local
-        };
+        let evaluate = |sources: &std::ops::Range<usize>| sweep_sources(&inputs, sources.clone());
         #[cfg(feature = "parallel")]
-        let partials: Vec<_> = {
+        let partials: Vec<_> = if n < PARALLEL_MIN_PANELS {
+            blocks.iter().map(evaluate).collect()
+        } else {
             use rayon::prelude::*;
             blocks.par_iter().map(evaluate).collect()
         };
         #[cfg(not(feature = "parallel"))]
         let partials: Vec<_> = blocks.iter().map(evaluate).collect();
-        for local in partials {
-            out.bound_left += local.bound_left;
-            out.bound_right += local.bound_right;
-            out.control_point += local.control_point;
-            out.normal += local.normal;
-        }
-    }
 
-    fn accumulate_pairwise_rows(
-        &self,
-        velocity_seed: &MatX,
-        adjoints: &MatX,
-        out: &mut LatticeCotangents,
-        rows: std::ops::Range<usize>,
-    ) {
-        let mesh = self.mesh();
-        let solution = self.solver.solution();
+        let mut control_point = vec![Vec3::zeros(); n];
+        let mut field_point = vec![Mat3::zeros(); n];
+        let rows_per_source = inputs.rows_per_source;
+        for block in &partials {
+            for (offset, source) in block.sources.clone().enumerate() {
+                let at = rows_per_source * offset;
+                for column in 0..columns {
+                    for d in 0..3 {
+                        out.bound_left[(3 * source + d, column)] +=
+                            block.endpoints[(at + d, column)];
+                        out.bound_right[(3 * source + d, column)] +=
+                            block.endpoints[(at + 3 + d, column)];
+                    }
+                    if rows_per_source > ENDPOINT_ROWS {
+                        out.local_chord[(source, column)] +=
+                            block.endpoints[(at + ENDPOINT_ROWS, column)];
+                    }
+                }
+            }
+            for (total, partial) in control_point.iter_mut().zip(&block.control_point) {
+                *total += partial;
+            }
+            for (total, partial) in field_point.iter_mut().zip(&block.field_point) {
+                *total += partial;
+            }
+        }
+
+        // The normal's own derivative is the control-point velocity, summed
+        // over sources: the solver's stored control-point influence matrix
+        // times the circulation. That matrix is the same kernel at the same
+        // core radii and Prandtl-Glauert factor, every bound leg included.
+        let induced = self.solver.control_velocity_matrix() * &solution.circulation;
         let freestream = VortexLatticeSolver::freestream_direction(self.condition);
         let omega = Vec3::new(
             self.condition.roll_rate,
             self.condition.pitch_rate,
             self.condition.yaw_rate,
         );
-
-        for row in rows {
-            let target = &mesh.vortices()[row];
-            let normal = self.solver.linearized_normals()[row];
-            let seed_rows = velocity_seed.rows(3 * row, 3);
-            let adjoint_row = adjoints.row(row);
-
-            for (column, source) in mesh.vortices().iter().enumerate() {
-                let gamma = solution.circulation[column];
-                if gamma == 0.0 {
-                    continue;
-                }
-                let core = core_radius(mesh, column, target.component_index);
-                let include_bound = mesh.consistent_forces() || row != column;
-                let jacobians = horseshoe_velocity_jacobians(
-                    &target.control_point,
-                    &source.bound_vortex_left,
-                    &source.bound_vortex_right,
-                    self.prandtl_glauert,
-                    core,
-                    include_bound,
-                );
-
-                // The AIC entry is `normal . velocity`, so its geometry gradient
-                // is these same blocks contracted with the normal, plus the
-                // velocity itself for the normal's own derivative. This is
-                // exactly `aic_element_gradient`, reusing work the sweep has
-                // already done.
-                let gradient_left = jacobians.bound_left.tr_mul(&normal);
-                let gradient_right = jacobians.bound_right.tr_mul(&normal);
-                let gradient_control = jacobians.field_point.tr_mul(&normal);
-                let gradient_normal = horseshoe_vortex_velocity(
-                    &target.control_point,
-                    &source.bound_vortex_left,
-                    &source.bound_vortex_right,
-                    self.prandtl_glauert,
-                    core,
-                    include_bound,
-                );
-
-                // Residual path. `R = A gamma - rhs`, and the coupled Jacobian
-                // consumes `-psi^T dR/dg`, hence the negative weight.
-                out.bound_left.rows_mut(3 * column, 3).gemm(
-                    -gamma,
-                    &gradient_left,
-                    &adjoint_row,
-                    1.0,
-                );
-                out.bound_right.rows_mut(3 * column, 3).gemm(
-                    -gamma,
-                    &gradient_right,
-                    &adjoint_row,
-                    1.0,
-                );
-                out.control_point.rows_mut(3 * row, 3).gemm(
-                    -gamma,
-                    &gradient_control,
-                    &adjoint_row,
-                    1.0,
-                );
-                out.normal
-                    .rows_mut(3 * row, 3)
-                    .gemm(-gamma, &gradient_normal, &adjoint_row, 1.0);
-
-                // Load path: the induced velocity at this control point moves
-                // when either the target or the source moves.
-                let jacobians = if mesh.consistent_forces() {
-                    horseshoe_velocity_jacobians(
-                        &mesh.force_point(target),
-                        &source.bound_vortex_left,
-                        &source.bound_vortex_right,
-                        self.prandtl_glauert,
-                        core,
-                        row != column,
-                    )
-                } else {
-                    jacobians
-                };
-                out.bound_left.rows_mut(3 * column, 3).gemm_tr(
-                    gamma,
-                    &jacobians.bound_left,
-                    &seed_rows,
-                    1.0,
-                );
-                out.bound_right.rows_mut(3 * column, 3).gemm_tr(
-                    gamma,
-                    &jacobians.bound_right,
-                    &seed_rows,
-                    1.0,
-                );
-                if mesh.consistent_forces() {
-                    out.bound_left.rows_mut(3 * row, 3).gemm_tr(
-                        0.5 * gamma,
-                        &jacobians.field_point,
-                        &seed_rows,
-                        1.0,
-                    );
-                    out.bound_right.rows_mut(3 * row, 3).gemm_tr(
-                        0.5 * gamma,
-                        &jacobians.field_point,
-                        &seed_rows,
-                        1.0,
-                    );
-                } else {
-                    out.control_point.rows_mut(3 * row, 3).gemm_tr(
-                        gamma,
-                        &jacobians.field_point,
-                        &seed_rows,
-                        1.0,
-                    );
-                }
-            }
-
+        for (row, target) in mesh.vortices().iter().enumerate() {
+            let normal = inputs.normals[row];
+            let mut control_seed = control_point[row];
+            let mut normal_seed =
+                Vec3::new(induced[3 * row], induced[3 * row + 1], induced[3 * row + 2]);
             // The right-hand side is the freestream and rotation normalwash,
             // which depends on the target's control point and normal alone.
             if target.affected_by_freestream {
-                let local_velocity = freestream
+                control_seed += normal.cross(&omega);
+                normal_seed += freestream
                     + omega.cross(&(target.control_point - self.solver.reference_point()));
-                out.control_point.rows_mut(3 * row, 3).gemm(
-                    -1.0,
-                    &normal.cross(&omega),
-                    &adjoint_row,
-                    1.0,
-                );
-                out.normal
-                    .rows_mut(3 * row, 3)
-                    .gemm(-1.0, &local_velocity, &adjoint_row, 1.0);
+            }
+            for column in 0..columns {
+                // Residual path. `R = A gamma - rhs`, and the coupled Jacobian
+                // consumes `-psi^T dR/dg`, hence the negative weight.
+                let psi = adjoints[(row, column)];
+                // Load path: half of the bound-force point's motion goes to
+                // each bound endpoint.
+                let load = 0.5 * field_point[row].tr_mul(&read(velocity_seed, row, column));
+                for d in 0..3 {
+                    out.control_point[(3 * row + d, column)] -= psi * control_seed[d];
+                    out.normal[(3 * row + d, column)] -= psi * normal_seed[d];
+                    out.bound_left[(3 * row + d, column)] += load[d];
+                    out.bound_right[(3 * row + d, column)] += load[d];
+                }
             }
         }
     }
@@ -722,9 +763,9 @@ impl<'a> StripLoadAdjoint<'a> {
             let info = lattice
                 .surface_info()
                 .get(slot)
-                .ok_or_else(|| PegasusError::InvalidMesh("surface lattice is missing".into()))?;
+                .ok_or_else(|| ZephyrError::InvalidMesh("surface lattice is missing".into()))?;
             if info.num_strips != surface.ny || info.num_chordwise != surface.nx {
-                return Err(PegasusError::InvalidMesh(
+                return Err(ZephyrError::InvalidMesh(
                     "mesh input does not describe the solved lattice".into(),
                 ));
             }
@@ -738,6 +779,7 @@ impl<'a> StripLoadAdjoint<'a> {
                         let mut bound_left = read(&cotangents.bound_left, index, column);
                         let mut bound_right = read(&cotangents.bound_right, index, column);
                         let mut control_point = read(&cotangents.control_point, index, column);
+                        let mut chord = cotangents.local_chord[(index, column)];
                         let (mut normal, mut axes) = crate::solver::control::normal_vjp(
                             lattice.vortices()[index].normal_at_control_point,
                             read(&cotangents.normal, index, column),
@@ -752,7 +794,7 @@ impl<'a> StripLoadAdjoint<'a> {
                         if surface.y_duplicated {
                             let duplicate =
                                 lattice.surface_info().get(slot + 1).ok_or_else(|| {
-                                    PegasusError::InvalidMesh("duplicate lattice is missing".into())
+                                    ZephyrError::InvalidMesh("duplicate lattice is missing".into())
                                 })?;
                             let mirrored = duplicate.first_vortex_index
                                 + strip_offset * surface.nx
@@ -769,6 +811,7 @@ impl<'a> StripLoadAdjoint<'a> {
                                 mirrored,
                                 column,
                             ));
+                            chord += cotangents.local_chord[(mirrored, column)];
                             let (mirror_normal, mirror_axes) = crate::solver::control::normal_vjp(
                                 lattice.vortices()[mirrored].normal_at_control_point,
                                 read(&cotangents.normal, mirrored, column),
@@ -818,6 +861,22 @@ impl<'a> StripLoadAdjoint<'a> {
                         nodes[n01] += 0.125 * control_point;
                         nodes[n11] += 0.375 * control_point;
 
+                        // Every panel in the strip carries the strip's mean
+                        // chord, half of each edge's leading-to-trailing length.
+                        if chord != 0.0 {
+                            for station in [strip_offset, strip_offset + 1] {
+                                let (leading, trailing) =
+                                    (node(0, station), node(surface.nx, station));
+                                let edge = surface.nodes[trailing] - surface.nodes[leading];
+                                let length = edge.norm();
+                                if length > crate::core::EPSILON {
+                                    let by_edge = (0.5 * chord / length) * edge;
+                                    nodes[trailing] += by_edge;
+                                    nodes[leading] -= by_edge;
+                                }
+                            }
+                        }
+
                         let position = |index: usize| surface.nodes[index];
                         let diagonal_a = position(n11) - position(n00);
                         let diagonal_b = position(n10) - position(n01);
@@ -858,26 +917,221 @@ fn prandtl_glauert_factor(mach: Scalar) -> Scalar {
     }
 }
 
-/// The Leishman core radius the influence matrix builder uses, at its defaults.
-fn core_radius(mesh: &VortexLattice, source_index: usize, target_component: usize) -> Scalar {
-    let source = &mesh.vortices()[source_index];
-    let width = (source.bound_vortex_right - source.bound_vortex_left).norm();
-    if source.component_index == target_component {
-        0.0001 * width
+/// `matrix^T * rhs` without materializing the transpose of `matrix`.
+///
+/// A single functional is a matrix-vector product, which the contiguous
+/// column dot products of `tr_mul` do best. Several are a matrix product,
+/// computed as `(rhs^T matrix)^T` so the blocked kernel sees two contiguous
+/// operands: only the `3N x k` seed and the `k x N` result are transposed,
+/// never the `3N x N` influence matrix. (A transposed, strided view of the
+/// matrix would avoid even those copies, but nalgebra 0.35's matrix-vector
+/// fallback indexes past the end of any vector whose row stride is not one.)
+fn transposed_product(matrix: &MatX, rhs: &MatX) -> MatX {
+    if rhs.ncols() <= SMALL_PRODUCT_COLUMNS {
+        matrix.tr_mul(rhs)
     } else {
-        (0.0001 * source.local_chord).max(0.0001 * width)
+        (rhs.transpose() * matrix).transpose()
     }
+}
+
+/// Source panels whose endpoint cotangents share one dense product.
+const SOURCES_PER_PRODUCT: usize = 8;
+
+/// Gathered rows per source for its two bound endpoints. A strip-chord core
+/// radius adds one more.
+const ENDPOINT_ROWS: usize = 6;
+
+/// Target panels per slice of that product, which keeps the gathered block in
+/// cache while it is written and read back.
+const TARGETS_PER_PRODUCT: usize = 128;
+
+/// Fixed number of source blocks in the pairwise sweep, independent of the
+/// thread count.
+const PAIRWISE_BLOCKS: usize = 16;
+
+/// Below this many panels the pairwise sweep is not worth scheduling.
+#[cfg(feature = "parallel")]
+const PARALLEL_MIN_PANELS: usize = 128;
+
+/// Functional counts up to which `transposed_product` uses dot products.
+const SMALL_PRODUCT_COLUMNS: usize = 5;
+
+/// Everything the pairwise sweep reads, shared by every source block.
+struct PairwiseInputs<'a> {
+    mesh: &'a VortexLattice,
+    normals: &'a [Vec3],
+    circulation: &'a VecX,
+    /// `4N x k`: target i's adjoint in row `4 i`, its velocity seed below it.
+    weights: MatX,
+    cores: Vec<SourceCore>,
+    /// [`ENDPOINT_ROWS`], plus one when some pair's radius follows the chord.
+    rows_per_source: usize,
+    prandtl_glauert: Scalar,
+}
+
+/// One source block's share of the pairwise sweep.
+struct SourceBlock {
+    sources: std::ops::Range<usize>,
+    /// Cotangents of the block's own bound endpoints, complete: row
+    /// `r (j - start) + d` is the left endpoint's component `d`, the row three
+    /// below it the right endpoint's, with `r` the rows per source. A seventh
+    /// row, when present, is the source's strip-chord cotangent.
+    endpoints: MatX,
+    /// Per target, `sum_j gamma_j d(n . v_j)/d(control point)` over the block.
+    control_point: Vec<Vec3>,
+    /// Per target, `sum_j gamma_j d(v_j)/d(bound-force point)` over the block.
+    field_point: Vec<Mat3>,
+}
+
+/// The pairwise sweep over one fixed block of source panels and every target.
+///
+/// For a few sources at a time, the per-pair 3-vectors that multiply each
+/// target's adjoint and velocity seed are gathered column by column into a
+/// `6 s x 4N` block and contracted with the `4N x k` weights in one product.
+/// Targets are sliced so the gathered block stays in cache; the product
+/// accumulates across slices. All shapes depend only on the panel count.
+fn sweep_sources(inputs: &PairwiseInputs<'_>, sources: std::ops::Range<usize>) -> SourceBlock {
+    let mesh = inputs.mesh;
+    let vortices = mesh.vortices();
+    let n = mesh.vortex_count();
+    let columns = inputs.weights.ncols();
+    let per_source = inputs.rows_per_source;
+    let chord_row = per_source > ENDPOINT_ROWS;
+    let mut block = SourceBlock {
+        sources: sources.clone(),
+        endpoints: MatX::zeros(per_source * sources.len(), columns),
+        control_point: vec![Vec3::zeros(); n],
+        field_point: vec![Mat3::zeros(); n],
+    };
+    let stride = per_source * SOURCES_PER_PRODUCT;
+    let mut gathered = MatX::zeros(stride, 4 * TARGETS_PER_PRODUCT);
+    let mut product = MatX::zeros(stride, columns);
+
+    for first in sources.clone().step_by(SOURCES_PER_PRODUCT) {
+        let last = (first + SOURCES_PER_PRODUCT).min(sources.end);
+        let rows = per_source * (last - first);
+        product.fill(0.0);
+        for tile in (0..n).step_by(TARGETS_PER_PRODUCT) {
+            let tile_end = (tile + TARGETS_PER_PRODUCT).min(n);
+            let data = gathered.as_mut_slice();
+            for row in tile..tile_end {
+                let target = &vortices[row];
+                let normal = inputs.normals[row];
+                let base = 4 * (row - tile) * stride;
+                let mut control_point = Vec3::zeros();
+                let mut field_point = Mat3::zeros();
+                for (offset, source) in vortices[first..last].iter().enumerate() {
+                    let source_index = first + offset;
+                    let local = base + per_source * offset;
+                    let gamma = inputs.circulation[source_index];
+                    if gamma == 0.0 {
+                        for q in 0..4 {
+                            data[local + q * stride..local + q * stride + per_source].fill(0.0);
+                        }
+                        continue;
+                    }
+                    let same_component = source.component_index == target.component_index;
+                    let source_core = &inputs.cores[source_index];
+                    let core = source_core.radius(same_component);
+
+                    // The AIC entry is `normal . velocity`, so its geometry
+                    // gradient is the control-point kernel contracted with the
+                    // one seed `normal`, the same for every functional: a
+                    // single-seed VJP, not three Jacobians. This is exactly
+                    // `aic_element_gradient`.
+                    let kernel = HorseshoeDerivatives::new(
+                        &target.control_point,
+                        &source.bound_vortex_left,
+                        &source.bound_vortex_right,
+                        inputs.prandtl_glauert,
+                        core,
+                        true,
+                    );
+                    let (by_left, by_right) = kernel.endpoint_vjp(&normal);
+                    control_point -= gamma * (by_left + by_right);
+
+                    // Load path: the induced velocity at this bound-force point
+                    // moves when either the target or the source moves, and
+                    // each functional contracts it with its own seed.
+                    let load_kernel = HorseshoeDerivatives::new(
+                        &target.bound_vortex_center,
+                        &source.bound_vortex_left,
+                        &source.bound_vortex_right,
+                        inputs.prandtl_glauert,
+                        core,
+                        row != source_index,
+                    );
+                    let jacobians = load_kernel.assembled_jacobians();
+                    field_point += gamma * jacobians.field_point;
+
+                    // The radius moves with the source alone. Its derivative
+                    // multiplies the adjoint as `-normal . dv/dc` and each
+                    // velocity seed component as `dv/dc`; the width branch
+                    // lands on the endpoints, the chord branch on its own row.
+                    let load_core = load_kernel.core_derivative();
+                    let by_core = [
+                        -normal.dot(&kernel.core_derivative()),
+                        load_core.x,
+                        load_core.y,
+                        load_core.z,
+                    ];
+                    let width = source_core.endpoint_gradient(same_component);
+
+                    for d in 0..3 {
+                        data[local + d] = -by_left[d] - by_core[0] * width[d];
+                        data[local + 3 + d] = -by_right[d] + by_core[0] * width[d];
+                        for m in 0..3 {
+                            let at = local + (1 + m) * stride;
+                            data[at + d] = jacobians.bound_left[(m, d)] - by_core[1 + m] * width[d];
+                            data[at + 3 + d] =
+                                jacobians.bound_right[(m, d)] + by_core[1 + m] * width[d];
+                        }
+                    }
+                    if chord_row {
+                        let chord = source_core.chord_gradient(same_component);
+                        for (q, value) in by_core.iter().enumerate() {
+                            data[local + q * stride + ENDPOINT_ROWS] = chord * value;
+                        }
+                    }
+                }
+                block.control_point[row] += control_point;
+                block.field_point[row] += field_point;
+            }
+            let targets = 4 * (tile_end - tile);
+            product.rows_mut(0, rows).gemm(
+                1.0,
+                &gathered.view((0, 0), (rows, targets)),
+                &inputs.weights.rows(4 * tile, targets),
+                1.0,
+            );
+        }
+        for source_index in first..last {
+            let gamma = inputs.circulation[source_index];
+            let local = per_source * (source_index - first);
+            let at = per_source * (source_index - sources.start);
+            for column in 0..columns {
+                for r in 0..per_source {
+                    block.endpoints[(at + r, column)] = gamma * product[(local + r, column)];
+                }
+            }
+        }
+    }
+    block
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::aic_element_gradient;
+    use super::super::{aic_element_gradient, horseshoe_velocity_jacobians};
     use super::*;
+    use crate::geometry::{MeshControlSurface, SurfaceMesh};
+    use crate::solver::horseshoe_vortex_velocity;
 
     /// The pairwise sweep derives the AIC entry's geometry gradient from the
-    /// dense velocity blocks rather than calling `aic_element_gradient`. This
-    /// pins the two to each other, so a change to either kernel cannot silently
-    /// split the coupled Jacobian off from the aerodynamic adjoints.
+    /// shared kernel terms rather than calling `aic_element_gradient`. This
+    /// pins the two to each other — both the dense blocks and the single-seed
+    /// product the sweep contracts with the normal — so a change to either
+    /// kernel cannot silently split the coupled Jacobian off from the
+    /// aerodynamic adjoints.
     #[test]
     fn the_swept_blocks_reproduce_the_aic_element_gradient() {
         let bound_left = Vec3::new(0.1, -0.4, 0.05);
@@ -911,6 +1165,156 @@ mod tests {
                 (swept - expected).norm() <= 1.0e-12 * (1.0 + expected.norm()),
                 "swept block {swept:?} does not match {expected:?}"
             );
+        }
+
+        let (by_left, by_right) =
+            HorseshoeDerivatives::new(&control_point, &bound_left, &bound_right, pg, core, true)
+                .endpoint_vjp(&normal);
+        for (swept, expected) in [
+            (by_left, reference.bound_left),
+            (by_right, reference.bound_right),
+            (-(by_left + by_right), reference.control_point),
+        ] {
+            assert!(
+                (swept - expected).norm() <= 1.0e-12 * (1.0 + expected.norm()),
+                "single-seed product {swept:?} does not match {expected:?}"
+            );
+        }
+    }
+
+    /// The assembled blocks the load path gathers are the basis-seed blocks,
+    /// on smooth geometry and on every branch boundary of the primal.
+    #[test]
+    fn assembled_jacobians_match_the_basis_seed_jacobians() {
+        let left = Vec3::new(0.0, -0.5, 0.0);
+        let right = Vec3::new(0.1, 0.6, 0.05);
+        let midpoint = 0.5 * (left + right);
+        let cases = [
+            (Vec3::new(0.3, 0.2, 0.4), 1.0, 1.0e-3, true),
+            (Vec3::new(0.3, 0.2, 0.4), 0.7, 1.0e-3, true),
+            (Vec3::new(0.3, 0.2, 0.4), 0.6, 1.0e-3, false),
+            (Vec3::new(5.0, 0.05, -0.1), 0.75, 1.0e-3, true),
+            (midpoint + Vec3::new(0.0, 0.0, 0.015), 0.8, 0.05, true),
+            // On the segment, at the bound centre, and on each endpoint.
+            (midpoint, 0.8, 1.0e-3, true),
+            (midpoint, 1.0, 1.0e-3, false),
+            (left, 1.0, 1.0e-3, true),
+            (right, 0.5, 1.0e-3, true),
+        ];
+        for (field, pg, core, include_bound) in cases {
+            let kernel = HorseshoeDerivatives::new(&field, &left, &right, pg, core, include_bound);
+            let assembled = kernel.assembled_jacobians();
+            let reference = kernel.jacobians();
+            for (block, expected) in [
+                (assembled.bound_left, reference.bound_left),
+                (assembled.bound_right, reference.bound_right),
+                (assembled.field_point, reference.field_point),
+            ] {
+                let scale = expected.abs().max();
+                assert!(
+                    (block - expected).abs().max() <= 1.0e-14 * scale,
+                    "assembled {block:?} vs basis-seed {expected:?}"
+                );
+                assert!(block.iter().all(|value| value.is_finite()));
+            }
+        }
+    }
+
+    /// The sweep takes the normal's own derivative from the solver's stored
+    /// control-point influence matrix instead of re-evaluating the kernel.
+    /// That is only sound if the matrix is the same kernel at the same core
+    /// radii and Prandtl-Glauert factor; it is, bit for bit, including on a
+    /// mirrored surface with deflected controls at a compressible Mach number.
+    #[test]
+    fn the_stored_control_point_velocities_are_the_sweep_kernel() {
+        let mut surface = SurfaceMesh::new("Wing", 3, 4);
+        surface.y_duplicated = true;
+        for i in 0..=3 {
+            for j in 0..=4 {
+                let eta = j as Scalar / 4.0;
+                let x = i as Scalar / 3.0;
+                surface
+                    .set_node(
+                        i,
+                        j,
+                        Vec3::new(
+                            0.2 * eta + (1.0 - 0.3 * eta) * x,
+                            0.2 + 3.0 * eta,
+                            0.15 * eta * eta + 0.12 * x * eta,
+                        ),
+                    )
+                    .unwrap();
+            }
+        }
+        surface.controls.push(MeshControlSurface::trailing_edge(
+            "flap",
+            0..4,
+            vec![2.1; 5],
+        ));
+        let mut tail = SurfaceMesh::new("Tail", 1, 2);
+        for i in 0..=1 {
+            for j in 0..=2 {
+                tail.set_node(
+                    i,
+                    j,
+                    Vec3::new(3.0 + 0.4 * i as Scalar, -0.8 + 0.8 * j as Scalar, 0.3),
+                )
+                .unwrap();
+            }
+        }
+        let mut input = MeshInput::default();
+        input.surfaces.push(surface);
+        input.surfaces.push(tail);
+        input.reference.area = 5.0;
+        input.reference.chord = 0.8;
+        input.reference.span = 6.0;
+        let condition = FlightCondition {
+            alpha: 0.08,
+            mach: 0.4,
+            control_deflections: vec![("flap".into(), 0.12)],
+            ..FlightCondition::default()
+        };
+        let mut solver = VortexLatticeSolver::new();
+        solver.set_mesh(&input).unwrap();
+        solver.solve(&condition).unwrap();
+
+        let mesh = solver.mesh();
+        let pg = prandtl_glauert_factor(solver.current_mach());
+        let matrix = solver.control_velocity_matrix();
+        for (row, target) in mesh.vortices().iter().enumerate() {
+            for (column, source) in mesh.vortices().iter().enumerate() {
+                let core = SourceCore::new(source)
+                    .radius(source.component_index == target.component_index);
+                let velocity = horseshoe_vortex_velocity(
+                    &target.control_point,
+                    &source.bound_vortex_left,
+                    &source.bound_vortex_right,
+                    pg,
+                    core,
+                    true,
+                );
+                for d in 0..3 {
+                    assert_eq!(
+                        matrix[(3 * row + d, column)].to_bits(),
+                        velocity[d].to_bits(),
+                        "entry ({row}, {column}, {d})"
+                    );
+                }
+            }
+        }
+    }
+
+    /// Both paths of the copy-free transposed product agree with the
+    /// materialized transpose.
+    #[test]
+    fn the_transposed_product_matches_the_explicit_transpose() {
+        let matrix = MatX::from_fn(12, 4, |r, c| ((3 * r + 7 * c) as Scalar * 0.37).sin());
+        for columns in [1, SMALL_PRODUCT_COLUMNS, SMALL_PRODUCT_COLUMNS + 1, 9] {
+            let rhs = MatX::from_fn(12, columns, |r, c| ((r + 5 * c) as Scalar * 0.61).cos());
+            let expected = matrix.transpose() * &rhs;
+            let product = transposed_product(&matrix, &rhs);
+            assert_eq!(product.shape(), expected.shape());
+            assert!((product - &expected).abs().max() <= 1.0e-14 * expected.abs().max());
         }
     }
 }

@@ -1,10 +1,34 @@
+/*
+    Project Zephyr
+
+    Copyright 2024-2026, Christopher A. Lupp
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This work has been cleared for public release, distribution unlimited, case
+    number: AFRL-2026-2198.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
+
 mod common;
 
 use approx::assert_abs_diff_eq;
-use pegasus_vlm::PegasusError;
-use pegasus_vlm::core::{DEGREES_TO_RADIANS, SpacingType, SymmetryType, Vec3, VecX};
-use pegasus_vlm::geometry::{Aircraft, Section, Surface};
-use pegasus_vlm::solver::{
+use zephyr_vlm::ZephyrError;
+use zephyr_vlm::core::{DEGREES_TO_RADIANS, SpacingType, SymmetryType, Vec3, VecX};
+use zephyr_vlm::geometry::{Aircraft, Section, Surface};
+use zephyr_vlm::solver::{
     FlightCondition, InfluenceMatrixBuilder, SymmetryConfig, VortexLattice, VortexLatticeSolver,
     horseshoe_vortex_velocity,
 };
@@ -159,10 +183,10 @@ fn influence_matrix_dimensions_and_normal_projection_are_consistent() {
     for row in 0..8 {
         for column in 0..8 {
             let normal = lattice.vortices()[row].normal_at_control_point;
-            let projected = normal.dot(&Vec3::new(
-                velocity[(3 * row, column)],
-                velocity[(3 * row + 1, column)],
-                velocity[(3 * row + 2, column)],
+            let projected = normal.dot(&builder.single_vortex_velocity(
+                &lattice.vortices()[row].control_point,
+                column,
+                true,
             ));
             assert_abs_diff_eq!(aic[(row, column)], projected, epsilon = 1.0e-14);
         }
@@ -268,7 +292,7 @@ fn supersonic_mach_is_rejected() {
             })
             .unwrap_err();
         assert!(
-            matches!(error, PegasusError::InvalidFlightCondition(_)),
+            matches!(error, ZephyrError::InvalidFlightCondition(_)),
             "expected Mach {mach} to be rejected, got {error:?}"
         );
     }
@@ -315,7 +339,7 @@ fn non_finite_rates_and_dynamic_pressure_are_rejected() {
     for condition in bad {
         let error = solver.solve(&condition).unwrap_err();
         assert!(
-            matches!(error, PegasusError::InvalidFlightCondition(_)),
+            matches!(error, ZephyrError::InvalidFlightCondition(_)),
             "expected rejection, got {error:?}"
         );
     }
@@ -529,8 +553,10 @@ fn induced_velocity_matches_the_influence_matrix_under_double_symmetry() {
             let target = (source + 1) % n;
             let mut circulation = VecX::zeros(n);
             circulation[source] = 1.0;
-            let sampled =
-                builder.induced_velocity(&lattice.vortices()[target].control_point, &circulation);
+            let sampled = builder.induced_velocity(
+                &lattice.vortices()[target].bound_vortex_center,
+                &circulation,
+            );
             let assembled = Vec3::new(
                 velocity[(3 * target, source)],
                 velocity[(3 * target + 1, source)],

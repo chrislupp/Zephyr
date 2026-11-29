@@ -1,11 +1,11 @@
 [package]
-name = "pegasus-vlm"
+name = "zephyr-vlm"
 version = "0.5.0"
 edition = "2024"
 rust-version = "1.93"
 description = "Vortex Lattice Method aerodynamics library"
 license = "GPL-3.0-or-later"
-repository = "https://github.com/chrislupp/Pegasus"
+repository = "https://github.com/chrislupp/Zephyr"
 readme = "README.md"
 keywords = ["aerodynamics", "vlm", "aircraft", "optimization"]
 categories = ["science", "simulation"]
@@ -14,7 +14,9 @@ include = [
     "/tests/**",
     "/examples/*.rs",
     "/examples/trim_optimization.py",
+    "/examples/chord_optimization.py",
     "/examples/trim_optimization_results.json",
+    "/examples/chord_optimization_results.json",
     "/benches/**",
     "/Cargo.toml",
     "/Cargo.lock",
@@ -27,17 +29,22 @@ include = [
 [features]
 default = ["vtk"]
 vtk = ["dep:vtkio"]
-# Multithreads influence assembly over source panels. Off by default so the
-# standard build stays single-threaded. Results are bit-identical to the serial
-# build and independent of the thread count, because each source column writes a
-# disjoint slice and reads nothing another column writes. Corrected-force mesh
-# adjoints also parallelize their pairwise geometry sweep, using fixed blocks
-# and ordered reduction in both the serial and threaded builds.
+# Multithreads influence assembly over source panels, and the geometry reverse
+# sweep over target rows. Off by default so the standard build stays
+# single-threaded. Results are bit-identical to the serial build and independent
+# of the thread count: each source column writes a disjoint slice and reads
+# nothing another column writes, and the reverse sweep splits rows into a fixed
+# number of chunks whose partial column sums are added back in chunk order.
 #
 # Deliberately does NOT enable `faer/rayon`: gemm's cache-blocking parameters
 # differ between its sequential and rayon paths, which changes the order in
 # which partial panels accumulate in the LU and would perturb the last ULP.
 parallel = ["dep:rayon"]
+# Forward and reverse products of the aerodynamics with mesh-node directions
+# (`gradients::MeshLinearization`, `StripLoadAdjoint::moment_point_cotangents`)
+# for coupled aeroelastic Jacobians. Off by default: it adds public API that is
+# opt-in, and pulls in no dependencies.
+geometry-products = []
 # Exposes the solver as Philote-MDO gRPC disciplines. Off by default: it pulls
 # in an async runtime and a gRPC stack, which the library itself does not need
 # and which would otherwise burden every consumer of the core crate.

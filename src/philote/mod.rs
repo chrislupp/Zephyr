@@ -1,3 +1,27 @@
+/*
+    Project Zephyr
+
+    Copyright 2024-2026, Christopher A. Lupp
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This work has been cleared for public release, distribution unlimited, case
+    number: AFRL-2026-2198.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
+
 //! Philote-MDO gRPC disciplines exposing the solver to an MDO framework.
 //!
 //! Enabled by the non-default `philote` feature. Two explicit disciplines are
@@ -22,7 +46,7 @@
 //! # Example
 //!
 //! ```no_run
-//! use pegasus_vlm::philote::VlmDiscipline;
+//! use zephyr_vlm::philote::VlmDiscipline;
 //! use philote_mdo::server::ExplicitServer;
 //! # fn main() {
 //! let server = ExplicitServer::new(VlmDiscipline::default());
@@ -149,6 +173,34 @@ pub(crate) fn option_usize(value: &serde_json::Value, name: &str) -> Result<usiz
         )));
     }
     Ok(parsed as usize)
+}
+
+/// Read a scalar option as a boolean, rejecting anything that is not clearly
+/// one.
+///
+/// Accepts a JSON boolean, the numbers `0` and `1`, and the strings
+/// [`parse_bool`] reads as true together with their false counterparts
+/// (`false`, `0`, `no`, `n`), ignoring case and surrounding whitespace.
+pub(crate) fn option_flag(value: &serde_json::Value, name: &str) -> Result<bool> {
+    let parsed = match value {
+        serde_json::Value::Bool(flag) => Some(*flag),
+        serde_json::Value::Number(number) => match number.as_f64() {
+            Some(0.0) => Some(false),
+            Some(1.0) => Some(true),
+            _ => None,
+        },
+        serde_json::Value::String(text) => match text.trim().to_ascii_lowercase().as_str() {
+            "true" | "1" | "yes" | "y" => Some(true),
+            "false" | "0" | "no" | "n" => Some(false),
+            _ => None,
+        },
+        _ => None,
+    };
+    parsed.ok_or_else(|| {
+        invalid(format!(
+            "option `{name}` must be true or false, got {value}"
+        ))
+    })
 }
 
 /// Read a scalar option as a boolean.

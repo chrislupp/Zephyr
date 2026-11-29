@@ -1,11 +1,35 @@
+/*
+    Project Zephyr
+
+    Copyright 2024-2026, Christopher A. Lupp
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This work has been cleared for public release, distribution unlimited, case
+    number: AFRL-2026-2198.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
+
 //! Independent re-solve checks for externally deformed meshes with controls.
-use pegasus_vlm::aero::{AerodynamicResults, ForceCalculator};
-use pegasus_vlm::core::Vec3;
-use pegasus_vlm::geometry::{MeshControlSurface, MeshInput, SurfaceMesh};
-use pegasus_vlm::gradients::{
+use zephyr_vlm::aero::{AerodynamicResults, ForceCalculator};
+use zephyr_vlm::core::Vec3;
+use zephyr_vlm::geometry::{MeshControlSurface, MeshInput, SurfaceMesh};
+use zephyr_vlm::gradients::{
     AeroOutput, GradientCalculator, OutputSelection, StripLoadAdjoint, StripLoadCotangent,
 };
-use pegasus_vlm::solver::{FlightCondition, VortexLatticeSolver};
+use zephyr_vlm::solver::{FlightCondition, VortexLatticeSolver};
 
 const OUTPUTS: [AeroOutput; 7] = [
     AeroOutput::Lift,
@@ -17,7 +41,7 @@ const OUTPUTS: [AeroOutput; 7] = [
     AeroOutput::InducedDrag,
 ];
 
-fn mesh(consistent: bool, mirrored: bool) -> MeshInput {
+fn mesh(mirrored: bool) -> MeshInput {
     let mut surface = SurfaceMesh::new("Wing", 3, 4);
     surface.y_duplicated = mirrored;
     for i in 0..=3 {
@@ -46,10 +70,7 @@ fn mesh(consistent: bool, mirrored: bool) -> MeshInput {
     aileron.duplicate_sign = -1.0;
     aileron.gain = -0.7;
     surface.controls.push(aileron);
-    let mut input = MeshInput {
-        consistent_forces: consistent,
-        ..MeshInput::default()
-    };
+    let mut input = MeshInput::default();
     input.surfaces.push(surface);
     input.reference.area = 5.0;
     input.reference.chord = 0.8;
@@ -109,53 +130,51 @@ fn close(actual: f64, expected: f64) {
 
 #[test]
 fn control_derivatives_include_induced_loads_and_match_resolves() {
-    for consistent in [false, true] {
-        let input = mesh(consistent, true);
-        let mut calculator = GradientCalculator::new();
-        calculator.set_mesh(&input).unwrap();
-        for condition in [
-            flight(),
-            FlightCondition {
-                control_deflections: vec![],
-                ..flight()
-            },
-            FlightCondition {
-                control_deflections: vec![
-                    ("elevator".into(), 0.05),
-                    ("aileron".into(), 0.03),
-                    ("elevator".into(), 0.04),
-                ],
-                ..flight()
-            },
-        ] {
-            let gradients = calculator.compute_control_gradients(&condition).unwrap();
-            assert_eq!(gradients.len(), 2);
-            for gradient in gradients {
-                let mut plus = condition.clone();
-                let mut minus = condition.clone();
-                if !plus
-                    .control_deflections
-                    .iter()
-                    .any(|(n, _)| n == &gradient.name)
-                {
-                    plus.control_deflections.push((gradient.name.clone(), 0.0));
-                    minus.control_deflections.push((gradient.name.clone(), 0.0));
+    let input = mesh(true);
+    let mut calculator = GradientCalculator::new();
+    calculator.set_mesh(&input).unwrap();
+    for condition in [
+        flight(),
+        FlightCondition {
+            control_deflections: vec![],
+            ..flight()
+        },
+        FlightCondition {
+            control_deflections: vec![
+                ("elevator".into(), 0.05),
+                ("aileron".into(), 0.03),
+                ("elevator".into(), 0.04),
+            ],
+            ..flight()
+        },
+    ] {
+        let gradients = calculator.compute_control_gradients(&condition).unwrap();
+        assert_eq!(gradients.len(), 2);
+        for gradient in gradients {
+            let mut plus = condition.clone();
+            let mut minus = condition.clone();
+            if !plus
+                .control_deflections
+                .iter()
+                .any(|(n, _)| n == &gradient.name)
+            {
+                plus.control_deflections.push((gradient.name.clone(), 0.0));
+                minus.control_deflections.push((gradient.name.clone(), 0.0));
+            }
+            for (n, v) in &mut plus.control_deflections {
+                if n == &gradient.name {
+                    *v += 1e-6;
                 }
-                for (n, v) in &mut plus.control_deflections {
-                    if n == &gradient.name {
-                        *v += 1e-6;
-                    }
+            }
+            for (n, v) in &mut minus.control_deflections {
+                if n == &gradient.name {
+                    *v -= 1e-6;
                 }
-                for (n, v) in &mut minus.control_deflections {
-                    if n == &gradient.name {
-                        *v -= 1e-6;
-                    }
-                }
-                let p = values(&solve(&input, &plus).1);
-                let m = values(&solve(&input, &minus).1);
-                for (k, output) in OUTPUTS.iter().enumerate() {
-                    close(gradient.by_deflection.get(*output), (p[k] - m[k]) / 2e-6);
-                }
+            }
+            let p = values(&solve(&input, &plus).1);
+            let m = values(&solve(&input, &minus).1);
+            for (k, output) in OUTPUTS.iter().enumerate() {
+                close(gradient.by_deflection.get(*output), (p[k] - m[k]) / 2e-6);
             }
         }
     }
@@ -163,33 +182,31 @@ fn control_derivatives_include_induced_loads_and_match_resolves() {
 
 #[test]
 fn deformed_hinge_mesh_gradients_match_every_node_resolve() {
-    for consistent in [false, true] {
-        let input = mesh(consistent, true);
-        let condition = flight();
-        let mut calculator = GradientCalculator::new();
-        calculator.set_mesh(&input).unwrap();
-        let generic = calculator.compute_mesh_node_gradients(&condition).unwrap();
-        calculator.set_output_selection(OutputSelection {
-            induced_drag: false,
-            ..OutputSelection::all()
-        });
-        let batched = calculator.compute_mesh_node_gradients(&condition).unwrap();
-        for node in 0..input.surfaces[0].nodes.len() {
-            for d in 0..3 {
-                let mut plus = input.clone();
-                let mut minus = input.clone();
-                plus.surfaces[0].nodes[node][d] += 1e-6;
-                minus.surfaces[0].nodes[node][d] -= 1e-6;
-                let p = values(&solve(&plus, &condition).1);
-                let m = values(&solve(&minus, &condition).1);
-                for g in [&generic[0], &batched[0]] {
-                    let blocks = [&g.lift, &g.drag, &g.side, &g.roll, &g.pitch, &g.yaw];
-                    for (k, block) in blocks.iter().enumerate() {
-                        close(block.nodes[node][d], (p[k] - m[k]) / 2e-6);
-                    }
+    let input = mesh(true);
+    let condition = flight();
+    let mut calculator = GradientCalculator::new();
+    calculator.set_mesh(&input).unwrap();
+    let generic = calculator.compute_mesh_node_gradients(&condition).unwrap();
+    calculator.set_output_selection(OutputSelection {
+        induced_drag: false,
+        ..OutputSelection::all()
+    });
+    let batched = calculator.compute_mesh_node_gradients(&condition).unwrap();
+    for node in 0..input.surfaces[0].nodes.len() {
+        for d in 0..3 {
+            let mut plus = input.clone();
+            let mut minus = input.clone();
+            plus.surfaces[0].nodes[node][d] += 1e-6;
+            minus.surfaces[0].nodes[node][d] -= 1e-6;
+            let p = values(&solve(&plus, &condition).1);
+            let m = values(&solve(&minus, &condition).1);
+            for g in [&generic[0], &batched[0]] {
+                let blocks = [&g.lift, &g.drag, &g.side, &g.roll, &g.pitch, &g.yaw];
+                for (k, block) in blocks.iter().enumerate() {
+                    close(block.nodes[node][d], (p[k] - m[k]) / 2e-6);
                 }
-                close(generic[0].induced_drag.nodes[node][d], (p[6] - m[6]) / 2e-6);
             }
+            close(generic[0].induced_drag.nodes[node][d], (p[6] - m[6]) / 2e-6);
         }
     }
 }
@@ -211,7 +228,7 @@ fn functional(result: &AerodynamicResults, points: &[Vec3], column: &StripLoadCo
 
 #[test]
 fn strip_load_pullbacks_include_controls_deformation_and_flight_angles() {
-    let input = mesh(true, true);
+    let input = mesh(true);
     let condition = flight();
     let (solver, _) = solve(&input, &condition);
     let n = solver.mesh().strip_count();
@@ -301,7 +318,7 @@ fn strip_load_pullbacks_include_controls_deformation_and_flight_angles() {
 
 #[test]
 fn invalid_controls_and_stale_derivatives_are_rejected() {
-    let input = mesh(true, false);
+    let input = mesh(false);
     for mode in 0..6 {
         let mut invalid = input.clone();
         let control = &mut invalid.surfaces[0].controls[0];
@@ -335,8 +352,8 @@ fn invalid_controls_and_stale_derivatives_are_rejected() {
 
 #[test]
 fn section_geometry_gradients_include_deflected_hinge_axes_and_coverage() {
-    use pegasus_vlm::geometry::{Aircraft, ControlSurfaceDefinition, Section, Surface};
-    use pegasus_vlm::gradients::GeometryVariable;
+    use zephyr_vlm::geometry::{Aircraft, ControlSurfaceDefinition, Section, Surface};
+    use zephyr_vlm::gradients::GeometryVariable;
     for inferred_axis in [false, true] {
         let mut wing = Surface::new("Wing");
         wing.set_chordwise_panel_count(3);
@@ -423,7 +440,7 @@ fn section_geometry_gradients_include_deflected_hinge_axes_and_coverage() {
 
 #[test]
 fn leading_edge_controls_and_shared_commands_on_multiple_surfaces() {
-    let mut input = mesh(true, false);
+    let mut input = mesh(false);
     input.surfaces[0].controls[0].leading_edge = true;
     input.surfaces[0].controls[0].hinge = vec![0.6; 5];
     let mut second = input.surfaces[0].clone();
@@ -458,7 +475,7 @@ fn leading_edge_controls_and_shared_commands_on_multiple_surfaces() {
 
 #[test]
 fn cached_deflected_solve_matches_fresh_solves_after_condition_changes() {
-    let input = mesh(true, true);
+    let input = mesh(true);
     let mut condition = flight();
     let (mut solver, _) = solve(&input, &condition);
     for mode in 0..5 {
@@ -477,7 +494,7 @@ fn cached_deflected_solve_matches_fresh_solves_after_condition_changes() {
 
 #[test]
 fn mirrored_controls_produce_symmetric_and_antisymmetric_responses() {
-    let mut input = mesh(true, true);
+    let mut input = mesh(true);
     input.reference.moment_reference_point.y = 0.0;
     let surface = &mut input.surfaces[0];
     for point in &mut surface.nodes {

@@ -1,3 +1,27 @@
+/*
+    Project Zephyr
+
+    Copyright 2024-2026, Christopher A. Lupp
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This work has been cleared for public release, distribution unlimited, case
+    number: AFRL-2026-2198.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
+
 //! Ported from the frozen v0.2.0 `mesh_node_gradient_test.cpp`.
 //!
 //! Adjoint gradients of the aerodynamic coefficients with respect to every
@@ -6,16 +30,15 @@
 //! The frozen cases allowed a pass *rate* — 80% of components within tolerance
 //! for the full-span mesh, 95% for the duplicated one — rather than requiring
 //! every component to agree. The Rust adjoint does not need that concession:
-//! every component agrees, with a worst relative error near 6e-7, which is the
-//! truncation floor of the difference itself. These assert full agreement and
-//! bound the worst error, and record the oracle's weaker bars so the
-//! strengthening is visible rather than silent.
+//! every component must agree within relative and absolute finite-difference
+//! tolerances. The absolute allowance accounts for cancellation at the small
+//! step needed to stay within the vortex-core collinearity branch.
 
-use pegasus_vlm::aero::ForceCalculator;
-use pegasus_vlm::core::{DEGREES_TO_RADIANS, Vec3};
-use pegasus_vlm::geometry::{MeshInput, SurfaceMesh};
-use pegasus_vlm::gradients::GradientCalculator;
-use pegasus_vlm::solver::{FlightCondition, VortexLatticeSolver};
+use zephyr_vlm::aero::ForceCalculator;
+use zephyr_vlm::core::{DEGREES_TO_RADIANS, Vec3};
+use zephyr_vlm::geometry::{MeshInput, SurfaceMesh};
+use zephyr_vlm::gradients::GradientCalculator;
+use zephyr_vlm::solver::{FlightCondition, VortexLatticeSolver};
 
 /// A flat rectangular mesh, optionally mirrored about `y = 0`.
 fn mesh_input(nx: usize, ny: usize, chord: f64, span: f64, duplicated: bool) -> MeshInput {
@@ -73,7 +96,7 @@ fn validate(input: &MeshInput, nx: usize, ny: usize) -> (f64, f64) {
     let lift = &gradients[0].lift;
     let drag = &gradients[0].drag;
 
-    let step = 1.0e-6;
+    let step = 1.0e-7;
     let node_count = (nx + 1) * (ny + 1);
     let mut checked = 0usize;
     let mut agreed = 0usize;
@@ -93,14 +116,13 @@ fn validate(input: &MeshInput, nx: usize, ny: usize) -> (f64, f64) {
                 (drag.nodes[node][direction], drag_plus, drag_minus),
             ] {
                 let difference = (forward - backward) / (2.0 * step);
-                let tolerance = 1.0e-4 * (difference.abs() + 1.0e-6);
+                let tolerance = 1.0e-9 + 1.0e-5 * difference.abs();
                 let error = (exact - difference).abs();
                 checked += 1;
                 if error <= tolerance {
                     agreed += 1;
                 }
-                let scale = difference.abs().max(1.0e-6);
-                worst = worst.max(error / scale);
+                worst = worst.max(error / tolerance);
             }
         }
     }
@@ -135,8 +157,8 @@ fn node_gradients_agree_with_resolves_on_a_full_span_mesh() {
     let input = mesh_input(nx, ny, 1.0, 3.0, false);
     let (rate, worst) = validate(&input, nx, ny);
     // The oracle asked only for 0.8 here.
-    assert_eq!(rate, 1.0, "worst relative error {worst:e}");
-    assert!(worst < 1.0e-5, "worst relative error {worst:e}");
+    assert_eq!(rate, 1.0, "worst tolerance ratio {worst:e}");
+    assert!(worst <= 1.0, "worst tolerance ratio {worst:e}");
 }
 
 /// Ports `CLGradientYDuplicated`.
@@ -150,8 +172,8 @@ fn node_gradients_agree_with_resolves_on_a_duplicated_mesh() {
     let input = mesh_input(nx, ny, 1.0, 3.0, true);
     let (rate, worst) = validate(&input, nx, ny);
     // The oracle asked only for 0.95 here.
-    assert_eq!(rate, 1.0, "worst relative error {worst:e}");
-    assert!(worst < 1.0e-5, "worst relative error {worst:e}");
+    assert_eq!(rate, 1.0, "worst tolerance ratio {worst:e}");
+    assert!(worst <= 1.0, "worst tolerance ratio {worst:e}");
 }
 
 /// Ports `FullSpanVsYDuplicated`.
@@ -197,7 +219,7 @@ fn a_duplicated_half_mesh_matches_the_equivalent_full_span_mesh() {
 /// itself.
 #[test]
 fn the_panel_normal_jvp_matches_a_centered_difference() {
-    use pegasus_vlm::gradients::panel_normal_jvp;
+    use zephyr_vlm::gradients::panel_normal_jvp;
 
     let left = Vec3::new(0.25, 0.0, 0.0);
     let right = Vec3::new(0.25, 1.0, 0.0);
@@ -238,10 +260,126 @@ fn the_panel_normal_jvp_matches_a_centered_difference() {
     }
 }
 
+/// Far-field induced drag from a full re-solve, for the Trefftz-plane path.
+fn induced_drag(input: &MeshInput) -> f64 {
+    let mut solver = VortexLatticeSolver::new();
+    solver.set_mesh(input).unwrap();
+    let solution = solver.solve(&condition()).unwrap();
+    let results = ForceCalculator::new().compute_with_references(
+        &input.reference,
+        solver.mesh(),
+        &solution,
+        &condition(),
+    );
+    results.far_field_induced_drag
+}
+
+/// The induced-drag node gradient comes from the Trefftz sweep rather than the
+/// near-field force sweep, so it needs its own check against re-solves.
+#[test]
+fn induced_drag_node_gradients_agree_with_resolves() {
+    let (nx, ny) = (2, 3);
+    let input = mesh_input(nx, ny, 1.0, 3.0, false);
+    let mut calculator = GradientCalculator::new();
+    calculator.set_mesh(&input).unwrap();
+    let gradients = calculator
+        .compute_mesh_node_gradients(&condition())
+        .unwrap();
+    let exact = &gradients[0].induced_drag;
+
+    let step = 1.0e-7;
+    let mut worst: f64 = 0.0;
+    for node in 0..(nx + 1) * (ny + 1) {
+        for direction in 0..3 {
+            let mut plus = input.clone();
+            let mut minus = input.clone();
+            plus.surfaces[0].nodes[node][direction] += step;
+            minus.surfaces[0].nodes[node][direction] -= step;
+            let difference = (induced_drag(&plus) - induced_drag(&minus)) / (2.0 * step);
+            let error = (exact.nodes[node][direction] - difference).abs();
+            worst = worst.max(error / difference.abs().max(1.0e-6));
+        }
+    }
+    assert!(worst < 1.0e-5, "worst relative error {worst}");
+}
+
+/// Same, with the mirrored half folded back onto the original surface.
+#[test]
+fn induced_drag_node_gradients_agree_on_a_duplicated_mesh() {
+    let (nx, ny) = (2, 3);
+    let input = mesh_input(nx, ny, 1.0, 3.0, true);
+    let mut calculator = GradientCalculator::new();
+    calculator.set_mesh(&input).unwrap();
+    let gradients = calculator
+        .compute_mesh_node_gradients(&condition())
+        .unwrap();
+    let exact = &gradients[0].induced_drag;
+
+    let step = 1.0e-7;
+    let mut worst: f64 = 0.0;
+    for node in 0..(nx + 1) * (ny + 1) {
+        for direction in 0..3 {
+            let mut plus = input.clone();
+            let mut minus = input.clone();
+            plus.surfaces[0].nodes[node][direction] += step;
+            minus.surfaces[0].nodes[node][direction] -= step;
+            let difference = (induced_drag(&plus) - induced_drag(&minus)) / (2.0 * step);
+            let error = (exact.nodes[node][direction] - difference).abs();
+            worst = worst.max(error / difference.abs().max(1.0e-6));
+        }
+    }
+    assert!(worst < 1.0e-5, "worst relative error {worst}");
+}
+
+/// Compressible operating point: the reverse sweep contracts the same
+/// Prandtl-Glauert-scaled kernels the solve assembled, so a mismatch in that
+/// scaling shows up here and nowhere else.
+#[test]
+fn node_gradients_agree_with_resolves_at_mach_0_6() {
+    let (nx, ny) = (2, 3);
+    let input = mesh_input(nx, ny, 1.0, 3.0, false);
+    let compressible = FlightCondition {
+        alpha: 5.0 * DEGREES_TO_RADIANS,
+        mach: 0.6,
+        ..FlightCondition::default()
+    };
+
+    let lift_of = |input: &MeshInput| {
+        let mut solver = VortexLatticeSolver::new();
+        solver.set_mesh(input).unwrap();
+        let solution = solver.solve(&compressible).unwrap();
+        ForceCalculator::new()
+            .compute_with_references(&input.reference, solver.mesh(), &solution, &compressible)
+            .coefficients
+            .lift
+    };
+
+    let mut calculator = GradientCalculator::new();
+    calculator.set_mesh(&input).unwrap();
+    let gradients = calculator
+        .compute_mesh_node_gradients(&compressible)
+        .unwrap();
+    let exact = &gradients[0].lift;
+
+    let step = 1.0e-7;
+    let mut worst: f64 = 0.0;
+    for node in 0..(nx + 1) * (ny + 1) {
+        for direction in 0..3 {
+            let mut plus = input.clone();
+            let mut minus = input.clone();
+            plus.surfaces[0].nodes[node][direction] += step;
+            minus.surfaces[0].nodes[node][direction] -= step;
+            let difference = (lift_of(&plus) - lift_of(&minus)) / (2.0 * step);
+            let error = (exact.nodes[node][direction] - difference).abs();
+            worst = worst.max(error / difference.abs().max(1.0e-6));
+        }
+    }
+    assert!(worst < 1.0e-5, "worst relative error {worst}");
+}
+
 #[test]
 fn consistent_single_horseshoe_exact_force_and_moment() {
-    let mut input = mesh_input(1, 1, 1.0, 10.0, false);
-    input.consistent_forces = true;
+    let input = mesh_input(1, 1, 1.0, 10.0, false);
     let condition = FlightCondition {
         alpha: 0.05,
         ..FlightCondition::default()
@@ -275,20 +413,65 @@ fn consistent_single_horseshoe_exact_force_and_moment() {
     assert!(result.coefficients.pitch.abs() < 1e-12);
 }
 
+/// The relative-error form of [`validate`] that the oracle check below was
+/// written against: step `1e-6`, agreement within `1e-4 * (|d| + 1e-6)`, and
+/// the worst error relative to `max(|d|, 1e-6)`.
+fn validate_relative(input: &MeshInput, nx: usize, ny: usize) -> (f64, f64) {
+    let mut calculator = GradientCalculator::new();
+    calculator.set_mesh(input).unwrap();
+    let gradients = calculator
+        .compute_mesh_node_gradients(&condition())
+        .unwrap();
+    assert_eq!(gradients.len(), 1);
+    let lift = &gradients[0].lift;
+    let drag = &gradients[0].drag;
+
+    let step = 1.0e-6;
+    let node_count = (nx + 1) * (ny + 1);
+    let mut checked = 0usize;
+    let mut agreed = 0usize;
+    let mut worst = 0.0f64;
+
+    for node in 0..node_count {
+        for direction in 0..3 {
+            let mut plus = input.clone();
+            let mut minus = input.clone();
+            plus.surfaces[0].nodes[node][direction] += step;
+            minus.surfaces[0].nodes[node][direction] -= step;
+            let (lift_plus, drag_plus) = coefficients(&plus);
+            let (lift_minus, drag_minus) = coefficients(&minus);
+
+            for (exact, forward, backward) in [
+                (lift.nodes[node][direction], lift_plus, lift_minus),
+                (drag.nodes[node][direction], drag_plus, drag_minus),
+            ] {
+                let difference = (forward - backward) / (2.0 * step);
+                let tolerance = 1.0e-4 * (difference.abs() + 1.0e-6);
+                let error = (exact - difference).abs();
+                checked += 1;
+                if error <= tolerance {
+                    agreed += 1;
+                }
+                let scale = difference.abs().max(1.0e-6);
+                worst = worst.max(error / scale);
+            }
+        }
+    }
+    (agreed as f64 / checked as f64, worst)
+}
+
 #[test]
 fn consistent_node_gradients_match_independent_oracle() {
-    let mut input = mesh_input(2, 3, 1.0, 3.0, true);
-    input.consistent_forces = true;
-    let (fraction, worst) = validate(&input, 2, 3);
+    let input = mesh_input(2, 3, 1.0, 3.0, true);
+    let (fraction, worst) = validate_relative(&input, 2, 3);
     assert_eq!(fraction, 1.0);
     assert!(worst < 0.02, "{worst}");
 }
 
 #[test]
 fn consistent_batched_gradients_match_geometry_adjoints() {
-    use pegasus_vlm::gradients::OutputSelection;
-    let mut input = mesh_input(2, 3, 1.0, 3.0, true);
-    input.consistent_forces = true;
+    use zephyr_vlm::gradients::OutputSelection;
+    let input = mesh_input(2, 3, 1.0, 3.0, true);
     let mut calculator = GradientCalculator::new();
     calculator.set_mesh(&input).unwrap();
     let generic = calculator
@@ -317,8 +500,7 @@ fn consistent_batched_gradients_match_geometry_adjoints() {
 
 #[test]
 fn consistent_mach_gradient_matches_independent_resolves() {
-    let mut input = mesh_input(2, 3, 1.0, 3.0, true);
-    input.consistent_forces = true;
+    let input = mesh_input(2, 3, 1.0, 3.0, true);
     let flight = FlightCondition {
         mach: 0.45,
         ..condition()

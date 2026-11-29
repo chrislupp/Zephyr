@@ -1,0 +1,108 @@
+name: Publish to crates.io
+
+# Publishes the crate when release.yml creates a GitHub release, or by hand for
+# a tag whose publish failed (Actions -> Publish to crates.io -> Run workflow).
+# Prereleases publish too: their -alpha.N/-beta.N/-rc.N qualifier is in
+# Cargo.toml, so they never claim the final version number.
+#
+# The release commit was already built, tested and dry-run published by
+# release-prepare.yml before its tag was pushed; this job uploads it.
+#
+# Authentication tries crates.io trusted publishing (OIDC) first and falls back
+# to the CARGO_REGISTRY_TOKEN secret only if the OIDC exchange fails, so a stale
+# or revoked token cannot block a release once trusted publishing is set up.
+# The first publish of a crate needs the token. Afterwards, add the trusted
+# publisher on crates.io (crate settings -> Trusted Publishing): repository
+# chrislupp/Zephyr, workflow publish.yml, environment crates-io; once that
+# works, delete the secret and revoke the token.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish (e.g. v0.6.0)"
+        required: true
+
+env:
+  CARGO_TERM_COLOR: always
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+concurrency:
+  group: crates-io-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    environment: crates-io
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+
+      - name: Check the tag matches Cargo.toml
+        id: version
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          VERSION=$(cargo metadata --no-deps --format-version 1 |
+            python3 -c 'import json, sys; print(json.load(sys.stdin)["packages"][0]["version"])')
+          if [ "v${VERSION}" != "${TAG}" ]; then
+            echo "::error::Tag ${TAG} does not match Cargo.toml version ${VERSION}."
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Skip a version already on crates.io
+        id: exists
+        env:
+          CRATE_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          # A published version can never be reused or overwritten, only
+          # yanked. Skip rather than fail, so re-running is safe.
+          STATUS=$(curl -sS -o /dev/null -w '%{http_code}' --retry 3 --retry-delay 5 \
+            -A 'zephyr-vlm release workflow' \
+            "https://crates.io/api/v1/crates/zephyr-vlm/${CRATE_VERSION}" || true)
+          case "$STATUS" in
+            200)
+              echo "::notice::zephyr-vlm ${CRATE_VERSION} is already on crates.io; skipping publish."
+              echo "published=true" >> "$GITHUB_OUTPUT"
+              ;;
+            404) echo "published=false" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::Unexpected crates.io response ${STATUS}."; exit 1 ;;
+          esac
+
+      - name: Authenticate with crates.io (trusted publishing)
+        id: auth
+        if: steps.exists.outputs.published == 'false'
+        continue-on-error: true
+        uses: rust-lang/crates-io-auth-action@v1
+
+      - name: Select the registry token
+        if: steps.exists.outputs.published == 'false'
+        env:
+          OIDC_TOKEN: ${{ steps.auth.outputs.token }}
+          SECRET_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: |
+          if [ -n "$OIDC_TOKEN" ]; then
+            echo "Using trusted publishing."
+            TOKEN="$OIDC_TOKEN"
+          elif [ -n "$SECRET_TOKEN" ]; then
+            echo "::warning::Trusted publishing is unavailable; using the CARGO_REGISTRY_TOKEN secret."
+            TOKEN="$SECRET_TOKEN"
+          else
+            echo "::error::Trusted publishing failed and no CARGO_REGISTRY_TOKEN secret is set."
+            exit 1
+          fi
+          echo "::add-mask::$TOKEN"
+          echo "CARGO_REGISTRY_TOKEN=$TOKEN" >> "$GITHUB_ENV"
+
+      - name: Publish
+        if: steps.exists.outputs.published == 'false'
+        run: cargo publish --locked

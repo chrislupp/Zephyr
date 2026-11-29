@@ -1,13 +1,37 @@
+/*
+    Project Zephyr
+
+    Copyright 2024-2026, Christopher A. Lupp
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This work has been cleared for public release, distribution unlimited, case
+    number: AFRL-2026-2198.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
+
 //! High-level aerodynamic, geometry, and structured-node gradients.
 
 use crate::aero::Coefficients;
 use crate::core::{MatX, Scalar, Vec3, VecX};
-use crate::error::{PegasusError, Result};
+use crate::error::{Result, ZephyrError};
 use crate::geometry::{Aircraft, MeshInput};
 use crate::solver::{FlightCondition, VortexLatticeSolver};
 
-use super::geometry_adjoint::{GeometryAdjointContext, direct_mesh_node_direction};
-use super::mach::velocity_influence_mach_derivative;
+use super::geometry_adjoint::{GeometryAdjointContext, scatter_mesh_node_cotangents};
+use super::mach::velocity_influence_mach_derivative_times;
 use super::section_geometry::section_direction;
 use super::{
     AdjointSolver, AeroOutput, OutputSelection, force_alpha_gradient, force_beta_gradient,
@@ -297,7 +321,7 @@ impl GradientCalculator {
                 mesh.reference.moment_reference_point = point;
                 Ok(())
             }
-            None => Err(PegasusError::InvalidGeometry(
+            None => Err(ZephyrError::InvalidGeometry(
                 "set aircraft or mesh before setting the reference point".into(),
             )),
         }
@@ -314,7 +338,7 @@ impl GradientCalculator {
             Some(GeometrySource::Aircraft(aircraft)) => solver.set_aircraft(aircraft)?,
             Some(GeometrySource::Mesh(mesh)) => solver.set_mesh(mesh)?,
             None => {
-                return Err(PegasusError::InvalidGeometry(
+                return Err(ZephyrError::InvalidGeometry(
                     "no aircraft or mesh has been set".into(),
                 ));
             }
@@ -330,6 +354,20 @@ impl GradientCalculator {
         let mut solver = self.configured_solver()?;
         solver.solve(condition)?;
         self.flight_gradients_at_solution(&solver, condition, false)
+    }
+
+    /// As [`Self::compute_flight_condition_gradients`], reusing a solution the
+    /// caller already has.
+    ///
+    /// `solver` must hold a valid solution of `condition` on this calculator's
+    /// geometry. A caller that needs several gradient sets from one operating
+    /// point pays for the factorization once instead of once per set.
+    pub fn flight_condition_gradients_from(
+        &self,
+        solver: &VortexLatticeSolver,
+        condition: &FlightCondition,
+    ) -> Result<FullGradients> {
+        self.flight_gradients_at_solution(solver, condition, false)
     }
 
     // Internal adapter entry point: the caller owns a solved, matching state.
@@ -387,15 +425,15 @@ impl GradientCalculator {
             }
             return Ok(result);
         }
-        let velocity_mach = velocity_influence_mach_derivative(solver, true);
-        let induced_velocity_mach = &velocity_mach * &solver.solution().circulation;
-        let collocation_mach =
-            velocity_influence_mach_derivative(solver, false) * &solver.solution().circulation;
+        let induced_velocity_mach =
+            velocity_influence_mach_derivative_times(solver, true, &solver.solution().circulation);
+        let control_velocity_mach =
+            velocity_influence_mach_derivative_times(solver, false, &solver.solution().circulation);
         let residual_mach = VecX::from_fn(solver.mesh().vortex_count(), |row, _| {
             -solver.linearized_normals()[row].dot(&Vec3::new(
-                collocation_mach[3 * row],
-                collocation_mach[3 * row + 1],
-                collocation_mach[3 * row + 2],
+                control_velocity_mach[3 * row],
+                control_velocity_mach[3 * row + 1],
+                control_velocity_mach[3 * row + 2],
             ))
         });
         // Every selected output needs the same adjoint vector for alpha, beta
@@ -490,6 +528,7 @@ impl GradientCalculator {
         // relative to it, with the vortex line vectors held unchanged. Reusing
         // the contraction keeps this tied to the same force
         // convention and normalization the primal uses.
+        let still = vec![Vec3::zeros(); unknowns];
         let mut explicit_moment_reference = [[0.0; 6]; 3];
         for axis in 0..3 {
             let mut shift = Vec3::zeros();
@@ -499,8 +538,8 @@ impl GradientCalculator {
                 solver.solution(),
                 condition,
                 solver.reference_quantities(),
-                &vec![shift; unknowns],
-                &vec![shift; unknowns],
+                &still,
+                &still,
                 &vec![shift; unknowns],
             )?;
         }
@@ -615,7 +654,7 @@ impl GradientCalculator {
         condition: &FlightCondition,
     ) -> Result<GeometryGradients> {
         let Some(GeometrySource::Aircraft(aircraft)) = self.source.as_ref() else {
-            return Err(PegasusError::InvalidGeometry(
+            return Err(ZephyrError::InvalidGeometry(
                 "section gradients require an aircraft source".into(),
             ));
         };
@@ -673,7 +712,7 @@ impl GradientCalculator {
         variable: GeometryVariable,
     ) -> Result<AeroGradients> {
         let Some(GeometrySource::Aircraft(aircraft)) = self.source.as_ref() else {
-            return Err(PegasusError::InvalidGeometry(
+            return Err(ZephyrError::InvalidGeometry(
                 "section gradients require an aircraft source".into(),
             ));
         };
@@ -781,14 +820,27 @@ impl GradientCalculator {
         &self,
         condition: &FlightCondition,
     ) -> Result<Vec<SurfaceMeshNodeGradients>> {
+        let mut solver = self.configured_solver()?;
+        solver.solve(condition)?;
+        self.mesh_node_gradients_from(&solver, condition)
+    }
+
+    /// As [`Self::compute_mesh_node_gradients`], reusing a solution the caller
+    /// already has.
+    ///
+    /// `solver` must hold a valid solution of `condition` on this calculator's
+    /// geometry.
+    pub fn mesh_node_gradients_from(
+        &self,
+        solver: &VortexLatticeSolver,
+        condition: &FlightCondition,
+    ) -> Result<Vec<SurfaceMeshNodeGradients>> {
         let Some(GeometrySource::Mesh(mesh)) = self.source.as_ref() else {
-            return Err(PegasusError::InvalidMesh(
+            return Err(ZephyrError::InvalidMesh(
                 "node gradients require a direct mesh source".into(),
             ));
         };
-        let mut solver = self.configured_solver()?;
-        solver.solve(condition)?;
-        self.node_gradients_at_solution(mesh, &solver, condition)
+        self.node_gradients_at_solution(mesh, solver, condition)
     }
 
     // Reuses the same primal state as the adapter's coefficient/flight calculations.
@@ -798,7 +850,7 @@ impl GradientCalculator {
         solver: &VortexLatticeSolver,
         condition: &FlightCondition,
     ) -> Result<Vec<SurfaceMeshNodeGradients>> {
-        if mesh.consistent_forces && !self.output_selection.induced_drag {
+        if !self.output_selection.induced_drag {
             let outputs: Vec<_> = OUTPUTS
                 .into_iter()
                 .filter(|o| self.output_selection.contains(*o))
@@ -839,24 +891,10 @@ impl GradientCalculator {
             })
             .collect();
         for (surface_index, surface_result) in result.iter_mut().enumerate() {
-            let surface = &mesh.surfaces[surface_index];
-            for i in 0..=surface.nx {
-                for j in 0..=surface.ny {
-                    let node_index = i * (surface.ny + 1) + j;
-                    for component in 0..3 {
-                        let direction = direct_mesh_node_direction(
-                            mesh,
-                            solver.mesh(),
-                            surface_index,
-                            i,
-                            j,
-                            component,
-                        )?;
-                        for (output, value) in context.evaluate(&direction)? {
-                            surface_result.output_mut(output).nodes[node_index][component] = value;
-                        }
-                    }
-                }
+            for (output, cotangent) in context.cotangents() {
+                let nodes =
+                    scatter_mesh_node_cotangents(mesh, solver.mesh(), surface_index, cotangent)?;
+                surface_result.output_mut(output).nodes = nodes;
             }
         }
         Ok(result)

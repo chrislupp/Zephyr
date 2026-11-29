@@ -1,7 +1,31 @@
+/*
+    Project Zephyr
+
+    Copyright 2024-2026, Christopher A. Lupp
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This work has been cleared for public release, distribution unlimited, case
+    number: AFRL-2026-2198.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
+
 //! Damped Newton trim of a prescribed, possibly deformed, direct mesh.
 
 use crate::core::{MatX, VecX};
-use crate::error::{PegasusError, Result};
+use crate::error::{Result, ZephyrError};
 use crate::geometry::MeshInput;
 use crate::solver::{FlightCondition, VortexLatticeSolver};
 
@@ -47,14 +71,14 @@ pub struct MeshTrimSolution {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct MeshTrimSolver;
 
-fn failure(message: &str, z: &VecX, residual: &VecX, problem: &MeshTrimProblem) -> PegasusError {
+fn failure(message: &str, z: &VecX, residual: &VecX, problem: &MeshTrimProblem) -> ZephyrError {
     let rows: Vec<_> = problem
         .balances
         .iter()
         .zip(residual.iter())
         .map(|(b, r)| (b.quantity.name(), r * b.scale))
         .collect();
-    PegasusError::TrimFailed(format!(
+    ZephyrError::TrimFailed(format!(
         "{message}; states={:?}; physical residuals={rows:?}",
         z.as_slice()
     ))
@@ -73,9 +97,37 @@ impl MeshTrimSolver {
         targets: &[f64],
         external: &[f64; 6],
     ) -> Result<MeshTrimSolution> {
+        self.solve_with_solver(
+            VortexLatticeSolver::new(),
+            mesh,
+            base,
+            problem,
+            targets,
+            external,
+        )
+    }
+
+    /// [`Self::solve`] with a caller-configured solver.
+    ///
+    /// The solver's geometry is replaced by `mesh`; its other settings are
+    /// kept, as [`VortexLatticeSolver::set_mesh`] keeps them. This is how the
+    /// opt-in [`VortexLatticeSolver::set_mirror_reuse`] and
+    /// [`VortexLatticeSolver::set_symmetric_factorization`] reach every solve
+    /// of the Newton iteration and the returned
+    /// [`MeshTrimSolution::solver`], whose factorization the trim
+    /// sensitivities reuse. [`Self::solve`] passes
+    /// [`VortexLatticeSolver::new`].
+    pub fn solve_with_solver(
+        &self,
+        mut solver: VortexLatticeSolver,
+        mesh: &MeshInput,
+        base: &FlightCondition,
+        problem: &MeshTrimProblem,
+        targets: &[f64],
+        external: &[f64; 6],
+    ) -> Result<MeshTrimSolution> {
         problem.validate(mesh)?;
         problem.residual(&[0.0; 12], targets, external)?;
-        let mut solver = VortexLatticeSolver::new();
         solver.set_mesh(mesh)?;
         let mut z = VecX::from_iterator(
             problem.variables.len(),

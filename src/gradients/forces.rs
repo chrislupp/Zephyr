@@ -1,9 +1,33 @@
+/*
+    Project Zephyr
+
+    Copyright 2024-2026, Christopher A. Lupp
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This work has been cleared for public release, distribution unlimited, case
+    number: AFRL-2026-2198.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
+
 //! Analytical derivatives of the Kutta–Joukowski force kernel.
 
 use crate::aero::ForceCalculator;
 use crate::aero::forces::drag_polar_value_and_slope;
 use crate::core::{EPSILON, Scalar, Vec3, VecX};
-use crate::error::{PegasusError, Result};
+use crate::error::{Result, ZephyrError};
 use crate::geometry::ReferenceQuantities;
 use crate::solver::{FlightCondition, SolutionState, VortexLattice, VortexLatticeSolver};
 
@@ -340,7 +364,7 @@ pub fn force_circulation_gradient(
                 Vec3::zeros()
             };
         let line = vortex.bound_vortex_right - vortex.bound_vortex_left;
-        let arm = mesh.force_point(vortex) - reference.moment_reference_point;
+        let arm = vortex.bound_vortex_center - reference.moment_reference_point;
         let combined_seed = force_seed + moment_seed.cross(&arm) / reference.chord;
         direct[i] = 2.0 / reference.area * combined_seed.dot(&velocity.cross(&line));
         let cotangent = 2.0 * solution.circulation[i] / reference.area * line.cross(&combined_seed);
@@ -391,7 +415,9 @@ pub fn force_circulation_gradient(
             }
         }
     }
-    direct + solver.velocity_matrix().transpose() * velocity_cotangent
+    // `tr_mul` contracts the columns in place; `transpose()` would first copy
+    // the whole 3N x N matrix.
+    direct + solver.velocity_matrix().tr_mul(&velocity_cotangent)
 }
 
 /// Selected circulation gradients, with unselected vectors left at zero.
@@ -454,7 +480,7 @@ pub fn force_induced_velocity_gradient(
         .enumerate()
         .map(|(index, vortex)| {
             let line = vortex.bound_vortex_right - vortex.bound_vortex_left;
-            let arm = mesh.force_point(vortex) - reference.moment_reference_point;
+            let arm = vortex.bound_vortex_center - reference.moment_reference_point;
             let combined_seed = force_seed + moment_seed.cross(&arm) / reference.chord;
             2.0 * solution.circulation[index] / reference.area * line.cross(&combined_seed)
         })
@@ -464,10 +490,10 @@ pub fn force_induced_velocity_gradient(
 /// Forward geometry derivative of all six primary coefficients while holding
 /// circulation and induced velocity fixed.
 ///
-/// Endpoint and control-point direction slices must contain exactly one vector
+/// Endpoint and bound-force-point direction slices must contain exactly one vector
 /// per vortex; a mismatch is an error rather than a silent truncation, which
 /// would return a partial derivative indistinguishable from a correct one. The
-/// control-point direction is also the moment-arm direction; callers moving the
+/// bound-force-point direction is also the moment-arm direction; callers moving the
 /// reference point should subtract that direction first.
 pub fn force_geometry_jvp(
     mesh: &VortexLattice,
@@ -476,15 +502,15 @@ pub fn force_geometry_jvp(
     reference: &ReferenceQuantities,
     bound_left_direction: &[Vec3],
     bound_right_direction: &[Vec3],
-    control_point_direction: &[Vec3],
+    bound_center_direction: &[Vec3],
 ) -> Result<[Scalar; 6]> {
     let count = mesh.vortex_count();
     if bound_left_direction.len() != count
         || bound_right_direction.len() != count
-        || control_point_direction.len() != count
+        || bound_center_direction.len() != count
         || solution.circulation.len() != count
     {
-        return Err(PegasusError::InvalidGeometry(
+        return Err(ZephyrError::InvalidGeometry(
             "geometry direction slices must have one entry per vortex".into(),
         ));
     }
@@ -508,15 +534,10 @@ pub fn force_geometry_jvp(
         let panel_force = 2.0 * solution.circulation[index] * velocity.cross(&line);
         let panel_force_direction =
             2.0 * solution.circulation[index] * velocity.cross(&line_direction);
-        let arm = mesh.force_point(vortex) - reference.moment_reference_point;
+        let arm = vortex.bound_vortex_center - reference.moment_reference_point;
         force_derivative += panel_force_direction;
-        moment_derivative += (if mesh.consistent_forces() {
-            0.5 * (bound_left_direction[index] + bound_right_direction[index])
-        } else {
-            control_point_direction[index]
-        })
-        .cross(&panel_force)
-            + arm.cross(&panel_force_direction);
+        moment_derivative +=
+            bound_center_direction[index].cross(&panel_force) + arm.cross(&panel_force_direction);
     }
     force_derivative /= reference.area;
     moment_derivative /= reference.area * reference.chord;
@@ -544,7 +565,8 @@ fn force_and_moment(
             * solution.circulation[index]
             * velocity.cross(&(vortex.bound_vortex_right - vortex.bound_vortex_left));
         force += panel_force;
-        moment += (mesh.force_point(vortex) - reference.moment_reference_point).cross(&panel_force);
+        moment +=
+            (vortex.bound_vortex_center - reference.moment_reference_point).cross(&panel_force);
     }
     (
         force / reference.area,
@@ -574,7 +596,8 @@ fn base_force_and_moment(
             * solution.circulation[index]
             * (freestream + induced).cross(&(vortex.bound_vortex_right - vortex.bound_vortex_left));
         force += panel_force;
-        moment += (mesh.force_point(vortex) - reference.moment_reference_point).cross(&panel_force);
+        moment +=
+            (vortex.bound_vortex_center - reference.moment_reference_point).cross(&panel_force);
     }
     (
         force / reference.area,

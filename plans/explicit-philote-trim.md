@@ -14,7 +14,7 @@ warm starts remain a follow-up capability.
 The formulation follows the residual-based differentiation principle in
 [A Novel Approach to Trimming Geometrically Nonlinearly Deformed Aircraft for
 Gradient-Based Optimization Problems](https://doi.org/10.2514/6.2024-2592),
-particularly Sections II.C and II.D. Here, trim residuals stay inside Pegasus,
+particularly Sections II.C and II.D. Here, trim residuals stay inside Zephyr,
 and the external framework receives an explicit mapping and its derivatives.
 
 ## Scope and public behavior
@@ -218,12 +218,12 @@ initialization and the same local solution branch.
 
 ## External aeroelastic coupling
 
-For each input mesh and set of prescribed external loads, Pegasus returns a
+For each input mesh and set of prescribed external loads, Zephyr returns a
 locally trimmed aerodynamic response. The surrounding framework converges
 structural deformation, load transfer, and other feedback connections using
 these explicit derivatives.
 
-External loads are held fixed during a local Pegasus trim solve. If weight
+External loads are held fixed during a local Zephyr trim solve. If weight
 orientation, propulsion, or other loads depend on solved operating variables,
 the external model must connect those dependencies and converge that feedback.
 Angle of attack must not implicitly stand in for aircraft attitude in a
