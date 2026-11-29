@@ -43,6 +43,7 @@ use crate::solver::{FlightCondition, SolutionState, VortexLattice, VortexLattice
 const INV_2_PI: Scalar = 1.0 / (2.0 * PI);
 
 use super::biot_savart::HorseshoeDerivatives;
+use super::core_radius::SourceCore;
 use super::forces::body_output_cotangent;
 use super::{
     AdjointSolver, AeroOutput, OutputSelection, force_circulation_gradient,
@@ -338,18 +339,7 @@ fn geometry_cotangents(
     // The core radius depends only on the source panel and on whether the
     // target shares its component, so it is evaluated once per source rather
     // than once per pair.
-    let (core_same_component, core_other_component) = mesh
-        .vortices()
-        .iter()
-        .map(|source| {
-            let width = (source.bound_vortex_right.y - source.bound_vortex_left.y)
-                .hypot(source.bound_vortex_right.z - source.bound_vortex_left.z);
-            (
-                0.0001 * width,
-                (0.0001 * source.local_chord).max(0.0001 * width),
-            )
-        })
-        .unzip();
+    let cores = mesh.vortices().iter().map(SourceCore::new).collect();
     let sweep = SweepInputs {
         mesh,
         normals: solver.linearized_normals(),
@@ -362,8 +352,7 @@ fn geometry_cotangents(
         omega,
         pg,
         outputs: outputs.len(),
-        core_same_component,
-        core_other_component,
+        cores,
     };
 
     // Rows are swept in fixed-size chunks whose partial column sums are added
@@ -464,10 +453,8 @@ struct SweepInputs<'a> {
     omega: Vec3,
     pg: Scalar,
     outputs: usize,
-    /// Core radius of each source panel seen from its own component.
-    core_same_component: Vec<Scalar>,
-    /// Core radius of each source panel seen from any other component.
-    core_other_component: Vec<Scalar>,
+    /// Each source panel's core radii and their geometry derivatives.
+    cores: Vec<SourceCore>,
 }
 
 /// One chunk's contribution: exclusive rows, and partial sums over columns.
@@ -478,6 +465,9 @@ struct SweepChunk {
     normal: Vec<Vec<Vec3>>,
     bound_left: Vec<Vec<Vec3>>,
     bound_right: Vec<Vec<Vec3>>,
+    /// Partial sums over rows of each source's strip-chord cotangent, which
+    /// only a chord-branch core radius reaches.
+    local_chord: Vec<Vec<Scalar>>,
 }
 
 impl SweepChunk {
@@ -498,6 +488,9 @@ impl SweepChunk {
             for (column, value) in self.bound_right[index].iter().enumerate() {
                 cotangent.bound_right[column] += value;
             }
+            for (column, value) in self.local_chord[index].iter().enumerate() {
+                cotangent.local_chord[column] += value;
+            }
         }
     }
 }
@@ -515,6 +508,7 @@ fn sweep_row_range(range: (usize, usize), sweep: &SweepInputs<'_>) -> SweepChunk
         normal: vec![vec![Vec3::zeros(); rows]; sweep.outputs],
         bound_left: vec![vec![Vec3::zeros(); count]; sweep.outputs],
         bound_right: vec![vec![Vec3::zeros(); count]; sweep.outputs],
+        local_chord: vec![vec![0.0; count]; sweep.outputs],
     };
 
     let mut active_seeds = Vec::with_capacity(sweep.outputs);
@@ -547,11 +541,12 @@ fn sweep_row_range(range: (usize, usize), sweep: &SweepInputs<'_>) -> SweepChunk
 
         let normal = sweep.normals[row];
         for (column, source) in sweep.mesh.vortices().iter().enumerate() {
-            let core = if source.component_index == target.component_index {
-                sweep.core_same_component[column]
-            } else {
-                sweep.core_other_component[column]
-            };
+            let same_component = source.component_index == target.component_index;
+            let source_core = &sweep.cores[column];
+            let core = source_core.radius(same_component);
+            // The radius moves with the source's width or its strip chord.
+            let core_width = source_core.endpoint_gradient(same_component);
+            let core_chord = source_core.chord_gradient(same_component);
             let gamma = sweep.solution.circulation[column];
 
             // Influence-matrix term: psi^T (dA/dX) Gamma, where the residual
@@ -562,16 +557,22 @@ fn sweep_row_range(range: (usize, usize), sweep: &SweepInputs<'_>) -> SweepChunk
             // velocity itself, which the solver already assembled for the
             // primal.
             if gamma != 0.0 {
-                let (by_bound_left, by_bound_right) = HorseshoeDerivatives::new(
+                let kernel = HorseshoeDerivatives::new(
                     &target.control_point,
                     &source.bound_vortex_left,
                     &source.bound_vortex_right,
                     sweep.pg,
                     core,
                     true,
-                )
-                .endpoint_vjp(&normal);
+                );
+                let (by_bound_left, by_bound_right) = kernel.endpoint_vjp(&normal);
                 let by_control_point = -(by_bound_left + by_bound_right);
+                // The radius is the source's alone, so its term reaches the
+                // source endpoints but not the control point.
+                let by_core = normal.dot(&kernel.core_derivative());
+                let by_bound_left = by_bound_left - by_core * core_width;
+                let by_bound_right = by_bound_right + by_core * core_width;
+                let by_chord = by_core * core_chord;
                 let by_normal = Vec3::new(
                     sweep.velocity_influence[(3 * row, column)],
                     sweep.velocity_influence[(3 * row + 1, column)],
@@ -586,6 +587,7 @@ fn sweep_row_range(range: (usize, usize), sweep: &SweepInputs<'_>) -> SweepChunk
                     chunk.bound_right[index][column] += weight * by_bound_right;
                     chunk.control_point[index][local] += weight * by_control_point;
                     chunk.normal[index][local] += weight * by_normal;
+                    chunk.local_chord[index][column] += weight * by_chord;
                 }
             }
 
@@ -604,21 +606,28 @@ fn sweep_row_range(range: (usize, usize), sweep: &SweepInputs<'_>) -> SweepChunk
                 core,
                 row != column,
             );
+            let core_derivative = kernel.core_derivative();
             if active_seeds.len() <= MAX_SEPARATE_SEEDS {
                 for &index in &active_seeds {
                     let scaled = gamma * sweep.velocity_seeds[index][row];
                     let (by_bound_left, by_bound_right) = kernel.endpoint_vjp(&scaled);
+                    let by_core = scaled.dot(&core_derivative);
                     chunk.bound_center[index][local] -= by_bound_left + by_bound_right;
-                    chunk.bound_left[index][column] += by_bound_left;
-                    chunk.bound_right[index][column] += by_bound_right;
+                    chunk.bound_left[index][column] += by_bound_left - by_core * core_width;
+                    chunk.bound_right[index][column] += by_bound_right + by_core * core_width;
+                    chunk.local_chord[index][column] += by_core * core_chord;
                 }
             } else {
                 let jacobians = kernel.jacobians();
                 for &index in &active_seeds {
                     let scaled = gamma * sweep.velocity_seeds[index][row];
+                    let by_core = scaled.dot(&core_derivative);
                     chunk.bound_center[index][local] += jacobians.field_point.tr_mul(&scaled);
-                    chunk.bound_left[index][column] += jacobians.bound_left.tr_mul(&scaled);
-                    chunk.bound_right[index][column] += jacobians.bound_right.tr_mul(&scaled);
+                    chunk.bound_left[index][column] +=
+                        jacobians.bound_left.tr_mul(&scaled) - by_core * core_width;
+                    chunk.bound_right[index][column] +=
+                        jacobians.bound_right.tr_mul(&scaled) + by_core * core_width;
+                    chunk.local_chord[index][column] += by_core * core_chord;
                 }
             }
         }
