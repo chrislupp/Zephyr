@@ -35,16 +35,15 @@
 //! matrix regardless of how many design variables there are, whereas seeding
 //! forward once per variable multiplies that same pass by their count.
 
-use crate::core::{EPSILON, MatX, PI, Scalar, SymmetryType, Vec3};
+use crate::core::{EPSILON, MatX, Scalar, SymmetryType, Vec3};
 use crate::error::{Result, ZephyrError};
 use crate::geometry::{MeshInput, ReferenceQuantities};
 use crate::solver::{FlightCondition, SolutionState, VortexLattice, VortexLatticeSolver};
 
-const INV_2_PI: Scalar = 1.0 / (2.0 * PI);
-
 use super::biot_savart::HorseshoeDerivatives;
 use super::core_radius::SourceCore;
 use super::forces::body_output_cotangent;
+use super::trefftz::accumulate_trefftz_geometry_vjp;
 use super::{
     AdjointSolver, AeroOutput, OutputSelection, force_circulation_gradient,
     force_induced_velocity_gradient, trefftz_circulation_gradients,
@@ -391,13 +390,17 @@ fn geometry_cotangents(
 
     for (index, output) in outputs.iter().enumerate() {
         if *output == AeroOutput::InducedDrag {
-            trefftz_geometry_cotangents(
+            let cotangent = &mut result[index];
+            accumulate_trefftz_geometry_vjp(
                 mesh,
                 solution,
                 reference.area,
                 0.01,
                 0.1,
-                &mut result[index],
+                [0.0, 0.0, 1.0],
+                &mut cotangent.bound_left,
+                &mut cotangent.bound_right,
+                &mut cotangent.strip_chord,
             );
         } else {
             force_geometry_cotangents(
@@ -708,248 +711,6 @@ fn force_geometry_cotangents(
         cotangent.bound_right[index] += line_cotangent;
         cotangent.bound_left[index] -= line_cotangent;
     }
-}
-
-/// Reverse of the fixed-circulation Trefftz-plane induced-drag sweep.
-///
-/// Mirrors `trefftz_geometry_jvp` term for term; the strip trailing-edge
-/// coordinates and the strip chord (through the core radius) are the only
-/// geometry it sees.
-fn trefftz_geometry_cotangents(
-    mesh: &VortexLattice,
-    solution: &SolutionState,
-    reference_area: Scalar,
-    core_chord_fraction: Scalar,
-    core_width_fraction: Scalar,
-    cotangent: &mut LatticeCotangents,
-) {
-    let strip_count = mesh.strip_count();
-    if !solution.is_valid || strip_count == 0 || reference_area <= 0.0 {
-        return;
-    }
-    let mut gamma = vec![0.0; strip_count];
-    let mut y_left = vec![0.0; strip_count];
-    let mut z_left = vec![0.0; strip_count];
-    let mut y_right = vec![0.0; strip_count];
-    let mut z_right = vec![0.0; strip_count];
-    for (index, strip) in mesh.strips().iter().enumerate() {
-        gamma[index] = solution
-            .circulation
-            .rows(strip.first_vortex_index, strip.num_vortices)
-            .sum();
-        let vortex = &mesh.vortices()[strip.first_vortex_index + strip.num_vortices - 1];
-        y_left[index] = vortex.bound_vortex_left.y;
-        z_left[index] = vortex.bound_vortex_left.z;
-        y_right[index] = vortex.bound_vortex_right.y;
-        z_right[index] = vortex.bound_vortex_right.z;
-    }
-    let y_center = |i: usize| 0.5 * (y_left[i] + y_right[i]);
-    let z_center = |i: usize| 0.5 * (z_left[i] + z_right[i]);
-
-    let mut c_y_left = vec![0.0; strip_count];
-    let mut c_z_left = vec![0.0; strip_count];
-    let mut c_y_right = vec![0.0; strip_count];
-    let mut c_z_right = vec![0.0; strip_count];
-    let mut c_chord = vec![0.0; strip_count];
-
-    for target in 0..strip_count {
-        let dy = y_right[target] - y_left[target];
-        let dz = z_right[target] - z_left[target];
-        if dy.hypot(dz) < EPSILON {
-            continue;
-        }
-
-        // Primal induced velocity at this strip, needed by the width terms.
-        let (mut velocity_y, mut velocity_z) = (0.0, 0.0);
-        for (source, source_gamma) in gamma.iter().enumerate() {
-            let Some(kernel) = trefftz_kernel(
-                mesh,
-                target,
-                source,
-                &y_left,
-                &z_left,
-                &y_right,
-                &z_right,
-                y_center(target),
-                z_center(target),
-                core_chord_fraction,
-                core_width_fraction,
-            ) else {
-                continue;
-            };
-            velocity_y += INV_2_PI
-                * source_gamma
-                * (kernel.dz1 / kernel.radius1 - kernel.dz2 / kernel.radius2);
-            velocity_z += INV_2_PI
-                * source_gamma
-                * (-kernel.dy1 / kernel.radius1 + kernel.dy2 / kernel.radius2);
-        }
-
-        // Explicit width terms: 2 Gamma dy / S and -2 Gamma dz / S carry the
-        // strip width straight into the far-field coefficients.
-        let target_gamma = gamma[target];
-        let by_dz = target_gamma * velocity_y / reference_area;
-        let by_dy = -target_gamma * velocity_z / reference_area;
-        c_z_right[target] += by_dz;
-        c_z_left[target] -= by_dz;
-        c_y_right[target] += by_dy;
-        c_y_left[target] -= by_dy;
-
-        // Reverse of the induced-velocity accumulation.
-        let weight_y = target_gamma * dz / reference_area;
-        let weight_z = -target_gamma * dy / reference_area;
-        for source in 0..strip_count {
-            let Some(kernel) = trefftz_kernel(
-                mesh,
-                target,
-                source,
-                &y_left,
-                &z_left,
-                &y_right,
-                &z_right,
-                y_center(target),
-                z_center(target),
-                core_chord_fraction,
-                core_width_fraction,
-            ) else {
-                continue;
-            };
-            let scale = INV_2_PI * gamma[source];
-            let (radius1, radius2) = (kernel.radius1, kernel.radius2);
-            let mut c_dz1 = scale * weight_y / radius1;
-            let mut c_dy1 = -scale * weight_z / radius1;
-            let mut c_dz2 = -scale * weight_y / radius2;
-            let mut c_dy2 = scale * weight_z / radius2;
-            let c_radius1 =
-                scale * (weight_z * kernel.dy1 - weight_y * kernel.dz1) / (radius1 * radius1);
-            let c_radius2 =
-                scale * (weight_y * kernel.dz2 - weight_z * kernel.dy2) / (radius2 * radius2);
-
-            // radius = sqrt(q^2 + core^4), so dr = (q dq + 0.5 d(core^4)) / r
-            // and dq = 2 (dy d_dy + dz d_dz).
-            let c_q1 = c_radius1 * kernel.q1 / radius1;
-            let c_q2 = c_radius2 * kernel.q2 / radius2;
-            c_dy1 += 2.0 * kernel.dy1 * c_q1;
-            c_dz1 += 2.0 * kernel.dz1 * c_q1;
-            c_dy2 += 2.0 * kernel.dy2 * c_q2;
-            c_dz2 += 2.0 * kernel.dz2 * c_q2;
-
-            let c_core =
-                4.0 * kernel.core.powi(3) * 0.5 * (c_radius1 / radius1 + c_radius2 / radius2);
-            match kernel.core_source {
-                CoreSource::None => {}
-                CoreSource::Chord => c_chord[source] += core_chord_fraction * c_core,
-                CoreSource::Width => {
-                    let source_dy = y_right[source] - y_left[source];
-                    let source_dz = z_right[source] - z_left[source];
-                    let width = source_dy.hypot(source_dz);
-                    if width > 0.0 {
-                        let by_width = core_width_fraction * c_core / width;
-                        c_y_right[source] += by_width * source_dy;
-                        c_y_left[source] -= by_width * source_dy;
-                        c_z_right[source] += by_width * source_dz;
-                        c_z_left[source] -= by_width * source_dz;
-                    }
-                }
-            }
-
-            // The offsets are taken from the target centre to each source
-            // endpoint, so the centre collects half of both.
-            let center_y = 0.5 * (c_dy1 + c_dy2);
-            let center_z = 0.5 * (c_dz1 + c_dz2);
-            c_y_left[target] += center_y;
-            c_y_right[target] += center_y;
-            c_z_left[target] += center_z;
-            c_z_right[target] += center_z;
-            c_y_left[source] -= c_dy1;
-            c_y_right[source] -= c_dy2;
-            c_z_left[source] -= c_dz1;
-            c_z_right[source] -= c_dz2;
-        }
-    }
-
-    for (index, strip) in mesh.strips().iter().enumerate() {
-        let vortex_index = strip.first_vortex_index + strip.num_vortices - 1;
-        cotangent.bound_left[vortex_index].y += c_y_left[index];
-        cotangent.bound_left[vortex_index].z += c_z_left[index];
-        cotangent.bound_right[vortex_index].y += c_y_right[index];
-        cotangent.bound_right[vortex_index].z += c_z_right[index];
-        cotangent.strip_chord[index] += c_chord[index];
-    }
-}
-
-/// Which quantity set the source strip's core radius, so the reverse sweep
-/// sends the sensitivity to the same place the forward one took it from.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum CoreSource {
-    None,
-    Chord,
-    Width,
-}
-
-/// Primal Trefftz-plane geometry shared by the velocity and reverse loops.
-struct TrefftzKernel {
-    dy1: Scalar,
-    dy2: Scalar,
-    dz1: Scalar,
-    dz2: Scalar,
-    q1: Scalar,
-    q2: Scalar,
-    radius1: Scalar,
-    radius2: Scalar,
-    core: Scalar,
-    core_source: CoreSource,
-}
-
-#[allow(clippy::too_many_arguments)]
-fn trefftz_kernel(
-    mesh: &VortexLattice,
-    target: usize,
-    source: usize,
-    y_left: &[Scalar],
-    z_left: &[Scalar],
-    y_right: &[Scalar],
-    z_right: &[Scalar],
-    y_center: Scalar,
-    z_center: Scalar,
-    core_chord_fraction: Scalar,
-    core_width_fraction: Scalar,
-) -> Option<TrefftzKernel> {
-    let target_strip = &mesh.strips()[target];
-    let source_strip = &mesh.strips()[source];
-    let source_width = (y_right[source] - y_left[source]).hypot(z_right[source] - z_left[source]);
-    let (core, core_source) = if target_strip.surface_index == source_strip.surface_index {
-        (0.0, CoreSource::None)
-    } else {
-        let chord = core_chord_fraction * source_strip.chord_center;
-        let width = core_width_fraction * source_width;
-        if chord >= width {
-            (chord, CoreSource::Chord)
-        } else {
-            (width, CoreSource::Width)
-        }
-    };
-    let core_4 = core.powi(4);
-    let dy1 = y_center - y_left[source];
-    let dy2 = y_center - y_right[source];
-    let dz1 = z_center - z_left[source];
-    let dz2 = z_center - z_right[source];
-    let q1 = dy1 * dy1 + dz1 * dz1;
-    let q2 = dy2 * dy2 + dz2 * dz2;
-    let radius1 = (q1 * q1 + core_4).sqrt();
-    let radius2 = (q2 * q2 + core_4).sqrt();
-    (radius1 > EPSILON && radius2 > EPSILON).then_some(TrefftzKernel {
-        dy1,
-        dy2,
-        dz1,
-        dz2,
-        q1,
-        q2,
-        radius1,
-        radius2,
-        core,
-        core_source,
-    })
 }
 
 fn prandtl_glauert_factor(mach: Scalar) -> Scalar {
