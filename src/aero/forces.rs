@@ -288,7 +288,6 @@ impl ForceCalculator {
         }
         let (mut lift, mut side, mut drag) = (0.0, 0.0, 0.0);
         for target in 0..count {
-            let target_strip = &mesh.strips()[target];
             let dy = right[target].y - left[target].y;
             let dz = right[target].z - left[target].z;
             if dy.hypot(dz) < EPSILON {
@@ -299,7 +298,7 @@ impl ForceCalculator {
                 let source_strip = &mesh.strips()[source];
                 let source_width =
                     (right[source].y - left[source].y).hypot(right[source].z - left[source].z);
-                let core = if target_strip.surface_index == source_strip.surface_index {
+                let core = if mesh.strip_component(target) == mesh.strip_component(source) {
                     0.0
                 } else {
                     (self.trefftz_core_chord_fraction * source_strip.chord_center)

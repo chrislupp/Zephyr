@@ -85,7 +85,6 @@ pub fn trefftz_circulation_gradients(
     // strip's unnormalized induced-drag velocity contraction.
     let mut kernel = vec![0.0; strip_count * strip_count];
     for target in 0..strip_count {
-        let target_strip = &mesh.strips()[target];
         let dy = right_yz[target].0 - left_yz[target].0;
         let dz = right_yz[target].1 - left_yz[target].1;
         // `<` rather than `<=`, matching the primal far-field loop. The two
@@ -98,7 +97,7 @@ pub fn trefftz_circulation_gradients(
             let source_strip = &mesh.strips()[source];
             let source_width = (right_yz[source].0 - left_yz[source].0)
                 .hypot(right_yz[source].1 - left_yz[source].1);
-            let core = if target_strip.surface_index == source_strip.surface_index {
+            let core = if mesh.strip_component(target) == mesh.strip_component(source) {
                 0.0
             } else {
                 (core_chord_fraction * source_strip.chord_center)
@@ -214,7 +213,6 @@ pub fn trefftz_geometry_jvp(
     let mut d_side = 0.0;
     let mut d_drag = 0.0;
     for target in 0..strip_count {
-        let target_strip = &mesh.strips()[target];
         let dy = y_right[target] - y_left[target];
         let dz = z_right[target] - z_left[target];
         // Same test as the primal far-field loop in `ForceCalculator`, so the
@@ -245,7 +243,7 @@ pub fn trefftz_geometry_jvp(
             // `max` is differentiable away from the tie; the branch is taken on
             // the values so the rate follows whichever term is active, matching
             // the primal's selection exactly.
-            let (core, d_core) = if target_strip.surface_index == source_strip.surface_index {
+            let (core, d_core) = if mesh.strip_component(target) == mesh.strip_component(source) {
                 (0.0, 0.0)
             } else {
                 let chord = core_chord_fraction * source_strip.chord_center;
@@ -589,10 +587,9 @@ fn trefftz_kernel(
     core_chord_fraction: Scalar,
     core_width_fraction: Scalar,
 ) -> Option<TrefftzKernel> {
-    let target_strip = &mesh.strips()[target];
     let source_strip = &mesh.strips()[source];
     let source_width = (source_right[0] - source_left[0]).hypot(source_right[1] - source_left[1]);
-    let (core, core_source) = if target_strip.surface_index == source_strip.surface_index {
+    let (core, core_source) = if mesh.strip_component(target) == mesh.strip_component(source) {
         (0.0, CoreSource::None)
     } else {
         let chord = core_chord_fraction * source_strip.chord_center;

@@ -31,10 +31,10 @@ the numbers**; a default result is all zeros, which is a plausible-looking lie.
 | Method | Effect |
 | --- | --- |
 | `set_include_induced_velocity(bool)` | include the induced term in the force velocity. Default `true`. |
-| `set_trefftz_core_radius(chord_fraction, width_fraction)` | regularization between strips on **different** surfaces, taking the larger of the two scaled lengths. Defaults: 0.01 of the source chord and 0.1 of the source width. |
+| `set_trefftz_core_radius(chord_fraction, width_fraction)` | regularization between strips of **different** components, taking the larger of the two scaled lengths. Defaults: 0.01 of the source chord and 0.1 of the source width. |
 
-Strips on the same surface see no Trefftz core radius. The cross-surface core is
-what keeps a wing and a closely trailing tail from producing a singular
+Strips of the same component see no Trefftz core radius; a mirrored surface
+belongs to its original's component. The cross-component core is what keeps a wing and a closely trailing tail from producing a singular
 far-field integral.
 
 ## `AerodynamicResults`
