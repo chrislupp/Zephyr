@@ -81,7 +81,7 @@ struct Strip {
     right: Vec3,
     gamma: Scalar,
     panel: usize,
-    surface: usize,
+    component: usize,
     chord: Scalar,
 }
 fn strips(s: &VortexLatticeSolver) -> Vec<Strip> {
@@ -100,7 +100,7 @@ fn strips(s: &VortexLatticeSolver) -> Vec<Strip> {
                     .rows(strip.first_vortex_index, strip.num_vortices)
                     .sum(),
                 panel,
-                surface: strip.surface_index,
+                component: v.component_index,
                 chord: strip.chord_center,
             }
         })
@@ -136,7 +136,9 @@ fn pair(target: &Strip, source: &Strip, image: bool) -> Option<Pair> {
         source.right
     };
     let width = (right.y - left.y).hypot(right.z - left.z);
-    let same = !image && target.surface == source.surface;
+    // A surface and its mirror image, whether stored (full span) or reflected
+    // here (half wing), are one component and interact without a core.
+    let same = target.component == source.component;
     let chord_core = 0.01 * source.chord >= 0.1 * width;
     let core = if same {
         0.0

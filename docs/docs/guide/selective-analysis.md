@@ -128,8 +128,9 @@ rejected because they require an antisymmetric response system.
 The half-wing mode builds only half the panels and factorizes
 `A_same_half + A_reflected_half`. Reflected sources still influence the stored
 half; they are evaluated as images without a second set of unknowns. The source
-component and surface distinctions used by the full solver's core regularization
-are preserved, including the cross-surface Trefftz core for the reflected half.
+component distinctions used by the full solver's core regularization are
+preserved: a reflected image belongs to its original's component, in the
+influence kernel and in the Trefftz plane alike.
 Full-span arrays are reconstructed only when requested.
 
 Coefficients use the supplied **full-aircraft** reference area, chord, and span;

@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Far-field (Trefftz-plane) induced drag of mirrored surfaces. The Trefftz sum
+  applied its cross-surface vortex core between a `y_duplicated` surface and
+  its own mirror image, because the image is a separate surface. Near the root
+  the core, at least 1% of the chord, grows relative to the strip width as the
+  lattice is refined, so `FarFieldInducedDrag` drifted upwards with spanwise
+  refinement: 0.00629 against AVL's 0.00572 for a swept tapered wing on 16 x 128
+  panels per semispan. The core is now keyed on the component, as in the
+  influence builder and AVL's `TPFORC`, so a surface and its mirror image
+  interact without one, and the result matches OptVL's `CDff` to 1 part in
+  10^7. This applies to `ForceCalculator`, `Analysis` in both full and
+  half-wing mode, and every far-field gradient. Distinct surfaces given the
+  same `component_index` now also interact without a Trefftz core. Span
+  efficiency changes with the drag.
+
 ### Added
 
 - `gradients::trefftz_geometry_vjp`, the transpose of `trefftz_geometry_jvp`.
