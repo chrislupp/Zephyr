@@ -1,0 +1,467 @@
+{
+ "code": "vspaero",
+ "version": "VSPAERO v.7.2.2 (OpenVSP 3.54.0)",
+ "notes": "Wall clock of one vspaero -omp 1 process per sample (geometry read, setup, solve, output files). Fixed wake. Adjoint gives node gradients of the six force and moment components.",
+ "machine": {
+  "cpu": "Apple M1 Pro",
+  "cores": "10",
+  "memory_bytes": "17179869184",
+  "os": "macOS-27.0.1-arm64-arm-64bit"
+ },
+ "config": {
+  "wing": {
+   "semispan": 5.0,
+   "root_chord": 1.5,
+   "tip_chord": 0.6,
+   "le_sweep_deg": 25.0,
+   "airfoil": "flat plate (NACA 0012 camber line where an airfoil is required)"
+  },
+  "reference": {
+   "area": 10.5,
+   "chord": 1.1142857142857143,
+   "span": 10.0
+  },
+  "flight": {
+   "alpha_deg": 5.0,
+   "mach": 0.0,
+   "velocity": 50.0,
+   "density": 1.225
+  },
+  "lattices": [
+   [
+    4,
+    8
+   ],
+   [
+    4,
+    16
+   ],
+   [
+    8,
+    16
+   ],
+   [
+    8,
+    32
+   ],
+   [
+    8,
+    64
+   ],
+   [
+    16,
+    64
+   ],
+   [
+    16,
+    128
+   ],
+   [
+    16,
+    256
+   ]
+  ],
+  "timing": {
+   "warmups": 1,
+   "min_repeats": 3,
+   "max_repeats": 15,
+   "target_seconds": 2.0,
+   "single_sample_seconds": 20.0,
+   "stop_ladder_seconds": 120.0
+  }
+ },
+ "records": [
+  {
+   "nc": 4,
+   "ns": 8,
+   "panels": 64,
+   "kind": "function",
+   "times": [
+    0.02332733292132616,
+    0.023383500054478645,
+    0.022691749967634678,
+    0.022511749994009733,
+    0.022685333620756865
+   ],
+   "median": 0.022691749967634678,
+   "tolerance_factor": 1.0,
+   "CL": 0.41707007893,
+   "CDi": 0.005293820734,
+   "CDi_ff": 0.006088805153,
+   "internal_seconds": 0.017534
+  },
+  {
+   "nc": 4,
+   "ns": 16,
+   "panels": 128,
+   "kind": "function",
+   "times": [
+    0.05874883430078626,
+    0.05773720797151327,
+    0.05850287526845932,
+    0.05904587497934699,
+    0.0585210002027452
+   ],
+   "median": 0.0585210002027452,
+   "tolerance_factor": 1.0,
+   "CL": 0.412141809577,
+   "CDi": 0.005419219096,
+   "CDi_ff": 0.006416322384,
+   "internal_seconds": 0.052506
+  },
+  {
+   "nc": 8,
+   "ns": 16,
+   "panels": 256,
+   "kind": "function",
+   "times": [
+    0.09710250003263354,
+    0.103301334194839,
+    0.10339320823550224,
+    0.10006995825096965,
+    0.10297704208642244
+   ],
+   "median": 0.10297704208642244,
+   "tolerance_factor": 1.0,
+   "CL": 0.413569501087,
+   "CDi": 0.005545936816,
+   "CDi_ff": 0.006461685747,
+   "internal_seconds": 0.097132
+  },
+  {
+   "nc": 8,
+   "ns": 32,
+   "panels": 512,
+   "kind": "function",
+   "times": [
+    0.30169070791453123,
+    0.3069378328509629,
+    0.2997834999114275,
+    0.3031221660785377,
+    0.29954733327031136
+   ],
+   "median": 0.30169070791453123,
+   "tolerance_factor": 1.0,
+   "CL": 0.411867208213,
+   "CDi": 0.00573877901,
+   "CDi_ff": 0.006502988488,
+   "internal_seconds": 0.293001
+  },
+  {
+   "nc": 8,
+   "ns": 64,
+   "panels": 1024,
+   "kind": "function",
+   "times": [
+    0.9331810832954943,
+    0.939737125299871,
+    0.9223092920146883
+   ],
+   "median": 0.9331810832954943,
+   "tolerance_factor": 1.0,
+   "CL": 0.410076142366,
+   "CDi": 0.005767545641,
+   "CDi_ff": 0.006830975132,
+   "internal_seconds": 0.914339
+  },
+  {
+   "nc": 16,
+   "ns": 64,
+   "panels": 2048,
+   "kind": "function",
+   "times": [
+    1.5749642923474312,
+    1.568077583797276,
+    1.555851582903415
+   ],
+   "median": 1.568077583797276,
+   "tolerance_factor": 1.0,
+   "CL": 0.401677980886,
+   "CDi": 0.005772547198,
+   "CDi_ff": 0.006462426877,
+   "internal_seconds": 1.546224
+  },
+  {
+   "nc": 16,
+   "ns": 128,
+   "panels": 4096,
+   "kind": "function",
+   "times": [
+    4.805610499810427,
+    4.75803891569376,
+    4.7388522499240935
+   ],
+   "median": 4.75803891569376,
+   "tolerance_factor": 1.0,
+   "CL": 0.406018406183,
+   "CDi": 0.006560912576,
+   "CDi_ff": 0.006709037597,
+   "internal_seconds": 4.723728
+  },
+  {
+   "nc": 16,
+   "ns": 256,
+   "panels": 8192,
+   "kind": "function",
+   "times": [
+    17.47336216736585,
+    17.301983332727104,
+    17.516911250073463
+   ],
+   "median": 17.47336216736585,
+   "tolerance_factor": 1.0,
+   "CL": 0.406884603273,
+   "CDi": 0.007753225288,
+   "CDi_ff": 0.007118152551,
+   "internal_seconds": 17.474469
+  },
+  {
+   "nc": 4,
+   "ns": 8,
+   "panels": 64,
+   "kind": "function_converged",
+   "times": [
+    0.025360625237226486,
+    0.02506537502631545,
+    0.024883999954909086,
+    0.025065334048122168,
+    0.02481608372181654
+   ],
+   "median": 0.025065334048122168,
+   "tolerance_factor": 1e-06,
+   "CL": 0.415897702771,
+   "CDi": 0.005269116565,
+   "CDi_ff": 0.00606474279,
+   "internal_seconds": 0.019537
+  },
+  {
+   "nc": 4,
+   "ns": 16,
+   "panels": 128,
+   "kind": "function_converged",
+   "times": [
+    0.06613712524995208,
+    0.06610054196789861,
+    0.06559966690838337,
+    0.0659610410220921,
+    0.06525825010612607
+   ],
+   "median": 0.0659610410220921,
+   "tolerance_factor": 1e-06,
+   "CL": 0.409920508379,
+   "CDi": 0.005338252737,
+   "CDi_ff": 0.00633587013,
+   "internal_seconds": 0.05977
+  },
+  {
+   "nc": 8,
+   "ns": 16,
+   "panels": 256,
+   "kind": "function_converged",
+   "times": [
+    0.1134541667997837,
+    0.11435824958607554,
+    0.11426762491464615,
+    0.11387083306908607,
+    0.1133352080360055
+   ],
+   "median": 0.11387083306908607,
+   "tolerance_factor": 1e-06,
+   "CL": 0.411412347586,
+   "CDi": 0.005448441258,
+   "CDi_ff": 0.006386652701,
+   "internal_seconds": 0.107647
+  },
+  {
+   "nc": 8,
+   "ns": 32,
+   "panels": 512,
+   "kind": "function_converged",
+   "times": [
+    0.3398604588583112,
+    0.34608545806258917,
+    0.3442536252550781,
+    0.34111304115504026,
+    0.3383706668391824
+   ],
+   "median": 0.34111304115504026,
+   "tolerance_factor": 1e-06,
+   "CL": 0.410286243469,
+   "CDi": 0.005652150713,
+   "CDi_ff": 0.006436653377,
+   "internal_seconds": 0.331719
+  },
+  {
+   "nc": 8,
+   "ns": 64,
+   "panels": 1024,
+   "kind": "function_converged",
+   "times": [
+    1.1277043339796364,
+    1.126311041880399,
+    1.12383604189381
+   ],
+   "median": 1.126311041880399,
+   "tolerance_factor": 1e-06,
+   "CL": 0.410136968553,
+   "CDi": 0.005764649059,
+   "CDi_ff": 0.006834790704,
+   "internal_seconds": 1.11549
+  },
+  {
+   "nc": 16,
+   "ns": 64,
+   "panels": 2048,
+   "kind": "function_converged",
+   "times": [
+    2.1204492920078337,
+    2.1220622090622783,
+    2.171294125262648
+   ],
+   "median": 2.1220622090622783,
+   "tolerance_factor": 1e-06,
+   "CL": 0.408735384308,
+   "CDi": 0.005966673721,
+   "CDi_ff": 0.006779993681,
+   "internal_seconds": 2.161395
+  },
+  {
+   "nc": 16,
+   "ns": 128,
+   "panels": 4096,
+   "kind": "function_converged",
+   "times": [
+    7.218029041774571,
+    7.156301042065024,
+    7.235745584126562
+   ],
+   "median": 7.218029041774571,
+   "tolerance_factor": 1e-06,
+   "CL": 0.408317879171,
+   "CDi": 0.006613018309,
+   "CDi_ff": 0.006808653275,
+   "internal_seconds": 7.165586
+  },
+  {
+   "nc": 16,
+   "ns": 256,
+   "panels": 8192,
+   "kind": "function_converged",
+   "times": [
+    27.364971874747425
+   ],
+   "median": 27.364971874747425,
+   "tolerance_factor": 1e-06,
+   "CL": 0.407306139246,
+   "CDi": 0.007749277515,
+   "CDi_ff": 0.007163417736,
+   "internal_seconds": 27.321661
+  },
+  {
+   "nc": 4,
+   "ns": 8,
+   "panels": 64,
+   "kind": "gradient",
+   "times": [
+    1.9748666249215603,
+    1.995106500107795,
+    1.9823281671851873
+   ],
+   "median": 1.9823281671851873,
+   "tolerance_factor": 1e-06,
+   "CL": 0.415897702771,
+   "CDi": 0.005269116565,
+   "CDi_ff": 0.00606474279,
+   "internal_seconds": 1.976562,
+   "gradients": {
+    "dF/dnodes": {
+     "n": 1530
+    }
+   }
+  },
+  {
+   "nc": 4,
+   "ns": 16,
+   "panels": 128,
+   "kind": "gradient",
+   "times": [
+    8.473810041788965,
+    8.469049625098705,
+    8.490917291957885
+   ],
+   "median": 8.473810041788965,
+   "tolerance_factor": 1e-06,
+   "CL": 0.409920508379,
+   "CDi": 0.005338252737,
+   "CDi_ff": 0.00633587013,
+   "internal_seconds": 8.484866,
+   "gradients": {
+    "dF/dnodes": {
+     "n": 2970
+    }
+   }
+  },
+  {
+   "nc": 8,
+   "ns": 16,
+   "panels": 256,
+   "kind": "gradient",
+   "times": [
+    10.55529687507078,
+    10.718498582951725,
+    10.57558958278969
+   ],
+   "median": 10.57558958278969,
+   "tolerance_factor": 1e-06,
+   "CL": 0.411412347586,
+   "CDi": 0.005448441258,
+   "CDi_ff": 0.006386652701,
+   "internal_seconds": 10.568769,
+   "gradients": {
+    "dF/dnodes": {
+     "n": 5346
+    }
+   }
+  },
+  {
+   "nc": 8,
+   "ns": 32,
+   "panels": 512,
+   "kind": "gradient",
+   "times": [
+    48.85546695906669
+   ],
+   "median": 48.85546695906669,
+   "tolerance_factor": 1e-06,
+   "CL": 0.410286243469,
+   "CDi": 0.005652150713,
+   "CDi_ff": 0.006436653377,
+   "internal_seconds": 48.848561,
+   "gradients": {
+    "dF/dnodes": {
+     "n": 10530
+    }
+   }
+  },
+  {
+   "nc": 8,
+   "ns": 64,
+   "panels": 1024,
+   "kind": "gradient",
+   "times": [
+    550.318712583743
+   ],
+   "median": 550.318712583743,
+   "tolerance_factor": 1e-06,
+   "CL": 0.410136968553,
+   "CDi": 0.005764649059,
+   "CDi_ff": 0.006834790704,
+   "internal_seconds": 550.308555,
+   "gradients": {
+    "dF/dnodes": {
+     "n": 20898
+    }
+   }
+  }
+ ]
+}

@@ -25,6 +25,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A Verification & Validation section in the documentation with a
+  performance benchmark: run times of function evaluations and gradients for
+  AVL, OptVL, OpenAeroStruct, VortexLattice.jl, VSPAERO, DUST and Zephyr on one
+  wing at lattice sizes from 64 to 8192 panels. The harness, inputs and raw
+  timings are in `benchmarks/solver-comparison`.
 - `gradients::trefftz_geometry_vjp`, the transpose of `trefftz_geometry_jvp`.
   For a weighted sum of far-field lift, side force and induced drag at fixed
   circulation, it returns the cotangents of every trailing-edge bound-vortex
