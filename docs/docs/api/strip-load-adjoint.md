@@ -83,4 +83,57 @@ approximations:
 - **No section drag polars.** A viscous strip's drag depends on its own lift
   coefficient and therefore on the strip area; those tangents do not exist yet.
 
+## Profile drag (`bora` feature)
+
+With the `bora` feature, a lift-matched profile drag from
+[`zephyr_vlm::viscous`](https://docs.rs/zephyr-vlm/latest/zephyr_vlm/viscous/)
+can be attached to the strips. Every pullback above then differentiates the
+strip loads **plus** that drag, acting at each strip's quarter chord.
+
+```rust
+use zephyr_vlm::viscous::{
+    LiftMapping, ModelSize, NeuralFoil, ProfileDrag, ProfileInput, strip_corners,
+};
+
+let model = NeuralFoil::new(ModelSize::Small)?;
+let adjoint = StripLoadAdjoint::new(solver, condition, &moment_points)?;
+let profiles = strip_corners(mesh)
+    .into_iter()
+    .zip(adjoint.strip_forces())
+    .map(|(corners, inviscid_force)| {
+        let input = ProfileInput {
+            airfoil: section, // a `viscous::AeroInput`: Kulfan weights, transition
+            corners,
+            inviscid_force,
+            normal_sign: 1.0,
+            speed: 35.0,                 // m/s
+            kinematic_viscosity: 1.5e-5, // m²/s
+            minimum_confidence: 0.5,
+            lift_mapping: LiftMapping::Matched,
+        };
+        ProfileDrag::evaluate(&model, &input, condition).map(Some)
+    })
+    .collect::<zephyr_vlm::Result<Vec<_>>>()?;
+let adjoint = adjoint.with_profiles(profiles)?;
+```
+
+| Method | Returns |
+| --- | --- |
+| `strip_forces()` | each strip's inviscid resultant force, the lift a profile is matched to |
+| `with_profiles(profiles)` | the adjoint with one `Option<ProfileDrag>` per strip attached |
+| `profile_cotangents(&seeds)` | per seed and strip, the `ProfilePullback`: airspeed, viscosity and Bora's airfoil inputs (Kulfan weights) |
+
+Bora supplies only the profile drag, read at the incidence that reproduces the
+strip's own lift coefficient, so lift and camber are not counted twice. It is an
+attached-flow correction: a lift the attached branch cannot reach, or a
+prediction below `minimum_confidence`, is an error rather than a clipped value.
+`LiftMapping::Linear` inverts a straight lift line instead, so an aircraft lift
+limit can be imposed independently of NeuralFoil.
+
+`strip_corners(mesh)` gives every strip's corners in lattice order, mirrored
+halves of `y_duplicated` surfaces included, with `normal_sign = 1.0` correct on
+both. `with_profiles` rejects corners that are not the solved lattice's, a count
+that does not match the strips, and nonzero angular rates, which the profile
+drag does not model.
+
 [`StripLoadAdjoint` rustdoc](https://docs.rs/zephyr-vlm/latest/zephyr_vlm/gradients/struct.StripLoadAdjoint.html)

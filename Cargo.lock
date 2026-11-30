@@ -155,6 +155,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b588b76d00fde79687d7646a9b5bdf3cc0f655e0bbd080335a95d7e96f3587da"
 
 [[package]]
+name = "bora-foil"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8addd46808b8dd2396c985c461c3126072208db0815047042fa6be40b9a8573a"
+dependencies = [
+ "hdf5-pure",
+ "thiserror 2.0.19",
+]
+
+[[package]]
 name = "bumpalo"
 version = "3.20.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -765,6 +775,16 @@ name = "hashbrown"
 version = "0.17.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ed5909b6e89a2db4456e54cd5f673791d7eca6732202bbf2a9cc504fe2f9b84a"
+
+[[package]]
+name = "hdf5-pure"
+version = "0.46.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bc897f76ef988d5330c01d57da559e5f68cce54695e62599860b2c39432509a8"
+dependencies = [
+ "byteorder",
+ "flate2",
+]
 
 [[package]]
 name = "heck"
@@ -2360,6 +2380,7 @@ version = "0.6.0"
 dependencies = [
  "approx",
  "async-trait",
+ "bora-foil",
  "criterion",
  "faer",
  "nalgebra",

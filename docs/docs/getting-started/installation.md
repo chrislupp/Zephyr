@@ -29,6 +29,7 @@ system VTK or BLAS to locate. The source forbids `unsafe`.
 | `vtk` | on | VTK XML export through the pure-Rust `vtkio` crate |
 | `parallel` | off | Multithreaded influence assembly and geometry reverse sweeps, through `rayon` |
 | `philote` | off | Philote-MDO gRPC disciplines, pulling in `tonic` and a `tokio` runtime |
+| `bora` | off | Lift-matched strip profile drag from the `bora-foil` crate (NeuralFoil with analytic gradients), with adjoints |
 
 A minimal build drops `vtkio`:
 
@@ -55,6 +56,16 @@ serial either way.
 
 ```bash
 cargo add zephyr-vlm --features parallel
+```
+
+`bora` is off by default as well. It adds the `zephyr_vlm::viscous` module,
+which reads each strip's profile drag from
+[`bora-foil`](https://crates.io/crates/bora-foil) at the strip's own lift
+coefficient, and lets `StripLoadAdjoint` carry it. The network weights and HDF5
+reader it brings are not needed by the inviscid solver.
+
+```bash
+cargo add zephyr-vlm --features bora
 ```
 
 ## Following unreleased work

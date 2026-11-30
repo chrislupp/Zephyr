@@ -53,6 +53,8 @@ pub use calculator::{
     AeroGradients, ControlGradient, FullGradients, GeometryGradients, GeometryVariable,
     GradientCalculator, MeshNodeGradients, SectionGeometryGradients, SurfaceMeshNodeGradients,
 };
+#[cfg(feature = "bora")]
+pub use coupled::ProfileCotangents;
 pub use coupled::{MeshNodeCotangent, StripLoadAdjoint, StripLoadCotangent};
 pub use forces::{
     ForceCoefficientGradients, force_alpha_gradient, force_beta_gradient,

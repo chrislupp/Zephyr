@@ -138,6 +138,9 @@ errors rather than silent approximations:
   rejected. Duplicate the wing with `y_duplicated` instead.
 - **No section drag polars.** A viscous strip's drag depends on its own lift
   coefficient and therefore on the strip area; those tangents do not exist yet.
+  With the `bora` feature, lift-matched Bora profile drag can be attached
+  instead, and its tangents are carried; see
+  [StripLoadAdjoint](../api/strip-load-adjoint.md#profile-drag-bora-feature).
 
 Control cotangents include the induced velocity and use the solved, deflected
 AIC, so they are valid at nonzero deflection.
