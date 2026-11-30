@@ -162,7 +162,9 @@ CSV-emitting program, mirroring the legacy harness iteration for iteration: one
 untimed warm-up, then fifty timed repetitions, with mesh construction outside
 the timed region.
 
-Measure your own case. This project publishes no timing claims.
+Measure your own case. For run times against other vortex-lattice codes on one
+reference wing, and how they were measured, see
+[Verification & Validation: Performance](../verification/performance.mdx).
 
 ## Build settings
 
