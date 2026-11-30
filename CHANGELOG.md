@@ -24,12 +24,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   instead, so an aircraft lift limit can be imposed independently of
   NeuralFoil. Unreachable lift and low-confidence predictions are errors; this
   is an attached-flow correction, not a stall model.
-  `StripLoadAdjoint::with_profiles` attaches the drag to the coupled adjoint,
+  `StripLoadAdjoint::with_profiles` attaches the drag to the strip-load adjoint,
   and its node, flight-angle, control and moment-point pullbacks then include
   it; `profile_cotangents` returns the airspeed, viscosity and Kulfan (CST)
   weight cotangents. `viscous::strip_corners` gives each strip's corners,
-  `y_duplicated` halves included. A `cst_stall` example estimates
-  first-section stall on a finite wing with CST sections.
+  `y_duplicated` halves included.
 
 ## [0.6.0] - 2026-11-29
 
