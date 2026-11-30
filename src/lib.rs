@@ -48,6 +48,8 @@ pub mod philote;
 pub mod solver;
 pub mod trim;
 pub mod utils;
+#[cfg(feature = "bora")]
+pub mod viscous;
 pub mod visualization;
 
 pub use error::{ParseLocation, Result, ZephyrError};

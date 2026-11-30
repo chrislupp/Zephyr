@@ -15,6 +15,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   endpoint and strip chord in one call, as a `TrefftzGeometryCotangent`. The
   forward product needs one call per direction. The mesh-node induced-drag
   gradient now runs on the same sweep, so the two cannot drift apart.
+- An opt-in `bora` feature, off by default, with lift-matched strip profile
+  drag from the [`bora-foil`](https://crates.io/crates/bora-foil) crate, a port
+  of NeuralFoil with analytic gradients. `viscous::ProfileDrag` reads each
+  strip's section drag at the incidence that reproduces its own lift
+  coefficient, so lift is not counted twice, and acts at the physical quarter
+  chord over the strip area. `LiftMapping::Linear` inverts a straight lift line
+  instead, so an aircraft lift limit can be imposed independently of
+  NeuralFoil. Unreachable lift and low-confidence predictions are errors; this
+  is an attached-flow correction, not a stall model.
+  `StripLoadAdjoint::with_profiles` attaches the drag to the strip-load adjoint,
+  and its node, flight-angle, control and moment-point pullbacks then include
+  it; `profile_cotangents` returns the airspeed, viscosity and Kulfan (CST)
+  weight cotangents. `viscous::strip_corners` gives each strip's corners,
+  `y_duplicated` halves included.
 
 ## [0.6.0] - 2026-11-29
 

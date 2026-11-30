@@ -45,6 +45,11 @@ parallel = ["dep:rayon"]
 # for coupled aeroelastic Jacobians. Off by default: it adds public API that is
 # opt-in, and pulls in no dependencies.
 geometry-products = []
+# Lift-matched strip profile drag from Bora, a Rust port of NeuralFoil with
+# analytic gradients (`viscous` module), and its pullbacks through
+# `StripLoadAdjoint`. Off by default: it pulls in the network weights and an
+# HDF5 reader the inviscid solver does not need.
+bora = ["dep:bora-foil"]
 # Exposes the solver as Philote-MDO gRPC disciplines. Off by default: it pulls
 # in an async runtime and a gRPC stack, which the library itself does not need
 # and which would otherwise burden every consumer of the core crate.
@@ -58,6 +63,7 @@ philote = [
 ]
 
 [dependencies]
+bora-foil = { version = "0.4.0", optional = true }
 faer = { version = "0.24.4", default-features = false, features = ["std", "linalg"] }
 nalgebra = "0.35.0"
 num-complex = "0.4.6"
