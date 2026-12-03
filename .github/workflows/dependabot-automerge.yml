@@ -1,0 +1,56 @@
+name: Dependabot auto-merge
+
+# Merges Dependabot's minor and patch updates to the docs site into `develop`
+# once branch protection's required checks (`format`, `build`, `docs`) pass.
+# Major bumps and anything outside `/docs` are left for a person.
+
+on:
+  pull_request:
+    branches: [develop]
+  # Branch protection requires pull requests to be up to date with `develop`,
+  # and auto-merge does not update a branch by itself. A Dependabot pull request
+  # that falls behind would wait forever, so ask Dependabot to rebase it daily.
+  # The rebase has to come from Dependabot, not from this workflow's token:
+  # a push made with GITHUB_TOKEN would not start the required checks.
+  schedule:
+    - cron: "30 6 * * *"
+  workflow_dispatch:
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  enable:
+    if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-24.04
+    steps:
+      - id: metadata
+        uses: dependabot/fetch-metadata@v2
+      - name: Enable auto-merge for minor and patch docs updates
+        if: >-
+          steps.metadata.outputs.package-ecosystem == 'npm_and_yarn' &&
+          steps.metadata.outputs.directory == '/docs' &&
+          steps.metadata.outputs.update-type != 'version-update:semver-major'
+        run: gh pr merge --auto --merge "$PR_URL"
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  rebase-behind:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Ask Dependabot to rebase auto-merge pull requests behind develop
+        run: |
+          gh pr list --repo "$GITHUB_REPOSITORY" --base develop --author 'app/dependabot' \
+            --json number,mergeStateStatus,autoMergeRequest \
+            --jq '.[] | select(.autoMergeRequest != null and .mergeStateStatus == "BEHIND") | .number' |
+          while read -r number; do
+            gh pr comment "$number" --repo "$GITHUB_REPOSITORY" --body '@dependabot rebase'
+          done
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
