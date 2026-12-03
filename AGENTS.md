@@ -60,8 +60,17 @@ consumers who do not want MDO transport.
 
 Feature work targets `develop`; only release pull requests (`develop` into
 `main`) target `main`. Both branches are protected: they need the `format` and
-`build` checks and refuse force-pushes and deletion, but need no reviewer — the
-project has a single maintainer. Merged branches are deleted automatically.
+`build` checks (`develop` also needs `docs`, the Docusaurus build) and refuse
+force-pushes and deletion, but need no reviewer — the project has a single
+maintainer. Merged branches are deleted automatically.
+
+Dependabot (`.github/dependabot.yml`) opens npm updates for `docs/` against
+`develop`. `dependabot-automerge.yml` merges minor and patch bumps once the
+required checks pass; major bumps wait for review. Security updates are left
+off because Dependabot can only open them against `main`. When a vulnerable
+transitive package is pinned by Docusaurus, patch it with an entry in the
+`overrides` field of `docs/package.json`, and remove that entry once Docusaurus
+ships the fix itself.
 
 Label every pull request when you open it. A pull request into `develop` takes
 the labels that describe its change, one or more of:
