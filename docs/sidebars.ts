@@ -34,6 +34,11 @@ const sidebars: SidebarsConfig = {
         },
         {
             type: "category",
+            label: "Verification & Validation",
+            items: ["verification/performance"],
+        },
+        {
+            type: "category",
             label: "Examples",
             items: [
                 "examples/basic-analysis",

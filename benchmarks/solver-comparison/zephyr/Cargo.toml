@@ -1,0 +1,13 @@
+[package]
+name = "zephyr-solver-comparison"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+zephyr-vlm = { path = "../../..", default-features = false }
+
+[profile.release]
+lto = "fat"
+codegen-units = 1

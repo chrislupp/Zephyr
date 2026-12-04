@@ -34,9 +34,9 @@ env:
   CARGO_PROFILE_RELEASE_DEBUG: "0"
 
 jobs:
-  # `format` and `build` are the two contexts `develop`'s branch protection
-  # requires. The names are inherited from the C++ workflow and are kept
-  # verbatim so the required checks keep reporting; `build` runs the test
+  # `format`, `build` and `docs` are the contexts `develop`'s branch protection
+  # requires. `format` and `build` are inherited from the C++ workflow and are
+  # kept verbatim so the required checks keep reporting; `build` runs the test
   # suite despite the name.
   format:
     runs-on: ubuntu-24.04
@@ -62,6 +62,27 @@ jobs:
           toolchain: 1.93.1
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --all-features
+
+  # Builds the Docusaurus site on every pull request. `docs.yml` builds it only
+  # after a push to `develop`, too late to stop a dependency bump that breaks
+  # it, and Dependabot's docs updates merge on their own once this passes. It
+  # runs without a path filter because a required check that never reports
+  # would block every pull request.
+  docs:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: docs/package-lock.json
+      - run: npm ci
+        working-directory: docs
+      - run: npm run typecheck
+        working-directory: docs
+      - run: npm run build
+        working-directory: docs
 
   parallel-feature:
     runs-on: ubuntu-24.04

@@ -1,0 +1,62 @@
+{
+  "wing": {
+    "semispan": 5.0,
+    "root_chord": 1.5,
+    "tip_chord": 0.6,
+    "le_sweep_deg": 25.0,
+    "airfoil": "flat plate (NACA 0012 camber line where an airfoil is required)"
+  },
+  "reference": {
+    "area": 10.5,
+    "chord": 1.1142857142857143,
+    "span": 10.0
+  },
+  "flight": {
+    "alpha_deg": 5.0,
+    "mach": 0.0,
+    "velocity": 50.0,
+    "density": 1.225
+  },
+  "lattices": [
+    [
+      4,
+      8
+    ],
+    [
+      4,
+      16
+    ],
+    [
+      8,
+      16
+    ],
+    [
+      8,
+      32
+    ],
+    [
+      8,
+      64
+    ],
+    [
+      16,
+      64
+    ],
+    [
+      16,
+      128
+    ],
+    [
+      16,
+      256
+    ]
+  ],
+  "timing": {
+    "warmups": 1,
+    "min_repeats": 3,
+    "max_repeats": 15,
+    "target_seconds": 2.0,
+    "single_sample_seconds": 20.0,
+    "stop_ladder_seconds": 120.0
+  }
+}

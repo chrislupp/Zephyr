@@ -54,6 +54,13 @@ use super::core_radius::SourceCore;
 use super::geometry_adjoint::{normalized_direction, reflected_direction};
 use super::{AdjointSolver, TotalDerivative};
 
+#[cfg(feature = "bora")]
+use crate::viscous::{ProfileDrag, ProfilePullback};
+
+/// Per functional, per strip, the profile-drag pullback of a strip that has one.
+#[cfg(feature = "bora")]
+pub type ProfileCotangents = Vec<Vec<Option<ProfilePullback>>>;
+
 /// One linear functional of a lattice's strip loads.
 ///
 /// The two vectors are the cotangents of each strip's resultant force and of
@@ -137,6 +144,9 @@ impl LatticeCotangents {
 /// this module does not represent, and returning a
 /// derivative that silently omits one is worse than refusing. Mirror a wing
 /// explicitly rather than through a symmetry plane.
+///
+/// With the `bora` feature, [`with_profiles`](Self::with_profiles) attaches
+/// lift-matched profile drag to the strips instead, whose paths it does carry.
 pub struct StripLoadAdjoint<'a> {
     solver: &'a VortexLatticeSolver,
     condition: &'a FlightCondition,
@@ -147,6 +157,9 @@ pub struct StripLoadAdjoint<'a> {
     /// Kutta–Joukowski force on each panel.
     panel_force: Vec<Vec3>,
     prandtl_glauert: Scalar,
+    /// Profile drag on each strip, empty when none is attached.
+    #[cfg(feature = "bora")]
+    profiles: Vec<Option<ProfileDrag>>,
 }
 
 impl<'a> StripLoadAdjoint<'a> {
@@ -230,7 +243,192 @@ impl<'a> StripLoadAdjoint<'a> {
             velocity,
             panel_force,
             prandtl_glauert: prandtl_glauert_factor(solver.current_mach()),
+            #[cfg(feature = "bora")]
+            profiles: Vec::new(),
         })
+    }
+
+    /// Each strip's inviscid resultant force, the raw Kutta–Joukowski sum of
+    /// its panel forces divided by dynamic pressure.
+    ///
+    /// Available with the `bora` feature. This is the
+    /// [`ProfileInput::inviscid_force`](crate::viscous::ProfileInput::inviscid_force)
+    /// each strip's profile drag is matched to.
+    #[cfg(feature = "bora")]
+    #[must_use]
+    pub fn strip_forces(&self) -> Vec<Vec3> {
+        self.resultant_forces()
+    }
+
+    /// Attaches lift-matched profile drag, one entry per strip, evaluated at
+    /// this adjoint's solution and flight condition.
+    ///
+    /// Available with the `bora` feature. Every pullback then differentiates
+    /// the strip loads *plus* the profile drag, acting at each strip's quarter
+    /// chord: through the strip geometry, the inviscid lift the drag is matched
+    /// to (and so the circulation), the flight angles and the controls. A
+    /// `None` strip carries no profile drag.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ZephyrError::InvalidGeometry`] when the count does not match
+    /// the strips, the lattice was not built from a [`MeshInput`], or a
+    /// profile's corners are not that strip's mesh nodes as
+    /// [`strip_corners`](crate::viscous::strip_corners) gives them; and
+    /// [`ZephyrError::InvalidFlightCondition`] when the flight condition has
+    /// nonzero angular rates, which the profile drag does not model.
+    #[cfg(feature = "bora")]
+    pub fn with_profiles(mut self, profiles: Vec<Option<ProfileDrag>>) -> Result<Self> {
+        if profiles.len() != self.mesh().strip_count() {
+            return Err(ZephyrError::InvalidGeometry(format!(
+                "{} profile-drag entries for {} strips",
+                profiles.len(),
+                self.mesh().strip_count()
+            )));
+        }
+        if self.condition.roll_rate != 0.0
+            || self.condition.pitch_rate != 0.0
+            || self.condition.yaw_rate != 0.0
+        {
+            return Err(ZephyrError::InvalidFlightCondition(
+                "profile-drag adjoints require zero angular rates".into(),
+            ));
+        }
+        let input = self.mesh().mesh_input().ok_or_else(|| {
+            ZephyrError::InvalidGeometry(
+                "profile-drag adjoints require a lattice built from a mesh input".into(),
+            )
+        })?;
+        let corners = crate::viscous::strip_corners(input);
+        let matches = corners.len() == profiles.len()
+            && profiles.iter().zip(&corners).all(|(profile, corners)| {
+                profile.as_ref().is_none_or(|profile| {
+                    profile
+                        .corners()
+                        .iter()
+                        .zip(corners)
+                        .all(|(a, b)| (a - b).norm() <= 1e-12 * (1.0 + b.norm()))
+                })
+            });
+        if !matches {
+            return Err(ZephyrError::InvalidGeometry(
+                "profile-drag corners do not match the solved lattice's strips".into(),
+            ));
+        }
+        self.profiles = profiles;
+        Ok(self)
+    }
+
+    /// The profile-drag pullback of every strip, one row per functional.
+    ///
+    /// Available with the `bora` feature. Every other pullback already folds
+    /// these in; this exposes the parameters the lattice has no notion of —
+    /// airspeed, viscosity and Bora's airfoil inputs, such as the Kulfan (CST)
+    /// weights — for a caller to chain itself. Needs no solve. Empty rows when
+    /// no profiles are attached.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ZephyrError::InvalidGeometry`] if a cotangent's length does
+    /// not match the strip count.
+    #[cfg(feature = "bora")]
+    pub fn profile_cotangents(&self, columns: &[StripLoadCotangent]) -> Result<ProfileCotangents> {
+        self.check_columns(columns)?;
+        Ok(self.profile_pullbacks(columns).map_or_else(
+            || vec![Vec::new(); columns.len()],
+            |(_, pullbacks)| pullbacks,
+        ))
+    }
+
+    /// The raw seeds the inviscid adjoint must carry, and each strip's
+    /// pullback, or `None` when no profiles are attached.
+    ///
+    /// A profile's drag reads the strip's inviscid force through its lift
+    /// coefficient, so its pullback adds a seed on that force; everything
+    /// downstream of the inviscid loads then carries it unchanged.
+    #[cfg(feature = "bora")]
+    fn profile_pullbacks(
+        &self,
+        columns: &[StripLoadCotangent],
+    ) -> Option<(Vec<StripLoadCotangent>, ProfileCotangents)> {
+        if self.profiles.is_empty() {
+            return None;
+        }
+        let mut raw = columns.to_vec();
+        let pullbacks = raw
+            .iter_mut()
+            .map(|column| {
+                self.profiles
+                    .iter()
+                    .enumerate()
+                    .map(|(strip, profile)| {
+                        let pullback = profile.as_ref()?.pullback(
+                            column.force[strip],
+                            column.moment[strip],
+                            self.moment_points[strip],
+                        );
+                        column.force[strip] += pullback.inviscid_force;
+                        Some(pullback)
+                    })
+                    .collect()
+            })
+            .collect();
+        Some((raw, pullbacks))
+    }
+
+    /// Scatters the profiles' corner cotangents onto the mesh nodes.
+    #[cfg(feature = "bora")]
+    fn add_profile_nodes(
+        input: &MeshInput,
+        pullbacks: Option<ProfileCotangents>,
+        mut result: Vec<MeshNodeCotangent>,
+    ) -> Vec<MeshNodeCotangent> {
+        let Some(pullbacks) = pullbacks else {
+            return result;
+        };
+        let strips = crate::viscous::strip_nodes(input);
+        for (out, row) in result.iter_mut().zip(pullbacks) {
+            for (strip, pullback) in strips.iter().zip(row) {
+                let Some(pullback) = pullback else { continue };
+                for (&node, corner) in strip.nodes.iter().zip(pullback.corners) {
+                    out.surfaces[strip.surface][node] += if strip.mirrored {
+                        reflected_direction(corner)
+                    } else {
+                        corner
+                    };
+                }
+            }
+        }
+        result
+    }
+
+    /// Rejects cotangents whose length does not match the strip count.
+    fn check_columns(&self, columns: &[StripLoadCotangent]) -> Result<()> {
+        let count = self.mesh().strip_count();
+        if columns
+            .iter()
+            .any(|column| column.force.len() != count || column.moment.len() != count)
+        {
+            return Err(ZephyrError::InvalidGeometry(
+                "strip load cotangent length does not match the solved lattice".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    /// Each strip's resultant Kutta–Joukowski force.
+    #[cfg(any(feature = "bora", feature = "geometry-products"))]
+    fn resultant_forces(&self) -> Vec<Vec3> {
+        self.mesh()
+            .strips()
+            .iter()
+            .map(|strip| {
+                self.panel_force
+                    [strip.first_vortex_index..strip.first_vortex_index + strip.num_vortices]
+                    .iter()
+                    .sum()
+            })
+            .collect()
     }
 
     /// The lattice the adjoint was built against.
@@ -266,17 +464,14 @@ impl<'a> StripLoadAdjoint<'a> {
             ));
         }
         let mesh = self.mesh();
-        for column in columns {
-            if column.force.len() != mesh.strip_count() || column.moment.len() != mesh.strip_count()
-            {
-                return Err(ZephyrError::InvalidGeometry(
-                    "strip load cotangent length does not match the solved lattice".into(),
-                ));
-            }
-        }
+        self.check_columns(columns)?;
         if columns.is_empty() {
             return Ok(Vec::new());
         }
+        #[cfg(feature = "bora")]
+        let (raw, pullbacks) = self.profile_pullbacks(columns).unzip();
+        #[cfg(feature = "bora")]
+        let columns = raw.as_deref().unwrap_or(columns);
 
         let (panel_seed, velocity_seed) = self.panel_cotangents(columns);
         let circulation_gradients = self.circulation_gradients(&panel_seed, &velocity_seed);
@@ -285,7 +480,10 @@ impl<'a> StripLoadAdjoint<'a> {
         let mut cotangents = LatticeCotangents::zeros(mesh.vortex_count(), columns.len());
         self.accumulate_explicit(columns, &panel_seed, &mut cotangents);
         self.accumulate_pairwise(&velocity_seed, &adjoints, &mut cotangents);
-        self.to_mesh_nodes(input, &cotangents)
+        let result = self.to_mesh_nodes(input, &cotangents)?;
+        #[cfg(feature = "bora")]
+        let result = Self::add_profile_nodes(input, pullbacks, result);
+        Ok(result)
     }
 
     /// Cotangents of the strip moment points, one per functional and strip.
@@ -323,14 +521,20 @@ impl<'a> StripLoadAdjoint<'a> {
                 "strip load cotangent does not match the solved lattice or is not finite".into(),
             ));
         }
-        let strip_forces: Vec<Vec3> = mesh
-            .strips()
-            .iter()
-            .map(|strip| {
-                self.panel_force
-                    [strip.first_vortex_index..strip.first_vortex_index + strip.num_vortices]
-                    .iter()
-                    .sum()
+        #[cfg(not(feature = "bora"))]
+        let strip_forces = self.resultant_forces();
+        // A profile's drag is moved to the same moment point, so it adds its
+        // own force to the strip's.
+        #[cfg(feature = "bora")]
+        let strip_forces: Vec<Vec3> = self
+            .resultant_forces()
+            .into_iter()
+            .enumerate()
+            .map(|(strip, force)| {
+                self.profiles
+                    .get(strip)
+                    .and_then(Option::as_ref)
+                    .map_or(force, |profile| force + profile.force)
             })
             .collect();
         Ok(columns
@@ -380,17 +584,14 @@ impl<'a> StripLoadAdjoint<'a> {
         columns: &[StripLoadCotangent],
     ) -> Result<Vec<TotalDerivative>> {
         let mesh = self.mesh();
-        for column in columns {
-            if column.force.len() != mesh.strip_count() || column.moment.len() != mesh.strip_count()
-            {
-                return Err(ZephyrError::InvalidGeometry(
-                    "strip load cotangent length does not match the solved lattice".into(),
-                ));
-            }
-        }
+        self.check_columns(columns)?;
         if columns.is_empty() {
             return Ok(Vec::new());
         }
+        #[cfg(feature = "bora")]
+        let (raw, pullbacks) = self.profile_pullbacks(columns).unzip();
+        #[cfg(feature = "bora")]
+        let columns = raw.as_deref().unwrap_or(columns);
 
         let (panel_seed, velocity_seed) = self.panel_cotangents(columns);
         let circulation_gradients = self.circulation_gradients(&panel_seed, &velocity_seed);
@@ -430,6 +631,14 @@ impl<'a> StripLoadAdjoint<'a> {
                 }
             }
         }
+        // A profile's drag direction and lift axis follow the freestream.
+        #[cfg(feature = "bora")]
+        for (total, row) in out.iter_mut().zip(pullbacks.into_iter().flatten()) {
+            for pullback in row.into_iter().flatten() {
+                total.by_alpha += pullback.alpha;
+                total.by_beta += pullback.beta;
+            }
+        }
         Ok(out)
     }
 
@@ -440,18 +649,16 @@ impl<'a> StripLoadAdjoint<'a> {
         &self,
         columns: &[StripLoadCotangent],
     ) -> Result<Vec<Vec<(String, Scalar)>>> {
-        for column in columns {
-            if column.force.len() != self.mesh().strip_count()
-                || column.moment.len() != self.mesh().strip_count()
-            {
-                return Err(ZephyrError::InvalidGeometry(
-                    "strip load cotangent length does not match the solved lattice".into(),
-                ));
-            }
-        }
+        self.check_columns(columns)?;
         if columns.is_empty() {
             return Ok(Vec::new());
         }
+        // A deflection moves no mesh node, so a profile reaches the controls
+        // only through the inviscid lift it is matched to.
+        #[cfg(feature = "bora")]
+        let raw = self.profile_pullbacks(columns).map(|(raw, _)| raw);
+        #[cfg(feature = "bora")]
+        let columns = raw.as_deref().unwrap_or(columns);
         let (panel_seed, velocity_seed) = self.panel_cotangents(columns);
         let gradients = self.circulation_gradients(&panel_seed, &velocity_seed);
         let adjoints = AdjointSolver::new(self.solver)?.solve_batched(&gradients)?;

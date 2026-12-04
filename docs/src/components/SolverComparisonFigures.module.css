@@ -1,0 +1,161 @@
+.figure {
+    display: block;
+    width: 100%;
+    height: auto;
+    font-family: var(--z-sans);
+    font-feature-settings: "tnum" 1;
+}
+
+.figure line,
+.figure path,
+.figure polyline,
+.figure polygon,
+.figure rect,
+.figure circle {
+    vector-effect: non-scaling-stroke;
+}
+
+.axis {
+    stroke: var(--z-ink);
+    stroke-width: 1;
+}
+
+.tick {
+    stroke: var(--z-line-strong);
+    stroke-width: 1;
+}
+
+.grid {
+    stroke: var(--z-line);
+    stroke-width: 1;
+}
+
+.reference {
+    stroke: var(--z-line-strong);
+    stroke-width: 1;
+    stroke-dasharray: 2 4;
+}
+
+.referenceLabel {
+    font-size: 12.5px;
+    fill: var(--z-ink-3);
+    font-style: italic;
+}
+
+.label {
+    font-size: 13.5px;
+    fill: var(--z-ink-2);
+}
+
+.legend {
+    font-size: 13px;
+    fill: var(--z-ink-2);
+}
+
+/* Benchmark wing */
+.lattice {
+    fill: none;
+    stroke: var(--z-line-strong);
+    stroke-width: 1;
+}
+
+.outline {
+    fill: none;
+    stroke: var(--z-ink);
+    stroke-width: 1.5;
+}
+
+.arrowHead {
+    fill: var(--z-ink);
+}
+
+/* Series. Colour is never the only cue: each series also has its own marker
+   and dash pattern. Light-mode values first, dark-mode overrides below. */
+.line {
+    fill: none;
+    stroke: var(--series);
+    stroke-width: 1.5;
+    stroke-dasharray: var(--dash, none);
+}
+
+.markFill {
+    fill: var(--series);
+    stroke: none;
+}
+
+.markOpen {
+    fill: var(--z-surface);
+    stroke: var(--series);
+    stroke-width: 1.5;
+}
+
+.markStroke {
+    fill: none;
+    stroke: var(--series);
+    stroke-width: 1.75;
+}
+
+.sAvl {
+    --series: #0d1520;
+}
+
+.sOptvl {
+    --series: #46525f;
+    --dash: 6 3;
+}
+
+.sOas {
+    --series: #1f55c4;
+}
+
+.sVlj {
+    --series: #16357a;
+    --dash: 6 3;
+}
+
+.sVsp {
+    --series: #3f8cff;
+}
+
+.sVspDefault {
+    --series: #3f8cff;
+    --dash: 2 3;
+}
+
+.sDust {
+    --series: #5f6b78;
+    --dash: 8 3 2 3;
+}
+
+.sZephyr {
+    --series: #16357a;
+}
+
+[data-theme="dark"] .sAvl {
+    --series: #e6edf3;
+}
+
+[data-theme="dark"] .sOptvl {
+    --series: #a9b6c3;
+}
+
+[data-theme="dark"] .sOas {
+    --series: #3f8cff;
+}
+
+[data-theme="dark"] .sVlj {
+    --series: #d6ebff;
+}
+
+[data-theme="dark"] .sVsp,
+[data-theme="dark"] .sVspDefault {
+    --series: #86c0ff;
+}
+
+[data-theme="dark"] .sDust {
+    --series: #8796a5;
+}
+
+[data-theme="dark"] .sZephyr {
+    --series: #1f55c4;
+}

@@ -80,6 +80,11 @@ RAYON_NUM_THREADS=10 cargo run --release --features philote,parallel \
   --example philote_vlm_server 127.0.0.1:50053
 ```
 
+The optional `bora` feature adds `zephyr_vlm::viscous`: lift-matched strip
+profile drag from the [`bora-foil`](https://crates.io/crates/bora-foil) port of
+NeuralFoil, with analytic pullbacks through `StripLoadAdjoint` to the mesh
+nodes, flight angles, controls, airspeed and Kulfan (CST) section weights.
+
 ## Basic analysis
 
 ```rust

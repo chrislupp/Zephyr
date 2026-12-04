@@ -219,7 +219,7 @@ around it.
 | `aic_row_gradient`, `aic_column_gradient`, `aic_element_gradient` | AIC sensitivities |
 | `velocity_row_gradient`, `velocity_column_gradient` | the same for the force-velocity operator |
 | `force_circulation_gradient`, `force_alpha_gradient`, `force_beta_gradient`, `force_induced_velocity_gradient`, `force_geometry_jvp` | near-field force derivatives |
-| `trefftz_circulation_gradients`, `trefftz_geometry_jvp` | far-field derivatives |
+| `trefftz_circulation_gradients`, `trefftz_geometry_jvp`, `trefftz_geometry_vjp` | far-field derivatives; the VJP gives every endpoint and strip-chord sensitivity of a weighted far-field output in one call |
 | `panel_normal_jvp`, `interpolated_twist_jvp` | section-to-lattice directions |
 
 `AdjointSolver::solve_batched` is the one to reach for when a single output is

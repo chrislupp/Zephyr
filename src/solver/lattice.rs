@@ -654,6 +654,16 @@ impl VortexLattice {
     pub(crate) fn vortices_mut(&mut self) -> &mut [HorseshoeVortex] {
         &mut self.vortices
     }
+
+    /// The component a strip belongs to, read from its vortices.
+    ///
+    /// A mirrored (`y_duplicated`) surface keeps its original's component, so
+    /// this is the identity the Trefftz plane must use to decide whether two
+    /// strips interact without a vortex core, matching the influence builder
+    /// and AVL's `TPFORC`.
+    pub(crate) fn strip_component(&self, strip: usize) -> usize {
+        self.vortices[self.strips[strip].first_vortex_index].component_index
+    }
 }
 
 /// Relative tolerance for spanwise station separation.

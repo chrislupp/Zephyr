@@ -9,6 +9,14 @@ on:
       - "examples/**"
       - "Cargo.toml"
       - "README.md"
+  # Dependabot's docs updates are merged by `dependabot-automerge.yml` with
+  # GITHUB_TOKEN, and a push made with that token starts no workflows, so the
+  # push trigger above never sees them. A daily rebuild of `develop` publishes
+  # them anyway. Scheduled runs start from the default branch, hence the
+  # explicit ref below.
+  schedule:
+    - cron: "0 8 * * *"
+  workflow_dispatch:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -27,6 +35,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: develop
       - uses: actions/setup-node@v4
         with:
           node-version: "20"

@@ -7,6 +7,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Far-field (Trefftz-plane) induced drag of mirrored surfaces. The Trefftz sum
+  applied its cross-surface vortex core between a `y_duplicated` surface and
+  its own mirror image, because the image is a separate surface. Near the root
+  the core, at least 1% of the chord, grows relative to the strip width as the
+  lattice is refined, so `FarFieldInducedDrag` drifted upwards with spanwise
+  refinement: 0.00629 against AVL's 0.00572 for a swept tapered wing on 16 x 128
+  panels per semispan. The core is now keyed on the component, as in the
+  influence builder and AVL's `TPFORC`, so a surface and its mirror image
+  interact without one, and the result matches OptVL's `CDff` to 1 part in
+  10^7. This applies to `ForceCalculator`, `Analysis` in both full and
+  half-wing mode, and every far-field gradient. Distinct surfaces given the
+  same `component_index` now also interact without a Trefftz core. Span
+  efficiency changes with the drag.
+
+### Added
+
+- A Verification & Validation section in the documentation with a
+  performance benchmark: run times of function evaluations and gradients for
+  AVL, OptVL, OpenAeroStruct, VortexLattice.jl, VSPAERO, DUST and Zephyr on one
+  wing at lattice sizes from 64 to 8192 panels. The harness, inputs and raw
+  timings are in `benchmarks/solver-comparison`.
+- `gradients::trefftz_geometry_vjp`, the transpose of `trefftz_geometry_jvp`.
+  For a weighted sum of far-field lift, side force and induced drag at fixed
+  circulation, it returns the cotangents of every trailing-edge bound-vortex
+  endpoint and strip chord in one call, as a `TrefftzGeometryCotangent`. The
+  forward product needs one call per direction. The mesh-node induced-drag
+  gradient now runs on the same sweep, so the two cannot drift apart.
+- An opt-in `bora` feature, off by default, with lift-matched strip profile
+  drag from the [`bora-foil`](https://crates.io/crates/bora-foil) crate, a port
+  of NeuralFoil with analytic gradients. `viscous::ProfileDrag` reads each
+  strip's section drag at the incidence that reproduces its own lift
+  coefficient, so lift is not counted twice, and acts at the physical quarter
+  chord over the strip area. `LiftMapping::Linear` inverts a straight lift line
+  instead, so an aircraft lift limit can be imposed independently of
+  NeuralFoil. Unreachable lift and low-confidence predictions are errors; this
+  is an attached-flow correction, not a stall model.
+  `StripLoadAdjoint::with_profiles` attaches the drag to the strip-load adjoint,
+  and its node, flight-angle, control and moment-point pullbacks then include
+  it; `profile_cotangents` returns the airspeed, viscosity and Kulfan (CST)
+  weight cotangents. `viscous::strip_corners` gives each strip's corners,
+  `y_duplicated` halves included.
+
 ## [0.6.0] - 2026-11-29
 
 ### Added

@@ -70,11 +70,14 @@ Because it needs no chordwise information, far-field induced drag converges with
 far fewer chordwise panels than the near-field value does. **On a coarse
 lattice, trust `far_field_induced_drag` over `near_field_induced_drag`.**
 
-Strips on the same surface see no core radius in the Trefftz sum; strips on
-different surfaces get one, taking the larger of the two scaled lengths. It
+Strips of the same component see no core radius in the Trefftz sum; strips of
+different components get one, taking the larger of the two scaled lengths. A
+mirrored (`y_duplicated`) surface belongs to its original's component, as an
+AVL `YDUPLICATE` image does, so a wing and its mirror image interact without a
+core. The core
 defaults to 0.01 of the source chord and 0.1 of the source width and is
 configurable with `set_trefftz_core_radius(chord_fraction, width_fraction)`.
-That is what keeps a wing and a closely trailing tail from producing a singular
+The cross-component core is what keeps a wing and a closely trailing tail from producing a singular
 far-field integral.
 
 The regularization inside the influence kernel is separate and much tighter:

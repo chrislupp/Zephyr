@@ -1,0 +1,33 @@
+# Dependabot keeps the Docusaurus site's npm dependencies patched.
+#
+# These are version updates, not security updates, on purpose. Security
+# updates always open against the default branch (`main`), which only takes
+# release pull requests. Version updates honour `target-branch`, so they land
+# on `develop` like any other change. Updating every dependency daily,
+# including indirect ones, picks up security fixes as soon as they are released.
+#
+# Dependabot reads this file only from the default branch, so it takes effect
+# with the first release after it merges into `develop`.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /docs
+    target-branch: develop
+    schedule:
+      interval: daily
+      time: "05:00"
+      timezone: Etc/UTC
+    allow:
+      - dependency-type: all
+    # One pull request for every minor and patch bump, which
+    # `dependabot-automerge.yml` merges once the required checks pass. Each
+    # major bump gets its own pull request and waits for a person, because
+    # Docusaurus majors change configuration and MDX behaviour.
+    groups:
+      docs:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    labels: [documentation]
+    commit-message:
+      prefix: "chore(docs)"
+    open-pull-requests-limit: 5
