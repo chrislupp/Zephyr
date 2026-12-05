@@ -71,6 +71,7 @@ reuses it and returning to a previous deflection reuses it again.
 | --- | --- |
 | `mesh()` | the `VortexLattice`: panels, strips, surface ranges, control names |
 | `solution()` | the last `SolutionState` |
+| `solution_condition()` | the `FlightCondition` that solution was solved at; `None` once the solution is invalidated |
 | `aic()` | the undeflected normalwash matrix |
 | `solution_aic()`, `linearized_aic()` | the matrices the last solve and linearization used |
 | `velocity_matrix()` | the `3N × N` force-velocity operator, self-bound leg excluded |

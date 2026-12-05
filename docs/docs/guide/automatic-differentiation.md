@@ -216,6 +216,7 @@ around it.
 | `AdjointSolver` | transposed solves, single and batched, against the primal factorization |
 | `horseshoe_velocity_jacobians` and the `horseshoe_velocity_vjp_*` functions | VJPs of the regularized Biot–Savart kernel with respect to the bound endpoints and the field point |
 | `horseshoe_velocity_pg_derivative` | the Prandtl–Glauert derivative of the kernel |
+| `horseshoe_velocity_core_derivative` | the kernel's derivative with respect to the vortex core radius, for chaining through a radius that depends on the geometry |
 | `aic_row_gradient`, `aic_column_gradient`, `aic_element_gradient` | AIC sensitivities |
 | `velocity_row_gradient`, `velocity_column_gradient` | the same for the force-velocity operator |
 | `force_circulation_gradient`, `force_alpha_gradient`, `force_beta_gradient`, `force_induced_velocity_gradient`, `force_geometry_jvp` | near-field force derivatives |
