@@ -30,10 +30,16 @@ jobs:
     steps:
       - id: metadata
         uses: dependabot/fetch-metadata@v2
+      # fetch-metadata derives `directory` from the branch name, and with
+      # `target-branch: develop` Dependabot names branches
+      # `dependabot/npm_and_yarn/docs/develop/...`, so it reports
+      # `/docs/develop`. Accept both spellings so a fix upstream does not
+      # silently disable auto-merge again.
       - name: Enable auto-merge for minor and patch docs updates
         if: >-
           steps.metadata.outputs.package-ecosystem == 'npm_and_yarn' &&
-          steps.metadata.outputs.directory == '/docs' &&
+          (steps.metadata.outputs.directory == '/docs' ||
+           steps.metadata.outputs.directory == '/docs/develop') &&
           steps.metadata.outputs.update-type != 'version-update:semver-major'
         run: gh pr merge --auto --merge "$PR_URL"
         env:
