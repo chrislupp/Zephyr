@@ -566,3 +566,41 @@ fn induced_velocity_matches_the_influence_matrix_under_double_symmetry() {
         }
     }
 }
+
+#[test]
+fn solution_condition_tracks_the_valid_solution() {
+    let mut solver = VortexLatticeSolver::new();
+    assert!(solver.solution_condition().is_none());
+    solver.set_aircraft(&rectangular_wing(2, 4)).unwrap();
+    assert!(solver.solution_condition().is_none());
+
+    let cruise = FlightCondition {
+        alpha: 4.0 * DEGREES_TO_RADIANS,
+        ..FlightCondition::default()
+    };
+    solver.solve(&cruise).unwrap();
+    assert_eq!(solver.solution_condition(), Some(&cruise));
+
+    let pitched = FlightCondition {
+        alpha: 2.0 * DEGREES_TO_RADIANS,
+        pitch_rate: 0.05,
+        ..FlightCondition::default()
+    };
+    solver.solve(&pitched).unwrap();
+    assert_eq!(solver.solution_condition(), Some(&pitched));
+
+    // Rejected before solving: the previous solution still stands.
+    let supersonic = FlightCondition {
+        mach: 1.2,
+        ..pitched.clone()
+    };
+    assert!(solver.solve(&supersonic).is_err());
+    assert_eq!(solver.solution_condition(), Some(&pitched));
+
+    solver.mutate_mesh(|_| {});
+    assert!(solver.solution_condition().is_none());
+
+    solver.solve(&cruise).unwrap();
+    solver.set_mesh(&rectangular_mesh(2, 4)).unwrap();
+    assert!(solver.solution_condition().is_none());
+}

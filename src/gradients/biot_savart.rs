@@ -258,6 +258,35 @@ pub fn horseshoe_velocity_pg_derivative(
     .pg_derivative()
 }
 
+/// Derivative of the horseshoe velocity with respect to the Leishman core
+/// radius, with the geometry and Prandtl–Glauert factor held fixed.
+///
+/// The radius enters the kernel only through `c^4`, so the derivative vanishes
+/// at `c = 0` and is significant only within a few core radii of a vortex line.
+/// The influence builder takes the radius from the source panel's width or
+/// strip chord, so a caller differentiating with respect to the geometry
+/// chains this through that dependence. Arguments are those of
+/// [`horseshoe_vortex_velocity`](crate::solver::horseshoe_vortex_velocity).
+#[must_use]
+pub fn horseshoe_velocity_core_derivative(
+    field_point: &Vec3,
+    bound_left: &Vec3,
+    bound_right: &Vec3,
+    prandtl_glauert_factor: Scalar,
+    core_radius: Scalar,
+    include_bound: bool,
+) -> Vec3 {
+    HorseshoeDerivatives::new(
+        field_point,
+        bound_left,
+        bound_right,
+        prandtl_glauert_factor,
+        core_radius,
+        include_bound,
+    )
+    .core_derivative()
+}
+
 /// Seed-independent derivative terms of one horseshoe at one field point.
 ///
 /// Built once per (field point, horseshoe) pair; every method then contracts

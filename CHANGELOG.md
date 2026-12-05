@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `VortexLatticeSolver::solution_condition` returns the `FlightCondition` the
+  current solution was solved at, and `None` once anything invalidates the
+  solution (a new aircraft or mesh, a mesh mutation, a symmetry or
+  factorization setting). A caller holding only the solver no longer has to
+  carry the condition alongside it to call the gradient entry points that
+  check it.
+- `gradients::horseshoe_velocity_core_derivative`, the analytical derivative of
+  the regularized Biot–Savart kernel with respect to the Leishman core radius.
+  The mesh-node gradients already use it internally to follow the radius's
+  dependence on panel width and strip chord; it is now public alongside
+  `horseshoe_velocity_pg_derivative` for objectives built from the kernels.
+
 ## [0.7.0] - 2026-12-04
 
 ### Fixed
