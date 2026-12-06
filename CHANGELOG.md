@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-06
+
 ### Added
 
 - `VortexLatticeSolver::solution_condition` returns the `FlightCondition` the
@@ -813,5 +815,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [0.4.0]: https://github.com/chrislupp/Pegasus/releases/tag/v0.4.0
 [0.5.0]: https://github.com/chrislupp/Pegasus/releases/tag/v0.5.0
 [0.6.0]: https://github.com/chrislupp/Zephyr/releases/tag/v0.6.0
-[Unreleased]: https://github.com/chrislupp/Zephyr/compare/v0.7.0...HEAD
 [0.7.0]: https://github.com/chrislupp/Zephyr/releases/tag/v0.7.0
+[Unreleased]: https://github.com/chrislupp/Zephyr/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/chrislupp/Zephyr/releases/tag/v0.8.0

@@ -1,0 +1,256 @@
+---
+sidebar_position: 1
+title: Performance
+description: Run times of seven vortex-lattice codes on one wing, for function evaluations and gradients.
+---
+
+import {
+    BenchmarkWingFigure,
+    FunctionTimeFigure,
+    GradientRatioTable,
+    GradientTimeFigure,
+    TimingTable,
+} from "@site/src/components/SolverComparisonFigures";
+
+# Performance
+
+This page reports the run times of seven vortex-lattice codes on one wing at
+eight lattice sizes, from 64 to 8192 panels, for function evaluations and,
+where a code provides them, gradients. The times were measured on one machine;
+other hardware, compilers, BLAS libraries or settings will give other numbers.
+For tuning Zephyr itself, see the [Performance guide](../guide/performance.md).
+
+The harness, inputs and raw timings are in
+[`benchmarks/solver-comparison`](https://github.com/chrislupp/Zephyr/tree/develop/benchmarks/solver-comparison).
+Every figure and table on this page is drawn from the committed results.
+
+## Configuration
+
+<figure>
+<BenchmarkWingFigure />
+<figcaption>
+The benchmark wing in plan view, with the 256-panel lattice: 8 chordwise and
+16 spanwise panels on each semispan.
+</figcaption>
+</figure>
+
+| Parameter | Value |
+| --- | --- |
+| Span | 10 m |
+| Root chord, tip chord | 1.5 m, 0.6 m |
+| Leading-edge sweep | 25° |
+| Twist, dihedral, camber | none |
+| Angle of attack, Mach number | 5°, 0 |
+
+Panels are spaced uniformly in both directions. The lattices, as chordwise ×
+spanwise panels on each semispan:
+
+| Panels (full span) | 64 | 128 | 256 | 512 | 1024 | 2048 | 4096 | 8192 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Lattice | 4 × 8 | 4 × 16 | 8 × 16 | 8 × 32 | 8 × 64 | 16 × 64 | 16 × 128 | 16 × 256 |
+
+Every code solves the full span; no symmetry option was used.
+
+| Code | Version |
+| --- | --- |
+| [AVL](https://web.mit.edu/drela/Public/web/avl/) | 3.40b, MIT's prebuilt macOS ARM executable |
+| [OptVL](https://github.com/joanibal/OptVL) | 2.1.1 |
+| [OpenAeroStruct](https://github.com/mdolab/OpenAeroStruct) | 2.12.0 (VLM components only), OpenMDAO 3.39.0 |
+| [VortexLattice.jl](https://github.com/byuflowlab/VortexLattice.jl) | 1.0.3, Julia 1.11.7 |
+| [VSPAERO](https://openvsp.org) | 7.2.2, from OpenVSP 3.54.0, fixed wake |
+| [DUST](https://public.gitlab.polimi.it/DAER/dust) | master, commit `3b1d2e6` |
+| Zephyr | commit `064f00c` |
+
+VSPAERO solves iteratively and is timed at two GMRES tolerances: its default
+(`ForwardGMRESConvergenceFactor = 1`) and $10^{-6}$. DUST has no steady solver
+and is timed marching 15 steps behind a rigid wake.
+
+## Method
+
+| | |
+| --- | --- |
+| Machine | Apple M1 Pro (8 performance and 2 efficiency cores), 16 GB, macOS |
+| Threads | one per code: `OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS`, `VECLIB_MAXIMUM_THREADS` and `RAYON_NUM_THREADS` set to 1, Julia BLAS limited to one thread, `vspaero -omp 1`; Zephyr built without the `parallel` feature |
+| Order | one code at a time on an otherwise idle machine |
+| Samples | one untimed warm-up, then repeats until at least 3 samples and 2 s of sampling (at most 15); the median is reported |
+| Slow cases | when the warm-up takes over 20 s, one timed sample follows it and is reported alone |
+| Ladder | a code's ladder stops after a sample over 120 s, or where the code cannot run the next lattice |
+
+What one sample contains depends on the kind of code. Each time covers what a
+design loop pays to evaluate a changed geometry.
+
+| Code | One function sample |
+| --- | --- |
+| AVL | one `avl` process: read the geometry file, build the lattice, run one `OPER` case, write the forces |
+| OptVL | `set_surface_params` with the section chords, which rebuilds the lattice and influence matrices, then `execute_run` |
+| OpenAeroStruct | `run_model()` on a problem set up once beforehand |
+| VortexLattice.jl | `wing_to_grid`, `System`, `steady_analysis!` with `derivatives = false`, `body_forces`, `far_field_drag` |
+| VSPAERO | one `vspaero` process: read the `.vspgeom`, set up, solve, write its output files |
+| DUST | one `dust` process: 15 time steps from preprocessed geometry |
+| Zephyr | `Analysis::from_mesh` and one `evaluate` requesting CL and induced drag |
+
+AVL, VSPAERO and DUST run as separate programs that read and write files, so
+their times include process start-up and file I/O. In-memory library calls do
+not pay that cost. It dominates on small lattices: on 64 panels, AVL's 16 ms
+compares with 0.7 ms for OptVL, which runs AVL's Fortran in memory. On large
+lattices it is negligible.
+
+AVL always solves for the six unit freestream and rotation cases and computes
+stability derivatives as part of `OPER`. OptVL does the same. The other codes
+solve for the one flight condition requested.
+
+## Function evaluations
+
+<figure>
+<FunctionTimeFigure />
+<figcaption>
+Median wall-clock time of one function evaluation against lattice size. The
+dotted lines have slopes N² and N³.
+</figcaption>
+</figure>
+
+<TimingTable
+    panels={[64, 512, 1024, 4096, 8192]}
+    entries={[
+        { code: "avl", variant: "function" },
+        { code: "optvl", variant: "function" },
+        { code: "oas", variant: "function" },
+        { code: "vortexlattice", variant: "function" },
+        { code: "vspaero", variant: "function", label: "VSPAERO, default tolerance" },
+        { code: "vspaero", variant: "function_converged", label: "VSPAERO, converged" },
+        { code: "dust", variant: "function" },
+        { code: "zephyr", variant: "function" },
+    ]}
+/>
+
+A dash means the case was not run:
+
+- **AVL and OptVL** are compiled with fixed array limits of 5800 and 5000
+  vortices, below the 8192-panel lattice. Rebuilding with larger limits was
+  not attempted.
+- **OpenAeroStruct** peaked at 9.0 GB resident on 4096 panels, so 8192 panels
+  was not attempted on the 16 GB machine.
+
+### Observations
+
+- **The dense solvers scale between N² and N³.** On these lattices, assembling
+  the influence matrix (order N²) still accounts for much of the time, so the
+  log-log slopes between neighbouring lattices sit between 2 and 3. The
+  factorization's N³ takes over as N grows: Zephyr's slope rises from 2.3 at
+  1024 panels to 2.7 at 8192, and VortexLattice.jl's from 2.1 to 2.4. AVL's
+  stays near 2 up to 4096 panels.
+- **VSPAERO grows more slowly.** Its iterative solver and multipole
+  approximation give slopes of about 1.6 to 1.9 at the large end, though not
+  uniformly (the step from 1024 to 2048 panels is below 1). On 8192 panels its
+  converged time (27 s) is 2.6 times Zephyr's (10.5 s), against 34 times on
+  512 panels. Extrapolating the slopes puts a crossover beyond the
+  largest lattice tested; it was not measured.
+- **DUST's time is set by the time stepping.** It solves at each of 15 steps,
+  and each step adds wake panels to the influence calculation.
+- **Fixed overheads dominate below about 256 panels.** The three
+  process-based codes take at least 16 ms there regardless of size.
+  OpenAeroStruct carries OpenMDAO's framework overhead at small sizes.
+
+## Gradients
+
+Four of the six other codes provide gradients. They do not all
+differentiate the same thing, so the inputs are listed with the times.
+
+| Code | Method | Outputs | Inputs |
+| --- | --- | --- | --- |
+| OptVL | adjoint (Tapenade-derived) | CL, CDi | α and the parameters of both `.avl` sections (leading-edge position, chord, incidence and others) |
+| OpenAeroStruct | OpenMDAO reverse mode (`compute_totals`) | CL, CDi | α and every mesh node coordinate (full span) |
+| VortexLattice.jl | ForwardDiff (forward-mode AD) | CL, CDi | α and the leading-edge position, chord and twist of both planform sections (11 inputs) |
+| VSPAERO | adjoint (`vspaero -adjoint`), converged tolerance | the six body-axis force and moment components, plus adjoint stability derivatives | every geometry node coordinate |
+| Zephyr | adjoint (`Analysis` gradient requests) | CL, near-field CDi | α and every mesh node coordinate (the half mesh that is duplicated) |
+
+AVL computes stability derivatives but not design gradients. DUST provides
+neither.
+
+A gradient sample includes the function evaluation it belongs to: OptVL runs
+`execute_run_sensitivities` after `execute_run`, OpenAeroStruct runs
+`compute_totals` after `run_model`, and VortexLattice.jl's
+`ForwardDiff.jacobian` evaluates the function with dual numbers.
+
+<figure>
+<GradientTimeFigure />
+<figcaption>
+Median wall-clock time of one function evaluation with gradients, against
+lattice size.
+</figcaption>
+</figure>
+
+<TimingTable
+    panels={[64, 512, 1024, 2048, 4096, 8192]}
+    entries={[
+        { code: "optvl", variant: "gradient" },
+        { code: "oas", variant: "gradient" },
+        { code: "vortexlattice", variant: "gradient" },
+        { code: "vspaero", variant: "gradient" },
+        { code: "zephyr", variant: "gradient" },
+    ]}
+/>
+
+The ratio of gradient time to function time shows what the derivatives cost
+relative to the analysis they belong to:
+
+<GradientRatioTable
+    panels={[64, 512, 1024, 2048, 4096]}
+    entries={[
+        { code: "optvl", variant: "gradient" },
+        { code: "oas", variant: "gradient" },
+        { code: "vortexlattice", variant: "gradient" },
+        { code: "vspaero", variant: "gradient", functionVariant: "function_converged" },
+        { code: "zephyr", variant: "gradient" },
+    ]}
+/>
+
+### Observations
+
+- **The adjoint codes stay within a small multiple of the function.** OptVL's
+  ratio is between 3.4 and 9 and Zephyr's between 1.7 and 4.1, both falling
+  on the larger lattices. An adjoint needs one transposed solve per output, reusing the
+  factorization, so its cost does not grow with the number of inputs.
+- **Forward-mode AD scales with the number of inputs.** VortexLattice.jl
+  carries 11 partial derivatives through every operation, including the
+  factorization, and its ratio grows from 10 to 45. With fewer design
+  variables it would be cheaper. The same method applied to every mesh node
+  would need thousands of directions, and was not run.
+- **OpenAeroStruct's reverse mode** costs 13 to 28 times its function
+  evaluation, the ratio growing with the lattice. The 2048-panel gradient took
+  73 s and peaked at 6.7 GB resident, so 4096 panels was not attempted.
+- **VSPAERO's adjoint** computes more than the others: gradients of all six
+  force and moment components and adjoint stability derivatives. Its ratio
+  is between 80 and 490, and the 1024-panel case took 550 s, which ended its
+  ladder.
+
+## What this comparison does not show
+
+- **Multithreaded performance.** Every code ran on one thread. VSPAERO, DUST,
+  VortexLattice.jl (through BLAS), OpenAeroStruct (through NumPy's BLAS) and
+  Zephyr (with the `parallel` feature) can use more.
+- **Symmetry.** No code used its symmetry option. A half-span solve roughly
+  halves the unknowns, and the factorization cost falls by about 8.
+- **Repeated evaluations of one geometry.** Several of these codes can reuse a
+  factorization across flight conditions on the same geometry, which makes a
+  second angle of attack much cheaper than the first. Each sample here used a
+  new or changed geometry.
+- **Other configurations.** One wing with uniform spacing is a narrow test.
+  Multi-surface aircraft, bodies, control deflections and other spacings may
+  rank differently.
+
+## Reproducing
+
+The harness and its requirements are described in
+[`benchmarks/solver-comparison/README.md`](https://github.com/chrislupp/Zephyr/blob/develop/benchmarks/solver-comparison/README.md).
+With the external codes installed:
+
+```bash
+cd benchmarks/solver-comparison
+JULIA=/path/to/julia AVL_EXECUTABLE=/path/to/avl ./run_all.sh
+python3 export_docs_data.py
+```
+
+`run_all.sh` writes `results/<code>.json` with every sample, the machine
+description and the configuration. `export_docs_data.py` regenerates the data
+module these pages are drawn from.
