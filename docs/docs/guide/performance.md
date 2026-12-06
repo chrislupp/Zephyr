@@ -121,6 +121,80 @@ thread-independence property above.
 
 Off by default, so a standard build is single-threaded.
 
+## The influence kernel
+
+Nothing to enable here: this is how assembly runs.
+
+### Four field points per step
+
+The influence kernel is evaluated for four field points per step, with packed
+double-precision arithmetic from the [`wide`](https://crates.io/crates/wide)
+crate. Each entry is **bit-identical** to what the public
+`horseshoe_vortex_velocity` returns for that pair on its own. Packed IEEE
+division, square root, multiplication and addition round each lane exactly as
+the scalar instructions do, and the packed kernel performs the scalar kernel's
+operations in the scalar kernel's order, with a selection wherever the scalar
+kernel branches.
+
+How many doubles one packed instruction carries depends on the target the
+crate is compiled for, never on the result:
+
+| Target | Doubles per instruction |
+| --- | --- |
+| x86-64, default | 2 (SSE2) |
+| AArch64, including Apple silicon | 2 (NEON) |
+| x86-64 with AVX enabled, for example `-C target-cpu=native` | 4 |
+
+### Operations with a known result
+
+Two reductions change no bit:
+
+- **Mach zero.** The Prandtl–Glauert factor is exactly one, and the stretch it
+  applies is skipped.
+- **Far field.** Most of the kernel's square roots exist only to add the vortex
+  core radius, `sqrt(s² + c)` with `s` already known. Where the core term is
+  smaller than the rounding of `s²`, the square root of the rounded square is
+  `s` exactly, and `s` is used. That holds beyond about 1.2 panel widths from
+  a vortex line with the default core radius.
+
+### Shared reciprocals
+
+The kernel's cost is its divisions. Its formula has seven quotients, plus
+three divisions by the Prandtl–Glauert factor. Each quotient `x / d` is
+evaluated as `x * r`, with `r` a reciprocal of `d`, and the reciprocals of
+several denominators come from one division of their product. Two divisions
+per kernel remain.
+
+This is the same formula: the same terms, summed in the same sums. What
+changes is rounding. A quotient that was rounded once is now a product of
+values rounded up to five times, so a coefficient can differ in its last few
+bits from what a release without shared reciprocals returned. That difference
+is bounded, and the test suite checks both the bound and the actual error:
+
+| | With one division per quotient | With shared reciprocals |
+| --- | --- | --- |
+| Certified rounding-error bound, in units of `2⁻⁵³ ≈ 1.1e-16` of the terms summed | 27 | 36 |
+| Largest actual error on a wing-and-tail lattice | `1.9e-12` | `1.8e-12` |
+| Root-mean-square actual error on that lattice | `8.9e-14` | `8.9e-14` |
+
+The certified bound comes from running the kernel through an arithmetic that
+carries a rigorous error bound with every value. The actual errors are
+measured against the same formula evaluated in twice the precision, relative
+to the largest velocity component of each panel pair. They are the same with
+and without shared reciprocals, because they belong to the formula: far from a
+panel the bound segment's two quotients nearly cancel, and that cancellation,
+not the way a quotient is formed, sets the last digits.
+
+Two properties are kept exactly. A packed step still returns the scalar
+kernel's bits, and the kernel is still equivariant under a reflection in `y`
+bit for bit, so mirror reuse still returns the bits of full evaluation.
+
+### The derivative kernel
+
+The derivative kernel behind the gradient sweeps is unchanged. Its left and
+right endpoints already fill two-lane instructions, so packing four panels per
+step gains nothing on two-lane targets; it was tried and measured slower.
+
 ## Measuring instead of guessing
 
 `AnalysisResult::work` reports what a request actually did. It is the tool for
@@ -169,15 +243,17 @@ reference wing, and how they were measured, see
 ## Build settings
 
 The workspace sets `lto = "fat"` and `codegen-units = 1` for release builds.
-That matters here for a specific reason: the influence kernel is defined in a
-different module from the assembly loop that calls it $N^2$ times, and without
-fat LTO it is not reliably inlined. The loop then loses the instruction-level
-parallelism that hides its divide and square-root latency.
-
 Cargo ignores a library's profile settings when it is consumed as a dependency,
 so those settings govern only this workspace's own examples, benchmarks, and
-tests. **If you depend on `zephyr-vlm` and care about assembly throughput, set
-them in your own release profile.**
+tests.
+
+Assembly used to need them: the influence kernel was reached across a module
+boundary and was not reliably inlined without fat LTO. The packed kernel is
+inlined into its column loop by construction, so assembly no longer depends on
+the profile. Function evaluations and evaluations with mesh-node gradients
+through `Analysis` measured the same with and without these settings. Other
+paths were not measured; set them in your own release profile if you want to
+match this workspace exactly.
 
 ```toml
 [profile.release]

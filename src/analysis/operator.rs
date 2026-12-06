@@ -31,7 +31,8 @@
 //! of, so it keeps its own column driver here.
 use super::Work;
 use crate::core::{MatX, Scalar, Vec3};
-use crate::solver::{InfluenceMatrixBuilder, VortexLattice, horseshoe_vortex_velocity};
+use crate::solver::kernel::{self, Column, Image, Targets};
+use crate::solver::{InfluenceMatrixBuilder, VortexLattice};
 
 pub(crate) fn reflect(v: Vec3) -> Vec3 {
     Vec3::new(v.x, -v.y, v.z)
@@ -97,13 +98,6 @@ pub(crate) fn source_panels(mesh: &VortexLattice) -> Vec<SourcePanel> {
             }
         })
         .collect()
-}
-
-/// Target-side data for one assembly pass.
-struct Target {
-    point: Vec3,
-    normal: Vec3,
-    component: usize,
 }
 
 /// Assembles the selective operators: the normalwash matrix and control-point
@@ -211,9 +205,10 @@ fn contract_if_rotated(
 
 /// One half-wing pass: control points with the normalwash contraction
 /// (`at_bound == false`) or bound centres without it, each source paired with
-/// its reflected image. Per entry this makes the same two kernel calls in the
-/// same order as before -- direct source first, image added to it -- with the
-/// same core radius and bound flags, so the entries are unchanged bit for bit.
+/// its reflected image. Per entry the packed kernel performs the two reference
+/// kernel evaluations in their order -- direct source first, image added to it
+/// -- with the same core radius and bound flags, so the entries are the
+/// reference's bit for bit.
 fn assemble_half(
     mesh: &VortexLattice,
     sources: &[SourcePanel],
@@ -222,11 +217,9 @@ fn assemble_half(
     at_bound: bool,
 ) -> (MatX, MatX) {
     let n = mesh.vortex_count();
-    let targets: Vec<Target> = mesh
-        .vortices()
-        .iter()
-        .zip(normals)
-        .map(|(vortex, normal)| Target {
+    let targets = Targets::new(mesh.vortices().iter().zip(normals).enumerate().map(
+        |(row, (vortex, normal))| kernel::Target {
+            row,
             point: if at_bound {
                 vortex.bound_vortex_center
             } else {
@@ -234,35 +227,32 @@ fn assemble_half(
             },
             normal: *normal,
             component: vortex.component_index,
-        })
-        .collect();
+        },
+    ));
     let fill = |j: usize, column: &mut [Scalar], velocity_column: &mut [Scalar]| {
         let source = &sources[j];
-        for (i, target) in targets.iter().enumerate() {
-            let core = source.core(target.component);
-            let mut v = horseshoe_vortex_velocity(
-                &target.point,
-                &source.left,
-                &source.right,
-                pg,
-                core,
-                !at_bound || i != j,
-            );
-            v += horseshoe_vortex_velocity(
-                &target.point,
-                &source.image_left,
-                &source.image_right,
-                pg,
-                core,
-                true,
-            );
-            if !column.is_empty() {
-                let normal = target.normal;
-                column[i] = v.x * normal.x + v.y * normal.y + v.z * normal.z;
-            }
-            velocity_column[3 * i] = v.x;
-            velocity_column[3 * i + 1] = v.y;
-            velocity_column[3 * i + 2] = v.z;
+        let images = [Image {
+            left: source.image_left,
+            right: source.image_right,
+            negate: false,
+            skip_bound_at: None,
+        }];
+        let source_column = Column {
+            left: source.left,
+            right: source.right,
+            core_same: source.core_same,
+            core_other: source.core_other,
+            component: source.component,
+            prandtl_glauert_factor: pg,
+            // A bound-centre target excludes its own bound segment; its
+            // image's is always included.
+            self_row: at_bound.then_some(j),
+            images: &images,
+        };
+        if at_bound {
+            kernel::fill_column::<false>(&targets, &source_column, velocity_column, column);
+        } else {
+            kernel::fill_column::<true>(&targets, &source_column, velocity_column, column);
         }
     };
     let mut matrix = if at_bound {
@@ -326,6 +316,7 @@ where
 mod tests {
     use super::*;
     use crate::geometry::{MeshInput, SurfaceMesh};
+    use crate::solver::horseshoe_vortex_velocity;
 
     /// A wing and a tail on separate components, so both core-radius branches
     /// are taken, each duplicated about `y = 0` unless `half`.

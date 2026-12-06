@@ -45,6 +45,12 @@ const FD_STEP: f64 = 1.0e-6;
 /// The frozen relative tolerance; the C++ compared against
 /// `kFDTol * (|fd| + floor)`.
 const FD_TOL: f64 = 1.0e-4;
+/// Rounding noise of a centered difference at `FD_STEP`: each of the two
+/// order-one values it subtracts is uncertain by a few units in its last
+/// place, and the quotient divides that by the step. A derivative that is
+/// zero by symmetry differences to this, not to zero, unless the two
+/// evaluations happen to round alike.
+const FD_NOISE: f64 = 8.0 * f64::EPSILON / FD_STEP;
 
 const FIELD: Vec3 = Vec3::new(0.5, 0.5, 0.0);
 const BOUND_LEFT: Vec3 = Vec3::new(0.25, 0.0, 0.0);
@@ -100,7 +106,8 @@ fn analytical(wrt: Wrt, pg: f64, core: f64, include_bound: bool, seed: Vec3) -> 
 /// Compares one VJP against its difference at the frozen tolerance.
 ///
 /// `floor` is the absolute term the C++ added so a component that differences
-/// to nearly zero is not held to a relative bound it cannot meet.
+/// to nearly zero is not held to a relative bound it cannot meet. The
+/// difference's own rounding noise is allowed on top of it.
 fn assert_vjp_matches(wrt: Wrt, pg: f64, core: f64, include_bound: bool, seed: Vec3, floor: f64) {
     let exact = analytical(wrt, pg, core, include_bound, seed);
     let difference = finite_difference(wrt, pg, core, include_bound, seed);
@@ -108,7 +115,7 @@ fn assert_vjp_matches(wrt: Wrt, pg: f64, core: f64, include_bound: bool, seed: V
         assert_abs_diff_eq!(
             exact[component],
             difference[component],
-            epsilon = FD_TOL * (difference[component].abs() + floor)
+            epsilon = FD_TOL * (difference[component].abs() + floor) + FD_NOISE
         );
     }
 }

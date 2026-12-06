@@ -24,11 +24,10 @@
 
 //! Aerodynamic influence-coefficient kernels.
 
-use crate::core::{EPSILON, MatX, PI, Scalar, SymmetryType, Vec3, VecX};
+use crate::core::{EPSILON, MatX, Scalar, SymmetryType, Vec3, VecX};
 
 use super::VortexLattice;
-
-const INV_4_PI: Scalar = 1.0 / (4.0 * PI);
+use super::kernel::{self, Column, Image, Targets};
 
 /// Symmetry planes used while assembling influence matrices.
 #[derive(Clone, Copy, Debug)]
@@ -52,9 +51,14 @@ impl Default for SymmetryConfig {
 
 /// Velocity induced by a unit horseshoe using the legacy Leishman `R⁴` core.
 ///
-/// `#[inline]` rather than `#[inline(always)]`: this is the O(N²) inner kernel
-/// of influence assembly and must inline there, but it is also called from the
-/// gradient kernels where forcing it would only add code bloat.
+/// The bound segment runs from `bound_left` to `bound_right`, and a trailing
+/// leg leaves each endpoint along `+x`. `prandtl_glauert_factor` stretches `x`;
+/// `include_bound` drops the bound segment, leaving the two legs.
+///
+/// This is the kernel influence assembly evaluates, bit for bit: assembly runs
+/// the same operations four field points at a time. Its quotients are formed
+/// with shared reciprocals, which changes nothing but rounding, by a bounded
+/// amount. See the Performance guide.
 #[must_use]
 #[inline]
 pub fn horseshoe_vortex_velocity(
@@ -65,103 +69,14 @@ pub fn horseshoe_vortex_velocity(
     core_radius: Scalar,
     include_bound: bool,
 ) -> Vec3 {
-    let a = Vec3::new(
-        (bound_left.x - field_point.x) / prandtl_glauert_factor,
-        bound_left.y - field_point.y,
-        bound_left.z - field_point.z,
-    );
-    let b = Vec3::new(
-        (bound_right.x - field_point.x) / prandtl_glauert_factor,
-        bound_right.y - field_point.y,
-        bound_right.z - field_point.z,
-    );
-    let a_sq = a.norm_squared();
-    let b_sq = b.norm_squared();
-    let a_mag = a_sq.sqrt();
-    let b_mag = b_sq.sqrt();
-    let core_sq = core_radius * core_radius;
-    let core_4 = core_sq * core_sq;
-
-    // Degeneracy tests are dimensionless ratios, not comparisons against an
-    // absolute length.
-    //
-    // `cross_sq` is a length⁴ quantity and `a_mag * b_mag` a length², so
-    // testing either against a fixed `EPSILON` makes the kernel depend on the
-    // unit the model is expressed in: at millimetre scale `|a×b|²` falls below
-    // 1e-12 for ordinary panels and the bound leg is silently dropped, which
-    // moved every AIC entry by several percent with no error reported.
-    //
-    // `cross_sq > EPSILON * a_sq * b_sq` is `sin²θ > EPSILON`, the collinearity
-    // test that was intended. It is invariant under a uniform rescaling of the
-    // geometry and agrees with the previous threshold at unit scale, where
-    // `a_sq * b_sq ≈ 1`. `core_radius` is itself derived from panel size, so
-    // the `core_4` terms already scale correctly and need no change.
-    let (mut u, mut v, mut w) = (0.0, 0.0, 0.0);
-    if include_bound && a_sq > 0.0 && b_sq > 0.0 {
-        let cross = a.cross(&b);
-        let cross_sq = cross.norm_squared();
-        if cross_sq > EPSILON * a_sq * b_sq {
-            let dot = a.dot(&b);
-            let length_sq = a_sq + b_sq - 2.0 * dot;
-            let factor = ((b_sq - dot) / (b_sq * b_sq + core_4).sqrt().sqrt()
-                + (a_sq - dot) / (a_sq * a_sq + core_4).sqrt().sqrt())
-                / (cross_sq * cross_sq + length_sq * length_sq * core_4).sqrt();
-            u = cross.x * factor;
-            v = cross.y * factor;
-            w = cross.z * factor;
-        }
-    }
-    // The two trailing legs are summed with each other first, then added to the
-    // bound contribution, rather than accumulated into it one leg at a time.
-    //
-    // This makes the kernel equivariant under a y-reflection in floating point,
-    // not merely in exact arithmetic. A mirrored panel is evaluated with its
-    // bound endpoints swapped, so `(a, b)` become `(M·b, M·a)`; accumulating
-    // leg-at-a-time then associates the same three terms as
-    // `((bound + b_leg) + a_leg)` instead of `((bound + a_leg) + b_leg)`, and
-    // addition is commutative but not associative. Summing the legs pairwise
-    // removes the asymmetry, because `a_leg + b_leg` and `b_leg + a_leg` agree
-    // exactly.
-    //
-    // `0.0 - x` rather than `-x` for the `w` legs: the two are identical for
-    // every finite non-zero value, but unary negation maps `+0.0` to `-0.0`,
-    // which would leave the reflected and directly evaluated forms differing in
-    // the sign of zero.
-    // A trailing leg only has to avoid `0 / 0`. `a.x / a_mag` is a direction
-    // cosine bounded by 1 for any non-zero `a`, and the denominator is bounded
-    // below by `core_sq`, so a merely small `a_mag` is well behaved and only an
-    // exactly coincident endpoint is degenerate. Testing `a_sq > 0.0` rather
-    // than a fixed length keeps the legs scale-invariant too.
-    let (mut leg_a_v, mut leg_a_w) = (0.0, 0.0);
-    if a_sq > 0.0 {
-        let axis_sq = a.y * a.y + a.z * a.z;
-        let factor = -(1.0 - a.x / a_mag) / (axis_sq * axis_sq + core_4).sqrt();
-        leg_a_v = a.z * factor;
-        leg_a_w = 0.0 - a.y * factor;
-    }
-    let (mut leg_b_v, mut leg_b_w) = (0.0, 0.0);
-    if b_sq > 0.0 {
-        let axis_sq = b.y * b.y + b.z * b.z;
-        let factor = (1.0 - b.x / b_mag) / (axis_sq * axis_sq + core_4).sqrt();
-        leg_b_v = b.z * factor;
-        leg_b_w = 0.0 - b.y * factor;
-    }
-    v += leg_a_v + leg_b_v;
-    w += leg_a_w + leg_b_w;
-    Vec3::new(
-        u * INV_4_PI / prandtl_glauert_factor,
-        v * INV_4_PI,
-        w * INV_4_PI,
+    kernel::horseshoe_velocity_at(
+        field_point,
+        bound_left,
+        bound_right,
+        prandtl_glauert_factor,
+        core_radius,
+        include_bound,
     )
-}
-
-/// Target-side data packed to 56 bytes from the 224-byte `HorseshoeVortex`.
-/// Assembly sweeps all N targets once per source column, so narrowing the
-/// stride keeps that swept working set within L1.
-struct Target {
-    field_point: Vec3,
-    normal: Vec3,
-    component_index: usize,
 }
 
 /// A contiguous run of source panels immediately followed by its y-mirrored
@@ -922,19 +837,6 @@ impl<'a> InfluenceMatrixBuilder<'a> {
             };
         }
 
-        let targets: Vec<Target> = vortices
-            .iter()
-            .map(|vortex| Target {
-                field_point: if WITH_AIC {
-                    vortex.control_point
-                } else {
-                    vortex.bound_vortex_center
-                },
-                normal: vortex.normal_at_control_point,
-                component_index: vortex.component_index,
-            })
-            .collect();
-
         let mut velocity_data = vec![0.0; 3 * n * n];
         let mut aic_data = if WITH_AIC {
             vec![0.0; n * n]
@@ -947,6 +849,26 @@ impl<'a> InfluenceMatrixBuilder<'a> {
         // `mirror_plan`.
         let plan = self.mirror_plan();
         let originals: Option<&[bool]> = plan.as_ref().map(|plan| plan.is_original.as_slice());
+
+        // The field points in structure-of-arrays form, four to a packed
+        // kernel step. Under a mirror plan only the rows of original panels
+        // are evaluated; the mirrored rows are derived by reflection.
+        let targets = Targets::new(
+            vortices
+                .iter()
+                .enumerate()
+                .filter(|(row, _)| originals.is_none_or(|originals| originals[*row]))
+                .map(|(row, vortex)| kernel::Target {
+                    row,
+                    point: if WITH_AIC {
+                        vortex.control_point
+                    } else {
+                        vortex.bound_vortex_center
+                    },
+                    normal: vortex.normal_at_control_point,
+                    component: vortex.component_index,
+                }),
+        );
 
         // One source column. Returns whether every normalwash entry it wrote is
         // finite, which `rebuild_aic` previously established with a separate
@@ -964,9 +886,8 @@ impl<'a> InfluenceMatrixBuilder<'a> {
                 let left = source.bound_vortex_left;
                 let right = source.bound_vortex_right;
 
-                // `core_radius` recomputed this width (and its `sqrt`) on every one
-                // of the N² elements; it depends only on the source panel. The
-                // 0.0001 literal is the original same-component constant, which is
+                // The core radii depend only on the source panel. The 0.0001
+                // literal is the original same-component constant, which is
                 // deliberately not `core_radius_chord_fraction`.
                 let panel_width = (right.y - left.y).hypot(right.z - left.z);
                 let core_same = 0.0001 * panel_width;
@@ -975,111 +896,75 @@ impl<'a> InfluenceMatrixBuilder<'a> {
 
                 // Image geometry likewise depends only on the source panel. Note
                 // the left/right swap in the y and z images and its deliberate
-                // absence in the yz image, both preserved from the originals.
-                let y_image = (self.symmetry.y_symmetry != SymmetryType::None).then(|| {
+                // absence in the yz image. An image's strength is `+1` or `-1`,
+                // so scaling its velocity is at most a sign flip, which is
+                // exact. They are added in this order: y, z, then yz.
+                let mut images = [Image {
+                    left,
+                    right,
+                    negate: false,
+                    skip_bound_at: None,
+                }; 3];
+                let mut image_count = 0;
+                if self.symmetry.y_symmetry != SymmetryType::None {
                     let offset = 2.0 * self.symmetry.y_symmetry_plane;
                     let image_left = Vec3::new(right.x, offset - right.y, right.z);
                     let image_right = Vec3::new(left.x, offset - left.y, left.z);
+                    // A symmetric image's bound segment is dropped at a field
+                    // point lying on its midpoint.
                     let midpoint = 0.5 * (image_left + image_right);
-                    (
-                        image_left,
-                        image_right,
-                        midpoint,
-                        self.symmetry.y_symmetry.factor(),
-                    )
-                });
-                let z_image = (self.symmetry.z_symmetry != SymmetryType::None).then(|| {
+                    images[image_count] = Image {
+                        left: image_left,
+                        right: image_right,
+                        negate: self.symmetry.y_symmetry.factor() < 0.0,
+                        skip_bound_at: (self.symmetry.y_symmetry == SymmetryType::Symmetric)
+                            .then_some(midpoint),
+                    };
+                    image_count += 1;
+                }
+                if self.symmetry.z_symmetry != SymmetryType::None {
                     let offset = 2.0 * self.symmetry.z_symmetry_plane;
-                    (
-                        Vec3::new(right.x, right.y, offset - right.z),
-                        Vec3::new(left.x, left.y, offset - left.z),
-                        self.symmetry.z_symmetry.factor(),
-                    )
-                });
-                let yz_image = (self.symmetry.z_symmetry != SymmetryType::None
-                    && self.symmetry.y_symmetry != SymmetryType::None)
-                    .then(|| {
+                    images[image_count] = Image {
+                        left: Vec3::new(right.x, right.y, offset - right.z),
+                        right: Vec3::new(left.x, left.y, offset - left.z),
+                        negate: self.symmetry.z_symmetry.factor() < 0.0,
+                        skip_bound_at: None,
+                    };
+                    image_count += 1;
+                    if self.symmetry.y_symmetry != SymmetryType::None {
                         let y_offset = 2.0 * self.symmetry.y_symmetry_plane;
                         let z_offset = 2.0 * self.symmetry.z_symmetry_plane;
-                        (
-                            Vec3::new(left.x, y_offset - left.y, z_offset - left.z),
-                            Vec3::new(right.x, y_offset - right.y, z_offset - right.z),
-                            // `a * b * v` parses as `(a * b) * v`, so folding the
-                            // two scalar factors is exact.
-                            self.symmetry.y_symmetry.factor() * self.symmetry.z_symmetry.factor(),
-                        )
-                    });
-
-                let mut all_finite = true;
-                for (i, target) in targets.iter().enumerate() {
-                    if let Some(originals) = originals
-                        && !originals[i]
-                    {
-                        continue;
-                    }
-                    let field_point = target.field_point;
-                    let core = if target.component_index == source.component_index {
-                        core_same
-                    } else {
-                        core_other
-                    };
-
-                    let mut velocity = horseshoe_vortex_velocity(
-                        &field_point,
-                        &left,
-                        &right,
-                        self.prandtl_glauert_factor,
-                        core,
-                        WITH_AIC || i != j,
-                    );
-                    if let Some((image_left, image_right, midpoint, factor)) = y_image {
-                        let include_bound = !(self.symmetry.y_symmetry == SymmetryType::Symmetric
-                            && (field_point - midpoint).norm_squared() < EPSILON);
-                        velocity += factor
-                            * horseshoe_vortex_velocity(
-                                &field_point,
-                                &image_left,
-                                &image_right,
-                                self.prandtl_glauert_factor,
-                                core,
-                                include_bound,
-                            );
-                    }
-                    if let Some((image_left, image_right, factor)) = z_image {
-                        velocity += factor
-                            * horseshoe_vortex_velocity(
-                                &field_point,
-                                &image_left,
-                                &image_right,
-                                self.prandtl_glauert_factor,
-                                core,
-                                true,
-                            );
-                        if let Some((image_left, image_right, factor)) = yz_image {
-                            velocity += factor
-                                * horseshoe_vortex_velocity(
-                                    &field_point,
-                                    &image_left,
-                                    &image_right,
-                                    self.prandtl_glauert_factor,
-                                    core,
-                                    true,
-                                );
-                        }
-                    }
-
-                    velocity_column[3 * i] = velocity.x;
-                    velocity_column[3 * i + 1] = velocity.y;
-                    velocity_column[3 * i + 2] = velocity.z;
-                    if WITH_AIC {
-                        let normal = target.normal;
-                        let entry =
-                            velocity.x * normal.x + velocity.y * normal.y + velocity.z * normal.z;
-                        aic_column[i] = entry;
-                        all_finite &= entry.is_finite();
+                        images[image_count] = Image {
+                            left: Vec3::new(left.x, y_offset - left.y, z_offset - left.z),
+                            right: Vec3::new(right.x, y_offset - right.y, z_offset - right.z),
+                            // The two strengths are folded before scaling, and
+                            // their product is again `+1` or `-1`.
+                            negate: self.symmetry.y_symmetry.factor()
+                                * self.symmetry.z_symmetry.factor()
+                                < 0.0,
+                            skip_bound_at: None,
+                        };
+                        image_count += 1;
                     }
                 }
-                all_finite
+
+                // Control points include every bound leg. The bound-force pass
+                // targets bound centres and excludes each target's own.
+                kernel::fill_column::<WITH_AIC>(
+                    &targets,
+                    &Column {
+                        left,
+                        right,
+                        core_same,
+                        core_other,
+                        component: source.component_index,
+                        prandtl_glauert_factor: self.prandtl_glauert_factor,
+                        self_row: (!WITH_AIC).then_some(j),
+                        images: &images[..image_count],
+                    },
+                    velocity_column,
+                    aic_column,
+                )
             };
 
         let aic_all_finite = match &plan {
@@ -1219,6 +1104,325 @@ mod tests {
 
     fn bits(matrix: &MatX) -> Vec<u64> {
         matrix.iter().map(|value| value.to_bits()).collect()
+    }
+
+    /// Assembly entry by entry, as it ran before it was packed: one call of
+    /// the scalar kernel per direct horseshoe and per image, for every entry,
+    /// with no row derived by reflection.
+    fn reference_assembly<const WITH_AIC: bool>(
+        builder: &InfluenceMatrixBuilder<'_>,
+    ) -> (Vec<Scalar>, Vec<Scalar>) {
+        let vortices = builder.mesh.vortices();
+        let n = vortices.len();
+        let symmetry = builder.symmetry;
+        let pg = builder.prandtl_glauert_factor;
+        let mut velocity_data = vec![0.0; 3 * n * n];
+        let mut aic_data = vec![0.0; if WITH_AIC { n * n } else { 0 }];
+        for (j, source) in vortices.iter().enumerate() {
+            let left = source.bound_vortex_left;
+            let right = source.bound_vortex_right;
+            let panel_width = (right.y - left.y).hypot(right.z - left.z);
+            let core_same = 0.0001 * panel_width;
+            let core_other = (builder.core_radius_chord_fraction * source.local_chord)
+                .max(builder.core_radius_width_fraction * panel_width);
+            let y_image = (symmetry.y_symmetry != SymmetryType::None).then(|| {
+                let offset = 2.0 * symmetry.y_symmetry_plane;
+                let image_left = Vec3::new(right.x, offset - right.y, right.z);
+                let image_right = Vec3::new(left.x, offset - left.y, left.z);
+                let midpoint = 0.5 * (image_left + image_right);
+                (
+                    image_left,
+                    image_right,
+                    midpoint,
+                    symmetry.y_symmetry.factor(),
+                )
+            });
+            let z_image = (symmetry.z_symmetry != SymmetryType::None).then(|| {
+                let offset = 2.0 * symmetry.z_symmetry_plane;
+                (
+                    Vec3::new(right.x, right.y, offset - right.z),
+                    Vec3::new(left.x, left.y, offset - left.z),
+                    symmetry.z_symmetry.factor(),
+                )
+            });
+            let yz_image = (symmetry.z_symmetry != SymmetryType::None
+                && symmetry.y_symmetry != SymmetryType::None)
+                .then(|| {
+                    let y_offset = 2.0 * symmetry.y_symmetry_plane;
+                    let z_offset = 2.0 * symmetry.z_symmetry_plane;
+                    (
+                        Vec3::new(left.x, y_offset - left.y, z_offset - left.z),
+                        Vec3::new(right.x, y_offset - right.y, z_offset - right.z),
+                        symmetry.y_symmetry.factor() * symmetry.z_symmetry.factor(),
+                    )
+                });
+            for (i, target) in vortices.iter().enumerate() {
+                let field_point = if WITH_AIC {
+                    target.control_point
+                } else {
+                    target.bound_vortex_center
+                };
+                let core = if target.component_index == source.component_index {
+                    core_same
+                } else {
+                    core_other
+                };
+                let mut velocity = horseshoe_vortex_velocity(
+                    &field_point,
+                    &left,
+                    &right,
+                    pg,
+                    core,
+                    WITH_AIC || i != j,
+                );
+                if let Some((image_left, image_right, midpoint, factor)) = y_image {
+                    let include_bound = !(symmetry.y_symmetry == SymmetryType::Symmetric
+                        && (field_point - midpoint).norm_squared() < EPSILON);
+                    velocity += factor
+                        * horseshoe_vortex_velocity(
+                            &field_point,
+                            &image_left,
+                            &image_right,
+                            pg,
+                            core,
+                            include_bound,
+                        );
+                }
+                if let Some((image_left, image_right, factor)) = z_image {
+                    velocity += factor
+                        * horseshoe_vortex_velocity(
+                            &field_point,
+                            &image_left,
+                            &image_right,
+                            pg,
+                            core,
+                            true,
+                        );
+                    if let Some((image_left, image_right, factor)) = yz_image {
+                        velocity += factor
+                            * horseshoe_vortex_velocity(
+                                &field_point,
+                                &image_left,
+                                &image_right,
+                                pg,
+                                core,
+                                true,
+                            );
+                    }
+                }
+                velocity_data[j * 3 * n + 3 * i] = velocity.x;
+                velocity_data[j * 3 * n + 3 * i + 1] = velocity.y;
+                velocity_data[j * 3 * n + 3 * i + 2] = velocity.z;
+                if WITH_AIC {
+                    let normal = target.normal_at_control_point;
+                    aic_data[j * n + i] =
+                        velocity.x * normal.x + velocity.y * normal.y + velocity.z * normal.z;
+                }
+            }
+        }
+        (aic_data, velocity_data)
+    }
+
+    /// A swept, cambered, dihedral surface whose strips straddle `y = 0` when
+    /// `centred`, so a symmetric image's bound midpoint lands on a bound
+    /// centre of the surface itself.
+    fn surface(
+        name: &str,
+        nx: usize,
+        ny: usize,
+        component: usize,
+        offset: Vec3,
+        centred: bool,
+    ) -> SurfaceMesh {
+        let mut surface = SurfaceMesh::new(name, nx, ny);
+        surface.component_index = component;
+        for i in 0..=nx {
+            for j in 0..=ny {
+                let chord = i as Scalar / nx as Scalar;
+                let eta = j as Scalar / ny as Scalar;
+                let y = if centred {
+                    1.5 * (2.0 * eta - 1.0)
+                } else {
+                    0.1 + 2.0 * eta
+                };
+                surface
+                    .set_node(
+                        i,
+                        j,
+                        offset
+                            + Vec3::new(
+                                0.3 * y.abs() + chord * (1.0 - 0.2 * y.abs()),
+                                y,
+                                0.1 * y.abs() - 0.04 * chord * (1.0 - chord),
+                            ),
+                    )
+                    .unwrap();
+            }
+        }
+        surface
+    }
+
+    fn lattice_of(surfaces: Vec<SurfaceMesh>) -> VortexLattice {
+        let mut lattice = VortexLattice::default();
+        lattice
+            .generate_from_mesh(&MeshInput {
+                surfaces,
+                ..MeshInput::default()
+            })
+            .unwrap();
+        lattice
+    }
+
+    fn slice_bits(values: &[Scalar]) -> Vec<u64> {
+        values.iter().map(|value| value.to_bits()).collect()
+    }
+
+    /// Both operators of both passes equal the per-entry reference assembly
+    /// bit for bit, for `builder` as configured.
+    fn assert_matches_reference(builder: &InfluenceMatrixBuilder<'_>, label: &str) {
+        let (aic, control, finite) = builder.normalwash_and_control_checked();
+        let (reference_aic, reference_control) = reference_assembly::<true>(builder);
+        assert_eq!(
+            bits(&aic),
+            slice_bits(&reference_aic),
+            "normalwash, {label}"
+        );
+        assert_eq!(
+            bits(&control),
+            slice_bits(&reference_control),
+            "control-point velocity, {label}"
+        );
+        assert_eq!(
+            finite,
+            reference_aic.iter().all(|value| value.is_finite()),
+            "finiteness flag, {label}"
+        );
+        let bound = builder.velocity_influence_matrix();
+        let (_, reference_bound) = reference_assembly::<false>(builder);
+        assert_eq!(
+            bits(&bound),
+            slice_bits(&reference_bound),
+            "bound-centre velocity, {label}"
+        );
+    }
+
+    /// The packed assembly writes the reference assembly's bits: on one and on
+    /// two components, with panel counts that are and are not a multiple of
+    /// the packing width, at Mach zero and in compressible flow, with and
+    /// without reflection reuse.
+    #[test]
+    fn packed_assembly_matches_the_reference_bit_for_bit() {
+        let mirrored = |ny: usize| {
+            let mut wing = surface("wing", 3, ny, 0, Vec3::zeros(), false);
+            wing.y_duplicated = true;
+            let mut tail = surface("tail", 2, 3, 1, Vec3::new(3.0, 0.0, 0.4), false);
+            tail.y_duplicated = true;
+            lattice_of(vec![wing, tail])
+        };
+        let lattices = [
+            ("mirrored wing and tail", mirrored(4)),
+            ("mirrored, wider", mirrored(7)),
+            (
+                // 3 * 5 + 1 * 3 + 2 * 2 = 22 panels: not a multiple of four,
+                // and three components.
+                "three unmirrored components",
+                lattice_of(vec![
+                    surface("wing", 3, 5, 0, Vec3::zeros(), false),
+                    surface("tail", 1, 3, 1, Vec3::new(3.0, 0.0, 0.4), false),
+                    surface("fin", 2, 2, 2, Vec3::new(2.5, 0.0, 1.0), true),
+                ]),
+            ),
+            (
+                "single panel",
+                lattice_of(vec![surface("wing", 1, 1, 0, Vec3::zeros(), false)]),
+            ),
+        ];
+        for (name, lattice) in &lattices {
+            for mach in [0.0, 0.5] {
+                for mirror_reuse in [false, true] {
+                    let mut builder = InfluenceMatrixBuilder::new(lattice);
+                    builder.set_mach_number(mach);
+                    builder.set_mirror_reuse(mirror_reuse);
+                    assert_matches_reference(
+                        &builder,
+                        &format!("{name}, Mach {mach}, mirror reuse {mirror_reuse}"),
+                    );
+                }
+            }
+        }
+        // Reflection reuse really was exercised above.
+        let mut builder = InfluenceMatrixBuilder::new(&lattices[0].1);
+        builder.set_mirror_reuse(true);
+        assert!(builder.mirror_reuse_applies());
+    }
+
+    /// Image planes: every combination of y and z symmetry types, including a
+    /// surface straddling the y plane, where a symmetric image's bound
+    /// segment is dropped at the bound centres it coincides with.
+    #[test]
+    fn packed_assembly_with_image_planes_matches_the_reference_bit_for_bit() {
+        let lattices = [
+            (
+                "half wing and tail",
+                lattice_of(vec![
+                    surface("wing", 3, 5, 0, Vec3::zeros(), false),
+                    surface("tail", 2, 3, 1, Vec3::new(3.0, 0.0, 0.4), false),
+                ]),
+            ),
+            (
+                "straddling the plane",
+                lattice_of(vec![surface("wing", 2, 5, 0, Vec3::zeros(), true)]),
+            ),
+        ];
+        let types = [
+            SymmetryType::None,
+            SymmetryType::Symmetric,
+            SymmetryType::Antisymmetric,
+        ];
+        let mut dropped_segments = 0;
+        for (name, lattice) in &lattices {
+            for y_symmetry in types {
+                for z_symmetry in types {
+                    for mach in [0.0, 0.4] {
+                        let mut builder = InfluenceMatrixBuilder::new(lattice);
+                        builder.set_mach_number(mach);
+                        builder.set_symmetry(SymmetryConfig {
+                            y_symmetry,
+                            y_symmetry_plane: 0.0,
+                            z_symmetry,
+                            z_symmetry_plane: -0.75,
+                        });
+                        assert_matches_reference(
+                            &builder,
+                            &format!("{name}, y {y_symmetry:?}, z {z_symmetry:?}, Mach {mach}"),
+                        );
+                    }
+                }
+            }
+            // Count the entries whose symmetric y image loses its bound
+            // segment, to be sure that rule is covered and not vacuous.
+            for source in lattice.vortices() {
+                let image_left = Vec3::new(
+                    source.bound_vortex_right.x,
+                    -source.bound_vortex_right.y,
+                    source.bound_vortex_right.z,
+                );
+                let image_right = Vec3::new(
+                    source.bound_vortex_left.x,
+                    -source.bound_vortex_left.y,
+                    source.bound_vortex_left.z,
+                );
+                let midpoint = 0.5 * (image_left + image_right);
+                dropped_segments += lattice
+                    .vortices()
+                    .iter()
+                    .filter(|target| {
+                        (target.bound_vortex_center - midpoint).norm_squared() < EPSILON
+                    })
+                    .count();
+            }
+        }
+        assert!(dropped_segments > 0);
     }
 
     /// The bound-force pass evaluates at bound centres, so a lattice whose

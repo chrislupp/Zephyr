@@ -42,6 +42,12 @@ use zephyr_vlm::solver::{VortexLattice, horseshoe_vortex_velocity};
 
 const FD_STEP: f64 = 1.0e-6;
 const FD_TOL: f64 = 1.0e-4;
+/// Rounding noise of a centered difference at `FD_STEP`: each of the two
+/// order-one values it subtracts is uncertain by a few units in its last
+/// place, and the quotient divides that by the step. A derivative that is
+/// zero by symmetry differences to this, not to zero, unless the two
+/// evaluations happen to round alike.
+const FD_NOISE: f64 = 8.0 * f64::EPSILON / FD_STEP;
 
 const BOUND_LEFT: Vec3 = Vec3::new(0.25, 0.0, 0.0);
 const BOUND_RIGHT: Vec3 = Vec3::new(0.25, 1.0, 0.0);
@@ -64,12 +70,13 @@ fn aic_element(
 
 /// Compares an exact derivative against its centered difference at the frozen
 /// tolerance, which is relative with a small absolute floor so a component that
-/// differences to nearly zero is not held to a bound it cannot meet.
+/// differences to nearly zero is not held to a bound it cannot meet, plus the
+/// difference's own rounding noise.
 fn assert_close(exact: f64, difference: f64) {
     assert_abs_diff_eq!(
         exact,
         difference,
-        epsilon = FD_TOL * (difference.abs() + 1.0e-8)
+        epsilon = FD_TOL * (difference.abs() + 1.0e-8) + FD_NOISE
     );
 }
 

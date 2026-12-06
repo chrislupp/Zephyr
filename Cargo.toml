@@ -70,6 +70,9 @@ num-complex = "0.4.6"
 rayon = { version = "1.11", optional = true }
 thiserror = "2.0"
 vtkio = { version = "0.6.3", optional = true }
+# Packed doubles for the influence kernel. Already in the dependency graph
+# through nalgebra, so depending on it directly adds no crate to the build.
+wide = "1.5"
 
 # `philote` feature only. Versions track what philote-mdo 0.2 resolves to, so a
 # discipline built here links the same ndarray and tonic the wire format uses.
@@ -114,10 +117,10 @@ harness = false
 
 # Cargo ignores a library's profile settings when the crate is consumed as a
 # dependency, so this governs only this workspace's examples, benches, and
-# tests. It matters because the influence kernel is defined in a different
-# module from the assembly loop that calls it N^2 times: without fat LTO and a
-# single codegen unit it is not reliably inlined, and the loop loses the
-# instruction-level parallelism that hides its divide/sqrt latency.
+# tests. Assembly no longer depends on it: the packed influence kernel is
+# inlined into its column loop by construction, and function and gradient
+# evaluations through `Analysis` measured the same without fat LTO. It is kept
+# so benchmark results stay comparable with earlier ones.
 [profile.release]
 lto = "fat"
 codegen-units = 1

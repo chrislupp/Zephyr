@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Influence assembly is faster. Function evaluations run 1.5 to 2.3 times
+  faster from 24 to 2048 panels, and evaluations with mesh-node gradients
+  about 1.2 times faster, measured on one x86-64 machine with two-lane SSE2;
+  the gradient sweep itself is unchanged. Three things changed in the
+  horseshoe kernel, and only the third changes a result:
+  - It is evaluated for four field points per packed step. Each entry is bit
+    for bit what `horseshoe_vortex_velocity` returns for that pair.
+  - It skips operations whose result is known: the stretch by a
+    Prandtl–Glauert factor of exactly one (Mach zero), and square roots whose
+    vortex-core term is lost to rounding, where the root of the rounded square
+    is exact.
+  - Its quotients share reciprocals, leaving two divisions per kernel. This
+    is the same formula with the same sums, rounded differently, so
+    **influence coefficients, and every result computed from them, change in
+    their last digits.** `horseshoe_vortex_velocity` returns the same new
+    values. The change is bounded and tested: the kernel's certified
+    rounding-error bound is 36 units of `2⁻⁵³` of the terms summed, against 27
+    with one division per quotient, and its actual error, measured against the
+    formula in twice the precision on a wing-and-tail lattice, is unchanged
+    (`1.8e-12` at worst and `8.9e-14` in the root mean square, against
+    `1.9e-12` and `8.9e-14`).
+
+  Mirror reuse still returns the bits of full evaluation, serial and
+  `parallel` builds still agree bit for bit, and half-wing mode, image planes
+  and the legacy solver all run on the same kernel. The packed arithmetic
+  comes from the `wide` crate, which is now a direct dependency; nalgebra
+  already brought it into the dependency graph, so no crate is added to a
+  build. See the Performance guide.
+
 ### Added
 
 - `VortexLatticeSolver::solution_condition` returns the `FlightCondition` the

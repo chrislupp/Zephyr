@@ -578,8 +578,8 @@ struct BoundTerms {
     t: Scalar,
     d_t_a: Vec3,
     d_t_b: Vec3,
-    /// Pieces of `T` kept so [`Self::primal_u`] can reproduce the primal's own
-    /// association of the same quantity.
+    /// Pieces of `T` kept so [`Self::primal_u`] can form the bound segment's
+    /// `u` from quotients rather than from the reciprocals `T` uses.
     num_a: Scalar,
     num_b: Scalar,
     root_a: Scalar,
@@ -704,10 +704,9 @@ impl BoundTerms {
         (vjp_a, vjp_b)
     }
 
-    /// The primal's unscaled `u`, associated exactly as
-    /// [`horseshoe_vortex_velocity`](crate::solver::horseshoe_vortex_velocity)
-    /// associates it (divisions rather than the reciprocals `T` uses), so the
-    /// Prandtl-Glauert derivative sees the primal's value bit for bit.
+    /// The bound segment's unscaled `u`, the primal's to rounding: formed with
+    /// one division per quotient, where the primal kernel shares reciprocals
+    /// and the derivative terms multiply by stored ones.
     #[inline]
     fn primal_u(&self, geometry: &Geometry) -> Scalar {
         let factor = (self.num_b / self.root_b + self.num_a / self.root_a) / self.t_den;

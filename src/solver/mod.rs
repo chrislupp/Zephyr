@@ -26,6 +26,8 @@
 
 pub(crate) mod control;
 mod influence;
+pub(crate) mod kernel;
+pub(crate) mod lanes;
 mod lattice;
 mod types;
 mod vlm;

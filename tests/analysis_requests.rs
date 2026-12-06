@@ -908,5 +908,17 @@ fn half_wing_mesh_gradient_above_parallel_threshold_matches_difference() {
     let plus = value(&m, &c, SolverMode::HalfWing, output);
     m.surfaces[0].nodes[index].z -= 2.0 * step;
     let minus = value(&m, &c, SolverMode::HalfWing, output);
-    close(nodes[index].z, (plus - minus) / (2.0 * step));
+    let difference = (plus - minus) / (2.0 * step);
+    // The step has to stay this small: a larger one moves panels across the
+    // kernel's collinearity threshold, where the drag is not smooth. At this
+    // step the difference carries the rounding of the two solved drags it
+    // subtracts, a few parts in 10^15 of each, divided by the step, which is
+    // the same size as `close`'s tolerance. It is allowed for explicitly.
+    let noise = 16.0 * f64::EPSILON * plus.abs().max(minus.abs()) / step;
+    let (exact, tolerance) = (nodes[index].z, 1e-10 + 1e-8 * difference.abs() + noise);
+    assert!(
+        (exact - difference).abs() <= tolerance,
+        "{exact:.15e} != {difference:.15e}; error {}, tolerance {tolerance:e}",
+        (exact - difference).abs()
+    );
 }
