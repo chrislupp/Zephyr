@@ -689,7 +689,7 @@ impl VortexLatticeSolver {
 
     /// Check that derivative inputs describe the solved state.
     pub(crate) fn check_solved_condition(&self, condition: &FlightCondition) -> Result<()> {
-        if !self.solution.is_valid || self.solved_condition.as_ref() != Some(condition) {
+        if self.solution_condition() != Some(condition) {
             return Err(ZephyrError::InvalidSolution);
         }
         Ok(())
@@ -1028,6 +1028,23 @@ impl VortexLatticeSolver {
     #[must_use]
     pub fn solution(&self) -> &SolutionState {
         &self.solution
+    }
+
+    /// The flight condition the current solution was solved at, or `None`
+    /// when there is no valid solution.
+    ///
+    /// Anything that invalidates the solution — a new aircraft or mesh, a mesh
+    /// mutation, a symmetry or factorization setting — clears it, so a caller
+    /// holding a solver can recover the condition its solution belongs to
+    /// rather than tracking it alongside. A solve the solver rejects before
+    /// solving leaves the previous solution and its condition in place. The gradient entry points
+    /// that take a condition compare it against this one and refuse a
+    /// mismatch.
+    #[must_use]
+    pub fn solution_condition(&self) -> Option<&FlightCondition> {
+        self.solved_condition
+            .as_ref()
+            .filter(|_| self.solution.is_valid)
     }
 
     #[must_use]

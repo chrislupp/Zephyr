@@ -45,9 +45,9 @@ pub use aic::{
     velocity_column_gradient, velocity_row_gradient,
 };
 pub use biot_savart::{
-    HorseshoeVelocityJacobians, horseshoe_velocity_jacobians, horseshoe_velocity_pg_derivative,
-    horseshoe_velocity_vjp_bound_left, horseshoe_velocity_vjp_bound_right,
-    horseshoe_velocity_vjp_field_point,
+    HorseshoeVelocityJacobians, horseshoe_velocity_core_derivative, horseshoe_velocity_jacobians,
+    horseshoe_velocity_pg_derivative, horseshoe_velocity_vjp_bound_left,
+    horseshoe_velocity_vjp_bound_right, horseshoe_velocity_vjp_field_point,
 };
 pub use calculator::{
     AeroGradients, ControlGradient, FullGradients, GeometryGradients, GeometryVariable,

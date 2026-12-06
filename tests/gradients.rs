@@ -29,9 +29,9 @@ use zephyr_vlm::aero::ForceCalculator;
 use zephyr_vlm::core::{DEGREES_TO_RADIANS, Vec3, VecX};
 use zephyr_vlm::gradients::{
     AeroOutput, GeometryVariable, GradientCalculator, OutputSelection, TotalDerivative,
-    aic_element_gradient, horseshoe_velocity_pg_derivative, horseshoe_velocity_vjp_bound_left,
-    horseshoe_velocity_vjp_bound_right, horseshoe_velocity_vjp_field_point,
-    trefftz_circulation_gradients,
+    aic_element_gradient, horseshoe_velocity_core_derivative, horseshoe_velocity_pg_derivative,
+    horseshoe_velocity_vjp_bound_left, horseshoe_velocity_vjp_bound_right,
+    horseshoe_velocity_vjp_field_point, trefftz_circulation_gradients,
 };
 use zephyr_vlm::solver::{
     FlightCondition, SolutionState, VortexLatticeSolver, horseshoe_vortex_velocity,
@@ -180,6 +180,46 @@ fn biot_savart_pg_derivative_matches_centered_difference() {
         - horseshoe_vortex_velocity(&field, &left, &right, pg - step, 0.01, true))
         / (2.0 * step);
     assert_abs_diff_eq!(analytical, finite, epsilon = 3.0e-8);
+}
+
+#[test]
+fn biot_savart_core_derivative_matches_centered_difference() {
+    let left = Vec3::new(0.25, -0.4, 0.02);
+    let right = Vec3::new(0.28, 0.55, -0.01);
+    let pg = 0.91;
+    let core = 0.01;
+    let step = 1.0e-8;
+    // Within a core radius of the left trailing leg, of the bound segment, and
+    // well clear of both; with and without the bound segment.
+    for field in [
+        Vec3::new(0.72, -0.394, 0.024),
+        Vec3::new(0.265, 0.1, 0.012),
+        Vec3::new(0.72, 0.31, 0.18),
+    ] {
+        for include_bound in [true, false] {
+            let analytical =
+                horseshoe_velocity_core_derivative(&field, &left, &right, pg, core, include_bound);
+            let finite =
+                (horseshoe_vortex_velocity(&field, &left, &right, pg, core + step, include_bound)
+                    - horseshoe_vortex_velocity(
+                        &field,
+                        &left,
+                        &right,
+                        pg,
+                        core - step,
+                        include_bound,
+                    ))
+                    / (2.0 * step);
+            let scale = finite.norm().max(1.0);
+            assert_abs_diff_eq!(analytical, finite, epsilon = 1.0e-6 * scale);
+        }
+    }
+    // The radius enters through c^4, so the derivative vanishes with it.
+    let field = Vec3::new(0.72, -0.394, 0.024);
+    assert_eq!(
+        horseshoe_velocity_core_derivative(&field, &left, &right, pg, 0.0, true),
+        Vec3::zeros()
+    );
 }
 
 #[test]
