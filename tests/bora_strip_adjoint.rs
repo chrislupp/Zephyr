@@ -28,7 +28,8 @@
 //! drag, rebuilt from scratch at every perturbed mesh or flight condition: the
 //! lattice is re-solved, the inviscid strip forces re-read and every profile
 //! re-matched. Central differences of that total therefore check the profile
-//! pullbacks and the extra seed they put on the inviscid circulation path.
+//! pullbacks and the extra seed they put on the inviscid circulation path,
+//! under both lift mappings.
 
 #![cfg(feature = "bora")]
 
@@ -106,7 +107,12 @@ fn cotangents(strip_count: usize) -> Vec<StripLoadCotangent> {
         .collect()
 }
 
-fn profile_input(corners: [Vec3; 4], inviscid_force: Vec3, speed: f64) -> ProfileInput {
+fn profile_input(
+    corners: [Vec3; 4],
+    inviscid_force: Vec3,
+    speed: f64,
+    lift_mapping: LiftMapping,
+) -> ProfileInput {
     ProfileInput {
         airfoil: AeroInput::default(),
         corners,
@@ -115,7 +121,7 @@ fn profile_input(corners: [Vec3; 4], inviscid_force: Vec3, speed: f64) -> Profil
         speed,
         kinematic_viscosity: VISCOSITY,
         minimum_confidence: 0.0,
-        lift_mapping: LiftMapping::Matched,
+        lift_mapping,
     }
 }
 
@@ -126,7 +132,7 @@ struct Evaluation {
     values: Vec<f64>,
 }
 
-/// Solves, matches a profile on every strip, and evaluates every functional.
+/// [`evaluate_with`] under the default, matched lift mapping.
 fn evaluate(
     model: &NeuralFoil,
     input: &MeshInput,
@@ -134,6 +140,27 @@ fn evaluate(
     points: &[Vec3],
     columns: &[StripLoadCotangent],
     speed: f64,
+) -> Evaluation {
+    evaluate_with(
+        model,
+        input,
+        condition,
+        points,
+        columns,
+        speed,
+        LiftMapping::Matched,
+    )
+}
+
+/// Solves, matches a profile on every strip, and evaluates every functional.
+fn evaluate_with(
+    model: &NeuralFoil,
+    input: &MeshInput,
+    condition: &FlightCondition,
+    points: &[Vec3],
+    columns: &[StripLoadCotangent],
+    speed: f64,
+    lift_mapping: LiftMapping,
 ) -> Evaluation {
     let mut solver = VortexLatticeSolver::new();
     solver.set_mesh(input).unwrap();
@@ -159,7 +186,7 @@ fn evaluate(
             + (loads.quarter_chord_position - points[strip]).cross(&force);
         let profile = ProfileDrag::evaluate(
             model,
-            &profile_input(corners[strip], force, speed),
+            &profile_input(corners[strip], force, speed, lift_mapping),
             condition,
         )
         .unwrap();
@@ -184,14 +211,25 @@ fn close(analytical: f64, difference: f64, what: &str) {
     );
 }
 
-fn check_mesh_nodes(duplicated: bool) {
+fn check_mesh_nodes(duplicated: bool, lift_mapping: LiftMapping) {
     let model = NeuralFoil::new(ModelSize::Small).unwrap();
     let input = mesh_input(duplicated);
     let condition = condition();
     let strips = if duplicated { 2 * NY } else { NY };
     let points = moment_points(strips);
     let columns = cotangents(strips);
-    let base = evaluate(&model, &input, &condition, &points, &columns, SPEED);
+    let run = |input: &MeshInput| {
+        evaluate_with(
+            &model,
+            input,
+            &condition,
+            &points,
+            &columns,
+            SPEED,
+            lift_mapping,
+        )
+    };
+    let base = run(&input);
     // Both halves of a duplicated wing lift upward with `normal_sign = +1`.
     assert!(base.profiles.iter().flatten().all(|p| p.cl > 0.0));
     let adjoint = StripLoadAdjoint::new(&base.solver, &condition, &points)
@@ -208,8 +246,8 @@ fn check_mesh_nodes(duplicated: bool) {
             let mut minus = input.clone();
             plus.surfaces[0].nodes[node][d] += step;
             minus.surfaces[0].nodes[node][d] -= step;
-            let high = evaluate(&model, &plus, &condition, &points, &columns, SPEED).values;
-            let low = evaluate(&model, &minus, &condition, &points, &columns, SPEED).values;
+            let high = run(&plus).values;
+            let low = run(&minus).values;
             for column in 0..columns.len() {
                 close(
                     nodes[column].surfaces[0][node][d],
@@ -223,22 +261,46 @@ fn check_mesh_nodes(duplicated: bool) {
 
 #[test]
 fn mesh_node_cotangents_include_profile_drag() {
-    check_mesh_nodes(false);
+    check_mesh_nodes(false, LiftMapping::Matched);
 }
 
 #[test]
 fn mesh_node_cotangents_include_profile_drag_on_a_duplicated_surface() {
-    check_mesh_nodes(true);
+    check_mesh_nodes(true, LiftMapping::Matched);
+}
+
+/// The linear map reads drag at the incidence where a line through Bora's lift
+/// at ±1° reaches the strip lift, so the drag's lift-coefficient partial runs
+/// through that line's slope rather than the local one, and the chord's
+/// Reynolds number moves the line itself. Both paths reach the mesh nodes.
+#[test]
+fn mesh_node_cotangents_include_linear_lift_profile_drag() {
+    check_mesh_nodes(false, LiftMapping::Linear);
 }
 
 #[test]
-fn flight_condition_and_control_cotangents_include_profile_drag() {
+fn mesh_node_cotangents_include_linear_lift_profile_drag_on_a_duplicated_surface() {
+    check_mesh_nodes(true, LiftMapping::Linear);
+}
+
+fn check_flight_condition_and_controls(lift_mapping: LiftMapping) {
     let model = NeuralFoil::new(ModelSize::Small).unwrap();
     let input = mesh_input(true);
     let condition = condition();
     let points = moment_points(2 * NY);
     let columns = cotangents(2 * NY);
-    let base = evaluate(&model, &input, &condition, &points, &columns, SPEED);
+    let run = |condition: &FlightCondition| {
+        evaluate_with(
+            &model,
+            &input,
+            condition,
+            &points,
+            &columns,
+            SPEED,
+            lift_mapping,
+        )
+    };
+    let base = run(&condition);
     let adjoint = StripLoadAdjoint::new(&base.solver, &condition, &points)
         .unwrap()
         .with_profiles(base.profiles.clone())
@@ -251,8 +313,8 @@ fn flight_condition_and_control_cotangents_include_profile_drag() {
         let mut minus = condition.clone();
         perturb(&mut plus, step);
         perturb(&mut minus, -step);
-        let high = evaluate(&model, &input, &plus, &points, &columns, SPEED).values;
-        let low = evaluate(&model, &input, &minus, &points, &columns, SPEED).values;
+        let high = run(&plus).values;
+        let low = run(&minus).values;
         (0..columns.len())
             .map(|c| (high[c] - low[c]) / (2.0 * step))
             .collect::<Vec<_>>()
@@ -266,6 +328,16 @@ fn flight_condition_and_control_cotangents_include_profile_drag() {
         assert_eq!(controls[column][0].0, "flap");
         close(controls[column][0].1, by_flap[column], "flap");
     }
+}
+
+#[test]
+fn flight_condition_and_control_cotangents_include_profile_drag() {
+    check_flight_condition_and_controls(LiftMapping::Matched);
+}
+
+#[test]
+fn flight_condition_and_control_cotangents_include_linear_lift_profile_drag() {
+    check_flight_condition_and_controls(LiftMapping::Linear);
 }
 
 #[test]
@@ -352,7 +424,12 @@ fn with_profiles_rejects_what_it_cannot_differentiate() {
     moved.surfaces[0].nodes[0].x += 0.1;
     let elsewhere = ProfileDrag::evaluate(
         &model,
-        &profile_input(strip_corners(&moved)[0], Vec3::new(0.0, 0.0, 0.3), SPEED),
+        &profile_input(
+            strip_corners(&moved)[0],
+            Vec3::new(0.0, 0.0, 0.3),
+            SPEED,
+            LiftMapping::Matched,
+        ),
         &condition,
     )
     .unwrap();
