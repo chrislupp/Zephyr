@@ -231,12 +231,11 @@ function FirstAnalysis(): ReactNode {
         <section className={`${styles.section} ${styles.code}`} aria-labelledby="first-analysis">
             <div className={styles.codeText}>
                 <h2 id="first-analysis" className={styles.sectionTitle}>
-                    A wing, a solve, and its derivative.
+                    A simple example.
                 </h2>
                 <p>
-                    Describe the geometry by sections or read an AVL file, solve, and ask
-                    for loads or gradients from the same factorization. The Quick Start
-                    walks through it.
+                    Call Zephyr directly from Rust, or use its Philote discipline from
+                    other languages.
                 </p>
                 <div className={styles.actions}>
                     <Link className={styles.primaryAlt} to="/docs/getting-started/quickstart">
