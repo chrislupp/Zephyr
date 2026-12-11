@@ -4,6 +4,7 @@ import Link from "@docusaurus/Link";
 import useBaseUrl from "@docusaurus/useBaseUrl";
 import CodeBlock from "@theme/CodeBlock";
 import Layout from "@theme/Layout";
+import { avlLoading, semispan, stations as loadStations, zephyrLoading } from "@site/src/data/avl-verification";
 import {
     ellipticalChords,
     initialChords,
@@ -104,14 +105,44 @@ function Planform(): ReactNode {
     );
 }
 
-const fixtures: [string, number][] = [
-    ["rectangular", 8],
-    ["rectangular_claf", 8],
-    ["rectangular_sine", 8],
-    ["wing_tail", 44],
-    ["ucrm_5_8", 40],
-    ["ucrm_17_40", 680],
-];
+/** Spanwise loading on the uCRM wing: Zephyr's line under AVL's points. */
+function Loading(): ReactNode {
+    const w = 360;
+    const h = 232;
+    const base = h - 22;
+    const peak = Math.max(...zephyrLoading, ...avlLoading);
+    const x = (y: number): string => (8 + (y / semispan) * (w - 16)).toFixed(1);
+    const y = (g: number): string => (base - (g / peak) * (base - 46)).toFixed(1);
+    const line = loadStations.map((s, j) => `${x(s)},${y(zephyrLoading[j])}`).join(" L");
+    const area = `M${x(loadStations[0])},${base} L${line} L${x(loadStations[loadStations.length - 1])},${base}Z`;
+    return (
+        <svg viewBox={`0 0 ${w} ${h}`} className={styles.loading} aria-hidden="true">
+            <path d={area} className={styles.ldArea} />
+            <path d={`M8,${base} H${w - 8}`} className={styles.ldAxis} />
+            <path d={`M${line}`} className={styles.ldLine} />
+            {loadStations.map((s, j) =>
+                // Every other strip: the lattice clusters them at the section breaks.
+                j % 2 === 0 ? <circle key={s} cx={x(s)} cy={y(avlLoading[j])} r={3} className={styles.ldRef} /> : null,
+            )}
+            <g className={styles.ldKey}>
+                <path d={`M${w - 150},14 h18`} className={styles.ldLine} />
+                <text x={w - 126} y={18}>
+                    Zephyr
+                </text>
+                <circle cx={w - 56} cy={14} r={3} className={styles.ldRef} />
+                <text x={w - 46} y={18}>
+                    AVL
+                </text>
+                <text x={8} y={h - 4}>
+                    root
+                </text>
+                <text x={w - 8} y={h - 4} textAnchor="end">
+                    tip
+                </text>
+            </g>
+        </svg>
+    );
+}
 
 type Capability = {
     title: string;
@@ -147,19 +178,10 @@ function Capabilities(): ReactNode {
             note: "Chord optimization: start, IPOPT result, ellipse",
         },
         {
-            title: "Validated",
-            body: "Checked against independent OptVL 2.1.1 fixtures: coefficients to 2e-8 and derivatives to 2e-7, up to the 680-panel uCRM.",
-            visual: (
-                <ul className={styles.fixtures} aria-label="OptVL validation cases">
-                    {fixtures.map(([name, panels]) => (
-                        <li key={name}>
-                            <code>{name}</code>
-                            <span>{panels} panels</span>
-                        </li>
-                    ))}
-                </ul>
-            ),
-            note: "tests/fixtures/avl_reference/",
+            title: "Verified",
+            body: "Checked against AVL, the industry-standard vortex-lattice code, run through OptVL 2.1.1. Coefficients agree to 2e-8 and derivatives to 2e-7, up to a 680-panel wing.",
+            visual: <Loading />,
+            note: "uCRM wing, 680 panels: spanwise loading",
         },
     ];
     return (
