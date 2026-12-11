@@ -21,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and the cards no longer carry links.
 - The captions under the start page's three capability visuals are gone;
   each card now goes straight from its visual to its name.
+- The documentation footer links to the Copyright and License page from every
+  page, after the copyright line. The start page no longer ends with its own
+  licence and public-release line.
 
 ## [0.8.0] - 2026-12-06
 

@@ -297,11 +297,13 @@
 
 /* ── First analysis ── */
 
+/* The last section: its bottom padding is the gap above the footer. */
 .code {
     display: grid;
     grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
     gap: 3rem;
     align-items: start;
+    padding-bottom: 6rem;
 }
 
 .codeText p {
@@ -343,14 +345,6 @@
     border-color: var(--z-ink-3);
     color: var(--z-ink);
     text-decoration: none;
-}
-
-.terms {
-    max-width: 82rem;
-    margin: 0 auto;
-    padding: 6rem 3.5rem 2rem;
-    font-size: 0.8125rem;
-    color: var(--z-ink-3);
 }
 
 /* ── Narrower screens ── */
@@ -396,14 +390,12 @@
         font-size: 0.875rem;
     }
 
-    .section,
-    .terms {
-        padding-left: 1.125rem;
-        padding-right: 1.125rem;
+    .section {
+        padding: 4rem 1.125rem 0;
     }
 
-    .section {
-        padding-top: 4rem;
+    .code {
+        padding-bottom: 4rem;
     }
 
     .capabilities {

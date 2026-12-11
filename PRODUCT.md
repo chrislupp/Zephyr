@@ -79,11 +79,13 @@ results are checked against independent OptVL fixtures.
 
 - Name: Zephyr. Formerly Pegasus.
 - Distribution Statement A must remain reachable from every page. The rail
-  lists the Copyright and License page on every doc page, the start page links
-  to it, and that page holds the copyright, the licence
+  lists the Copyright and License page on every doc page, the footer links to
+  it on every page, and that page holds the copyright, the licence
   terms, and the clearance line: approved for public release, distribution
-  unlimited, case AFRL-2026-2198. The footer is the copyright line alone — no
-  link columns, no clearance line. (Confirmed by the maintainer.)
+  unlimited, case AFRL-2026-2198. The footer is the copyright line and that
+  one link — no link columns, no clearance line — and the start page carries
+  no licence or clearance line of its own. (Confirmed by the maintainer;
+  the link moved from the start page into the footer on 2026-12-11.)
 - License: GPL-3.0-or-later. Copyright Christopher A. Lupp.
 - The site should feel like a modern aero analysis code, at the craft level of
   simulation vendor sites (Flow360, Simcenter) and open science code sites
