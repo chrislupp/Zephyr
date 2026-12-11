@@ -5,6 +5,8 @@ description: Minimum-induced-drag chord distribution of a rectangular wing, opti
 ---
 
 import { PlanformFigure, ConvergenceFigure } from "@site/src/components/ChordFigures";
+import { ChordModelFigure } from "@site/src/components/figures/ChordModel";
+import Figure from "@site/src/components/figures/Figure";
 
 # Chord Optimization
 
@@ -56,6 +58,10 @@ depends on the span and on the spanwise distribution but not on the area, so
 without this constraint the scale of the planform would be undetermined.
 
 ## Model
+
+<Figure number={1} caption="The model IPOPT drives. The two Zephyr disciplines, shaded, run in their own servers over Philote gRPC; OpenMDAO chains their analytical partials with those of the spline and the quarter-chord component into total derivatives.">
+  <ChordModelFigure />
+</Figure>
 
 | Subsystem | Inputs | Outputs |
 | --- | --- | --- |

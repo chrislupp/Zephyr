@@ -2,6 +2,9 @@
 sidebar_position: 3
 ---
 
+import Figure from "@site/src/components/figures/Figure";
+import { StabilityWingFigure, StabilityEigenFigure } from "@site/src/components/figures/StabilityModes";
+
 # Stability Modes
 
 Stability derivatives from a solved wing, fed with mass properties and a flight
@@ -85,6 +88,14 @@ ahead of the aerodynamic centre gives a negative $C_{m\alpha}$ and therefore a
 positive static margin; `derivatives.static_margin` reports it in reference
 chords.
 
+This example puts the moment reference at the quarter chord, a hair *behind*
+the neutral point, so it prints a small positive $C_{m\alpha}$ of 0.042 per
+radian and a static margin of −0.98 % of the chord.
+
+<Figure number={1} caption="The wing the example solves, with its root chord magnified around the moment reference (0.3 m) and the neutral point the derivatives imply (0.288 m). The neutral point is ahead of the reference, so the static margin is negative.">
+  <StabilityWingFigure />
+</Figure>
+
 $C_{l_p}$ — roll damping — is negative for any sane wing. Its magnitude is the
 quantity most sensitive to spanwise resolution here, because it is dominated by
 the outboard strips.
@@ -94,6 +105,10 @@ the outboard strips.
 This example is a **wing alone**. It has no tail, so it has no meaningful
 pitch-rate damping, and the longitudinal modes it produces are illustrative
 rather than physical. The point of the example is the plumbing.
+
+<Figure number={2} caption="The longitudinal eigenvalues the example prints, with the short-period pair drawn as both conjugates. The real root at +0.32 1/s is the negative static margin showing up as a divergence. The two real roots print as Unknown because the classifier names only oscillatory longitudinal modes.">
+  <StabilityEigenFigure />
+</Figure>
 
 Separately, read the rate-derivative scaling note in
 [Dynamic Modes](../guide/dynamic-modes.md) before taking an absolute frequency

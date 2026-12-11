@@ -2,6 +2,9 @@
 sidebar_position: 7
 ---
 
+import Figure from "@site/src/components/figures/Figure";
+import { HalfWingFigure, WorkCountersFigure } from "@site/src/components/figures/SelectiveAnalysis";
+
 # Selective Analysis
 
 Two outputs and one derivative from a half-wing model, with the work counters
@@ -108,11 +111,19 @@ and an unchanged flight condition reuses the circulation, while adding a
 velocity-dependent request builds only the missing operator rather than
 refactoring.
 
+<Figure number={1} caption="The work counters the library reports, for the example's request and three variations on the same mesh. Bars are scaled within each row. Solving the full span doubles most counts and quadruples the operator memory; asking for all twelve outputs adds moment work and drops the adjoint; repeating the request reports the model's size but no new work.">
+  <WorkCountersFigure />
+</Figure>
+
 ## Half-wing mode
 
 The mesh describes one half with `y_duplicated = true` about `y = 0`, and the
 reference area and span are the **full aircraft** values — half-wing mode does
 not rescale them for you. The reported `CL` is the whole wing's.
+
+<Figure number={2} caption="Half-wing mode: only the stored half has unknowns. Its reflection, dashed, still acts on the stored half through the influence matrix.">
+  <HalfWingFigure />
+</Figure>
 
 The mode builds only half the panels and factors
 $A_{\text{same}} + A_{\text{reflected}}$: reflected sources still influence the

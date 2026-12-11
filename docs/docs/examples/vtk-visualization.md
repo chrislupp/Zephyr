@@ -2,6 +2,9 @@
 sidebar_position: 4
 ---
 
+import Figure from "@site/src/components/figures/Figure";
+import { VtkProductsFigure, VtkSpanwiseFigure } from "@site/src/components/figures/VtkVisualization";
+
 # VTK Visualization
 
 Four VTK XML products written from one solution, with no system VTK library
@@ -87,6 +90,10 @@ The wing is a half model with `set_y_duplicate(0.0)`, root at `y = 0`, tapered
 and twisted from $+2^\circ$ at the root to $-1^\circ$ at the tip. The export
 includes the mirrored half, because the lattice does.
 
+<Figure number={1} caption={<>Two of the four products, drawn in plan view from the example's solution: the surface mesh coloured by its <code>Circulation</code> array, and the wake lines, one per strip, running ten reference chords downstream (drawn here for their first 2 m) and coloured by the strip's total circulation. Both halves are present because the lattice mirrors the wing.</>}>
+  <VtkProductsFigure />
+</Figure>
+
 ## Feature gate
 
 VTK export is behind the default `vtk` feature. In a build without it,
@@ -109,7 +116,7 @@ let options = VtkExportOptions {
 
 | Field | Default | Effect |
 | --- | --- | --- |
-| `export_cp` | `true` | per-panel pressure difference |
+| `export_cp` | `true` | per-panel pressure difference (currently always zero) |
 | `export_circulation` | `true` | per-panel circulation |
 | `export_normals` | `false` | panel normal vectors |
 | `export_indices` | `false` | the `Surface` and `Strip` index arrays — useful for debugging ordering |
@@ -123,6 +130,10 @@ Binary is the default and is what you want for anything large. ASCII is
 readable, diffable, and worth switching to when you are checking a field by eye.
 Both parse back with `vtkio`.
 
+The surface mesh's `Cp` array is currently always zero:
+`HorseshoeVortex::delta_cp` is never filled, so colour by `Circulation`
+instead, as Figure 1 does.
+
 Two arrays in the spanwise-loads product are currently always zero —
 `InducedAlpha` and its `InducedVelocity`, because `StripLoads::induced_angle`
 and `StripLoads::induced_velocity` are never filled. Per-panel induced velocity
@@ -135,8 +146,12 @@ carry `CL`, `CD`, `CY`, `SpanLoading`, `CM`, and `Surface` as point data; the
 velocity field carries `InducedVelocity`, `TotalVelocity`, and
 `VelocityMagnitude`.
 
+<Figure number={2} caption={<>The <code>spanwise_loads</code> product for the same solution. Left: the <code>SpanLoading</code> array. Right: the same divided by the strip chord, the local section lift coefficient: near 0.6 inboard, falling toward the tips.</>}>
+  <VtkSpanwiseFigure />
+</Figure>
+
 ## Viewing
 
 The files open in ParaView or VisIt. The surface mesh is the one to colour by
-`Cp` or `Circulation`; the spanwise loads are lines you plot along the span; the
+`Circulation`; the spanwise loads are lines you plot along the span; the
 wake shows the trailing geometry the Trefftz integration sees.

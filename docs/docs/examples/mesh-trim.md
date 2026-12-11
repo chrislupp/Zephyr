@@ -2,6 +2,9 @@
 sidebar_position: 6
 ---
 
+import Figure from "@site/src/components/figures/Figure";
+import { MeshTrimSetupFigure, MeshTrimSweepFigure } from "@site/src/components/figures/MeshTrim";
+
 # Mesh Trim
 
 A deformed wing and tail trimmed to vertical-force and pitching-moment
@@ -74,6 +77,10 @@ let external = [0.0, 0.0, -1200.0, 0.0, 0.0, 0.0];
 let solution = MeshTrimSolver.solve(&mesh, &condition, &problem, &[0.0, 0.0], &external)?;
 ```
 
+<Figure number={1} caption="The trim problem. Left, the two mirrored meshes with the elevator shaded behind its hinge. Right, the two equations in side view: the aerodynamic vertical force must cancel the prescribed −1200 N, and the pitching moment about x = 0.3 m must vanish. The solve returns alpha = 0.0638 rad and elevator = −0.0573 rad in three iterations.">
+  <MeshTrimSetupFigure />
+</Figure>
+
 Both surfaces are deformed half models with a quadratic dihedral term; the tail
 carries the elevator. Two unknowns, two equations — the system must be square,
 with exactly one independent variable per unique balance quantity.
@@ -131,6 +138,10 @@ the dimensional $F_z$ balance, and the drag follows. Every block
 
 Solved trim states are outputs too, which is why `dalpha/d(external_Fz)` is
 available alongside the functions you asked for.
+
+<Figure number={2} caption={<>The derivative checked against re-solving. Dots are trims re-solved at thirteen external loads; the dashed line is the tangent at −1200 N with the slope <code>compute_partials</code> returns, −5.35e−5 rad/N for alpha and 4.82e−5 rad/N for the elevator.</>}>
+  <MeshTrimSweepFigure />
+</Figure>
 
 The third argument controls whether mesh-node blocks are computed. Pass `false`
 inside an iteration that holds geometry fixed and you skip the mesh adjoint

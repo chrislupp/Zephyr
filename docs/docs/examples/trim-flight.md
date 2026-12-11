@@ -2,6 +2,9 @@
 sidebar_position: 2
 ---
 
+import Figure from "@site/src/components/figures/Figure";
+import { TrimAircraftFigure, TrimSolutionFigure, TrimLoadingFigure } from "@site/src/components/figures/TrimFlight";
+
 # Trim Flight
 
 A wing–tail aircraft trimmed to a lift target by solving for angle of attack.
@@ -59,10 +62,18 @@ fn main() -> zephyr_vlm::Result<()> {
 }
 ```
 
+<Figure number={1} caption="The aircraft the example trims. The tail's sections run from a 0.6 m chord at y = −1.5 to 0.4 m at y = 1.5, so it is tapered across its whole span rather than toward each tip.">
+  <TrimAircraftFigure />
+</Figure>
+
 `TrimPresets::level_flight(0.5)` is a one-equation problem: solve alpha for
 $C_L = 0.5$, with sideslip and all three rates held at zero. The tail is present
 aerodynamically — it carries load and downwashes the wing — but nothing is being
 solved for it.
+
+<Figure number={2} caption="What the trim solves, with the example's converged point. Left: alpha is found where the lift crosses the 0.5 target, 6.22°, in three Newton iterations. Right: the pitching moment there is −0.062, not zero, because nothing was solved for it; that is what the elevator below is for.">
+  <TrimSolutionFigure />
+</Figure>
 
 The last argument is an optional initial guess; `None` starts from zero.
 
@@ -82,6 +93,10 @@ if result.status != TrimStatus::Converged {
 `TrimResult` also carries the full `aerodynamic_results` and the
 `StabilityDerivatives` at the trimmed point, so a trim is usually the first step
 of an analysis rather than its own output.
+
+<Figure number={3} caption={<>Spanwise loading from the trimmed <code>aerodynamic_results</code>: the wing carries nearly all the lift, and the tail's loading leans toward its wider port side.</>}>
+  <TrimLoadingFigure />
+</Figure>
 
 ## Adding the elevator
 

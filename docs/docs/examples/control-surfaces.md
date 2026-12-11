@@ -2,6 +2,9 @@
 sidebar_position: 5
 ---
 
+import Figure from "@site/src/components/figures/Figure";
+import { ControlMeshFigure, ControlLoadingFigure, ControlAdjointFigure } from "@site/src/components/figures/ControlSurfaces";
+
 # Control Surfaces
 
 A flap on an externally deformed mesh, with coefficient gradients and a
@@ -55,6 +58,10 @@ let loads = ForceCalculator::new().compute_with_references(
 println!("CL = {:.6}, CD = {:.6}", loads.coefficients.lift, loads.coefficients.drag);
 ```
 
+<Figure number={1} caption="The mesh the example builds, mirrored about y = 0, with the flap panels shaded and the hinge on node row 3. The front view shows the incoming quadratic bend, exaggerated five times.">
+  <ControlMeshFigure />
+</Figure>
+
 Three things to notice.
 
 The node loop writes a **deformed** shape — a quadratic bend plus a linear
@@ -75,6 +82,10 @@ the command here instead.
 
 `compute_with_references` is the direct-mesh force entry point, taking
 `mesh.reference` rather than an `Aircraft`.
+
+<Figure number={2} caption="Spanwise loading at 4° with the flap at 0° and at the example's 5°. The flap adds lift over strips 1 to 5 of each half; the strips next to the centreline carry no flap and gain less.">
+  <ControlLoadingFigure />
+</Figure>
 
 ## Control gradients
 
@@ -121,6 +132,7 @@ println!("input nodes: {}", mesh_gradients[0].surfaces[0].len());
 
 A `StripLoadCotangent` holds a force seed and a moment seed per strip. Seeding
 every strip's force with $\hat z$ makes the functional the summed vertical force.
+Figure 3 shows the z components of the mesh cotangents this returns.
 A real coupling would seed whatever its own load-transfer operator produces, and
 would pass several seeds at once so they share one set of adjoint solves.
 
@@ -132,6 +144,10 @@ Two conventions to get right:
 - The moment points — one per strip, `Vec3::zeros()` here — are held **fixed**
   during differentiation. In a real coupling they move with the structure, and
   that motion is a term you differentiate yourself.
+
+<Figure number={3} caption="The z component of each input node's cotangent for the summed vertical force, on the stored half, with circle area proportional to magnitude. Raising the hinge row adds force and raising the trailing edge removes it, because each tilts the aft row of panels and so changes its camber slope, flap or not.">
+  <ControlAdjointFigure />
+</Figure>
 
 `mesh_node_cotangents` returns a cotangent per input node, laid out like
 `SurfaceMesh::nodes`. `flight_condition_cotangents` and `control_cotangents`

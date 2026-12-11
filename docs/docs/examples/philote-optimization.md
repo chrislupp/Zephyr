@@ -2,6 +2,9 @@
 sidebar_position: 9
 ---
 
+import Figure from "@site/src/components/figures/Figure";
+import { PhiloteSystemFigure, PhilotePlanformFigure, PhiloteHistoryFigure } from "@site/src/components/figures/PhiloteOptimization";
+
 # Philote Optimization
 
 A SciPy SLSQP optimizer sizing a wing and tail through the explicit Philote
@@ -32,6 +35,10 @@ optimizer to the gRPC server), `examples/trim_optimization.py` (the driver), and
 `examples/philote_vlm_server.rs` (the server). Start a **fresh** server: the
 discipline's registry and trim settings are fixed after setup.
 
+<Figure number={1} caption={<>The three processes, from <code>trim_optimization.py</code>, <code>philote_trim_optimization</code> and <code>philote_vlm_server</code>, and what crosses between them. The optimizer sees only the design variables and a trimmed objective; the trim is solved inside the server at every evaluation.</>}>
+  <PhiloteSystemFigure />
+</Figure>
+
 ## The problem
 
 Design variables: wing halfspan and tail chord. The objective is near-field
@@ -59,6 +66,14 @@ committed at `examples/trim_optimization_results.json`, including the gradient
 checks and the solved operating states. That run converged in 7 iterations,
 reducing the objective from 32.481917 to 27.833541 N, with maximum $F_z$ and
 $M_y$ residuals of 4.55e-13 N and 1.80e-13 N·m.
+
+<Figure number={2} caption="The recorded run's initial and optimized designs. The tail chord goes straight to its 0.3 m lower bound; the wing halfspan shrinks from 4 m to 3.30 m.">
+  <PhilotePlanformFigure />
+</Figure>
+
+<Figure number={3} caption="The recorded run, iteration by iteration. Most of the improvement comes in the first step, when the tail chord reaches its bound; the remaining iterations settle the wing halfspan at 3.30 m.">
+  <PhiloteHistoryFigure />
+</Figure>
 
 ## What it is not
 

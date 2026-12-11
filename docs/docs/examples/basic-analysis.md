@@ -98,7 +98,7 @@ aspect ratio and fall as the lift distribution departs from elliptic.
 Compare against `AerodynamicResults::ideal_induced_drag()`, which is
 $C_L^2/\pi\mathrm{AR}$, to see how far from elliptic the loading is.
 
-<Figure number={2} caption="The six points the example prints. Left: lift against alpha, close to linear at about 4.8 per radian. Right: induced drag against lift, with the elliptic ideal C_L²/πAR dashed. The lattice reports e = 1.033 at every angle, slightly above the theoretical bound of 1; the excess is discretization error of the 20-strip lattice.">
+<Figure number={2} caption={<>The six points the example prints. Left: lift against alpha, close to linear at about 4.8 per radian. Right: induced drag against lift, with the elliptic ideal <i>C</i><sub>L</sub>²/πAR dashed. The lattice reports <i>e</i> = 1.033 at every angle, slightly above the theoretical bound of 1; the excess is discretization error of the 20-strip lattice.</>}>
   <BasicSweepFigure />
 </Figure>
 
