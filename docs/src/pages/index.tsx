@@ -173,7 +173,7 @@ function Capabilities(): ReactNode {
         {
             title: "Gradients for Optimization",
             // Same benchmark: CL and CDi with respect to alpha and every mesh node.
-            body: "Exact analytical adjoints, with no finite differencing. Lift and drag gradients for every mesh node of a 1,024-panel wing take 161 ms on one core, solve included.",
+            body: "Exact analytical adjoints, with no finite differencing. Lift and drag gradients for every mesh node of a 1,024-panel wing take 161 ms on one core, solve included. Includes a Philote discipline for MDO.",
             visual: <Planform />,
             note: "Chord optimization: start, IPOPT result, ellipse",
         },
