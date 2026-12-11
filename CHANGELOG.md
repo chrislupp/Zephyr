@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and verification. Its third visual is now the uCRM wing's spanwise loading
   from Zephyr with AVL's values on it, in place of the list of fixture names,
   and the cards no longer carry links.
+- The captions under the start page's three capability visuals are gone;
+  each card now goes straight from its visual to its name.
 
 ## [0.8.0] - 2026-12-06
 

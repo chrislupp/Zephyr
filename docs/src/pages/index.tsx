@@ -148,7 +148,6 @@ type Capability = {
     title: string;
     body: string;
     visual: ReactNode;
-    note: string;
 };
 
 function Capabilities(): ReactNode {
@@ -168,20 +167,17 @@ function Capabilities(): ReactNode {
                     loading="lazy"
                 />
             ),
-            note: "Wing and tail, 44 panels, α = 5°, M = 0.3",
         },
         {
             title: "Gradients for Optimization",
             // Same benchmark: CL and CDi with respect to alpha and every mesh node.
             body: "Exact analytical adjoints, with no finite differencing. Lift and drag gradients for every mesh node of a 1,024-panel wing take 161 ms on one core, solve included. Includes a Philote discipline for MDO.",
             visual: <Planform />,
-            note: "Chord optimization: start, IPOPT result, ellipse",
         },
         {
             title: "Verified",
             body: "Verified against AVL, the industry-standard vortex-lattice code.",
             visual: <Loading />,
-            note: "Spanwise loading, Zephyr and AVL",
         },
     ];
     return (
@@ -193,7 +189,6 @@ function Capabilities(): ReactNode {
                 {items.map((item) => (
                     <article key={item.title} className={styles.capability}>
                         <div className={styles.visual}>{item.visual}</div>
-                        <p className={styles.note}>{item.note}</p>
                         <h3>{item.title}</h3>
                         <p>{item.body}</p>
                     </article>
