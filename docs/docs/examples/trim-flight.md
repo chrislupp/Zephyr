@@ -2,6 +2,8 @@
 sidebar_position: 2
 ---
 
+import Tabs from "@theme/Tabs";
+import TabItem from "@theme/TabItem";
 import Figure from "@site/src/components/figures/Figure";
 import { TrimAircraftFigure, TrimSolutionFigure, TrimLoadingFigure } from "@site/src/components/figures/TrimFlight";
 
@@ -9,16 +11,117 @@ import { TrimAircraftFigure, TrimSolutionFigure, TrimLoadingFigure } from "@site
 
 A wing–tail aircraft trimmed to a lift target by solving for angle of attack.
 
+## Running it
+
+<Tabs groupId="language" queryString>
+<TabItem value="python" label="Python">
+
+Start a fresh VLM discipline server, then run the script in a second terminal:
+
+```bash
+cargo run --release --features philote --example philote_vlm_server
+```
+
+```bash
+python examples/trim_flight.py
+```
+
+</TabItem>
+<TabItem value="rust" label="Rust">
+
 ```bash
 cargo run --example trim_flight
 ```
 
-Source: `examples/trim_flight.rs`.
+</TabItem>
+</Tabs>
 
 ## What it does
 
-```rust
-use zephyr_vlm::core::Vec3;
+<Tabs groupId="language" queryString>
+<TabItem value="python" label="Python">
+
+```python title="examples/trim_flight.py"
+import argparse
+
+import grpc
+import numpy as np
+import philote_mdo.general as pm
+
+
+def surface_nodes(nx, ny, x_le, y_left, y_right, chord_left, chord_right):
+    """A flat surface between two leading-edge points, nodes in (i, j) order."""
+    eta = np.linspace(0.0, 1.0, ny + 1)
+    xi = np.linspace(0.0, 1.0, nx + 1)
+    chord = chord_left + (chord_right - chord_left) * eta
+    x = x_le + np.outer(xi, chord)
+    y = np.broadcast_to(y_left + (y_right - y_left) * eta, x.shape)
+    return np.stack([x, y, np.zeros_like(x)], axis=-1).ravel()
+
+
+def scalars(**values):
+    return {name: np.array([float(value)]) for name, value in values.items()}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--server", default="localhost:50051")
+    args = parser.parse_args()
+
+    vlm = pm.ExplicitClient(channel=grpc.insecure_channel(args.server))
+    vlm.send_options(
+        {
+            "num_surfaces": 2,
+            "surface_names": "Wing,Tail",
+            "surface_nx": "5,3",
+            "surface_ny": "16,8",
+            # Solve alpha so that CL equals the trim_target_CL input.
+            "trim": {"variables": ["alpha"], "balances": [{"quantity": "CL"}]},
+        }
+    )
+    vlm.run_setup()
+    vlm.get_variable_definitions()
+
+    inputs = {
+        "Wing": surface_nodes(5, 16, 0.0, -5.0, 5.0, 1.5, 1.5),
+        "Tail": surface_nodes(3, 8, 4.0, -1.5, 1.5, 0.6, 0.4),
+        **scalars(
+            reference_area=15.0,
+            reference_chord=1.5,
+            reference_span=10.0,
+            moment_ref_x=0.375,
+            moment_ref_y=0.0,
+            moment_ref_z=0.0,
+            dynamic_pressure=1.0,
+            mach=0.0,
+            beta=0.0,
+            roll_rate=0.0,
+            pitch_rate=0.0,
+            yaw_rate=0.0,
+            trim_target_CL=0.5,
+        ),
+    }
+    out = vlm.run_compute(inputs)
+    print(f"alpha: {np.degrees(out['alpha'][0]):.4f} deg")
+    print(f"CL: {out['CL'][0]:.6f}")
+    print(f"Cm: {out['Cm'][0]:.6f}")
+
+
+if __name__ == "__main__":
+    main()
+```
+
+The `trim` option turns the discipline into a trimmed one. Each name in
+`variables` stops being an input and becomes an output the discipline solves
+for, and each entry in `balances` adds an input carrying its target —
+`trim_target_CL` here. So the script sends no `alpha`; it sends the lift it
+wants, and reads `alpha` back.
+
+</TabItem>
+<TabItem value="rust" label="Rust">
+
+```rust title="examples/trim_flight.rs"
+use zephyr_vlm::core::{SpacingType, Vec3};
 use zephyr_vlm::geometry::{Aircraft, Section, Surface};
 use zephyr_vlm::solver::VortexLatticeSolver;
 use zephyr_vlm::trim::{TrimPresets, TrimSolver};
@@ -27,12 +130,16 @@ fn main() -> zephyr_vlm::Result<()> {
     let mut wing = Surface::new("Wing");
     wing.set_chordwise_panel_count(5);
     wing.set_spanwise_panel_count(16);
+    wing.set_chordwise_spacing(SpacingType::Uniform);
+    wing.set_spanwise_spacing(SpacingType::Uniform);
     wing.add_section(Section::new(Vec3::new(0.0, -5.0, 0.0), 1.5, 0.0));
     wing.add_section(Section::new(Vec3::new(0.0, 5.0, 0.0), 1.5, 0.0));
 
     let mut tail = Surface::new("Horizontal tail");
     tail.set_chordwise_panel_count(3);
     tail.set_spanwise_panel_count(8);
+    tail.set_chordwise_spacing(SpacingType::Uniform);
+    tail.set_spanwise_spacing(SpacingType::Uniform);
     tail.add_section(Section::new(Vec3::new(4.0, -1.5, 0.0), 0.6, 0.0));
     tail.add_section(Section::new(Vec3::new(4.0, 1.5, 0.0), 0.4, 0.0));
 
@@ -46,14 +153,12 @@ fn main() -> zephyr_vlm::Result<()> {
 
     let mut solver = VortexLatticeSolver::new();
     solver.set_aircraft(&aircraft)?;
-
     let result = TrimSolver::new().solve(
         &aircraft,
         &mut solver,
         &TrimPresets::level_flight(0.5),
         None,
     );
-
     println!("status: {:?}", result.status);
     println!("alpha: {:.4} deg", result.state.alpha.to_degrees());
     println!("CL: {:.6}", result.aerodynamic_results.coefficients.lift);
@@ -62,22 +167,36 @@ fn main() -> zephyr_vlm::Result<()> {
 }
 ```
 
+`TrimPresets::level_flight(0.5)` is a one-equation problem: solve alpha for
+$C_L = 0.5$, with sideslip and all three rates held at zero. The last argument
+of `solve` is an optional initial guess; `None` starts from zero.
+
+</TabItem>
+</Tabs>
+
 <Figure number={1} caption="The aircraft the example trims. The tail's sections run from a 0.6 m chord at y = −1.5 to 0.4 m at y = 1.5, so it is tapered across its whole span rather than toward each tip.">
   <TrimAircraftFigure />
 </Figure>
 
-`TrimPresets::level_flight(0.5)` is a one-equation problem: solve alpha for
-$C_L = 0.5$, with sideslip and all three rates held at zero. The tail is present
+This is a one-equation trim: alpha for $C_L = 0.5$. The tail is present
 aerodynamically — it carries load and downwashes the wing — but nothing is being
-solved for it.
+solved for it. Both versions print an alpha of 5.9582°.
 
-<Figure number={2} caption="What the trim solves, with the example's converged point. Left: alpha is found where the lift crosses the 0.5 target, 6.22°, in three Newton iterations. Right: the pitching moment there is −0.062, not zero, because nothing was solved for it; that is what the elevator below is for.">
+<Figure number={2} caption="What the trim solves, with the example's converged point. Left: alpha is found where the lift crosses the 0.5 target, 5.96°. Right: the pitching moment there is −0.068, not zero, because nothing was solved for it; that is what the elevator below is for.">
   <TrimSolutionFigure />
 </Figure>
 
-The last argument is an optional initial guess; `None` starts from zero.
-
 ## Checking the result
+
+<Tabs groupId="language" queryString>
+<TabItem value="python" label="Python">
+
+A trim the discipline cannot converge is an error: `run_compute` raises
+`PhiloteServerError` with the solver's reason, and nothing is returned. A value
+that comes back is a converged one, so there is no status to check.
+
+</TabItem>
+<TabItem value="rust" label="Rust">
 
 Always read `status` before the numbers. Nonconvergence here is a
 `TrimStatus`, not an error, and `TrimResult` carries its last state either way —
@@ -94,14 +213,51 @@ if result.status != TrimStatus::Converged {
 `StabilityDerivatives` at the trimmed point, so a trim is usually the first step
 of an analysis rather than its own output.
 
-<Figure number={3} caption={<>Spanwise loading from the trimmed <code>aerodynamic_results</code>: the wing carries nearly all the lift, and the tail's loading leans toward its wider port side.</>}>
+</TabItem>
+</Tabs>
+
+<Figure number={3} caption="Spanwise loading at the trimmed state: the wing carries nearly all the lift, and the tail's loading leans toward its wider port side.">
   <TrimLoadingFigure />
 </Figure>
 
 ## Adding the elevator
 
 To actually trim the aircraft — lift target *and* zero pitching moment — add a
-control to the tail sections and use the two-equation preset:
+control to the tail and solve for it as a second variable.
+
+<Tabs groupId="language" queryString>
+<TabItem value="python" label="Python">
+
+```python
+vlm.send_options(
+    {
+        "num_surfaces": 2,
+        "surface_names": "Wing,Tail",
+        "surface_nx": "5,3",
+        "surface_ny": "16,8",
+        # Hinged 2.1 of 3 chordwise panels back, along the whole tail.
+        "controls": [
+            {
+                "surface": "Tail",
+                "name": "elevator",
+                "span_start": 0,
+                "span_end": 8,
+                "hinge": 2.1,
+            }
+        ],
+        "trim": {
+            "variables": ["alpha", "control_elevator"],
+            "balances": [{"quantity": "CL"}, {"quantity": "Cm"}],
+        },
+    }
+)
+```
+
+and add `trim_target_Cm=0.0` to the inputs. The discipline then returns
+`control_elevator` as well: an alpha of 6.3285° with the elevator at −6.2680°.
+
+</TabItem>
+<TabItem value="rust" label="Rust">
 
 ```rust
 let mut inboard = Section::new(Vec3::new(4.0, -1.5, 0.0), 0.6, 0.0);
@@ -125,12 +281,17 @@ The "both sections" requirement is not a formality — a definition on one secti
 alone is silently inert for that interval. See
 [Control Surfaces](../guide/control-surfaces.md).
 
-## When to use the other trim solver
+</TabItem>
+</Tabs>
 
-`TrimSolver` solves coefficient targets on a section model and reports a
-trimmed state. It gives no sensitivities.
+## Two trim solvers
 
-If trim sits inside an optimization or a coupled solve, you want
-`MeshTrimSolver` instead: dimensional force and moment balances, prescribed
-external loads, and exact derivatives of the converged mapping. See
-[Trim](../guide/trim.md) and [Mesh Trim](./mesh-trim.md).
+The discipline's trim is `MeshTrimSolver`, the one built for optimization and
+coupled solves: dimensional force and moment balances as well as coefficient
+targets, prescribed external loads, and exact derivatives of the converged
+mapping, which is what the discipline's partials report. See
+[Mesh Trim](./mesh-trim.md).
+
+The Rust example uses `TrimSolver`, which solves coefficient targets on a
+section model and reports a trimmed state with no sensitivities. See
+[Trim](../guide/trim.md) for both.

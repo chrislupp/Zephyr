@@ -39,12 +39,29 @@ command. Its default outputs remain `CL,CD,CY,Cl,Cm,Cn`.
 The selective `analysis_outputs`, `analysis_gradients` and `analysis_mode`
 options described in [Selective Analysis](./selective-analysis.md) choose their
 own outputs and partials, so they cannot be combined with `trim`, `outputs`,
-`fixed_inputs` or `controls`.
+`fixed_inputs`, `controls` or `panel_outputs`.
 
 The `outputs` option selects coefficients or dimensional resultants
 `Fx,Fy,Fz,Mx,My,Mz`. Each is a scalar function with analytical gradients.
 `fixed_inputs` suppresses selected input derivative columns while retaining
 their physical effect. Geometry derivatives include moving control hinge axes.
+
+## Panel outputs
+
+`panel_outputs` (boolean, default `false`) adds two arrays per surface to the
+outputs, for plotting and post-processing:
+
+| Output | Length | Contents |
+| --- | --- | --- |
+| `<surface>_circulation` | `nx * ny` | the solver's panel circulation, panel `(i, j)` at `i * ny + j`, the node order |
+| `<surface>_span_loading` | `ny` | the strip normal loading $c\,c_n$, in metres |
+
+They describe the converged state, trimmed when trim is configured. A
+`y_duplicated` surface reports the half its nodes describe. They declare no
+partials, so they are invisible to a gradient-based driver. Like the other
+registry options, `panel_outputs` must be set before setup, and it cannot be
+combined with the `analysis_*` options. [VTK
+Visualization](../examples/vtk-visualization.md) writes them to a file.
 
 ## Solver accelerations
 
@@ -231,9 +248,12 @@ not an aircraft-attitude model for gravity.
 The explicit mapping requires a nonsingular local trim Jacobian. Ineffective
 controls, infeasible bounds, or branch changes can prevent a differentiable
 local solution. Bound-active optimal control allocation is not provided.
-Distributed loads are available through the native strip-load APIs described in
-[Coupled Interfaces](./coupled-interfaces.md); transporting them through this
-Philote discipline is a separate extension.
+The discipline's `panel_outputs` carry the strip loading and panel circulation
+for post-processing, without derivatives. Distributed loads with derivatives, as
+a load-transfer operator needs them, are available through the native
+strip-load APIs described in [Coupled Interfaces](./coupled-interfaces.md);
+transporting those derivatives through this Philote discipline is a separate
+extension.
 
 Run the native example without transport:
 

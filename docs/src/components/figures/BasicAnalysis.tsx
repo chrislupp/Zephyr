@@ -16,7 +16,7 @@ export function BasicLatticeFigure(): ReactNode {
             u={[y0, y1]}
             v={[0, x1]}
             margin={[56, 24, 64, 24]}
-            ariaLabel="Plan view of the starboard half of the rectangular wing, 5 m semispan and 1 m chord, divided into 6 chordwise by 10 spanwise panels that crowd toward the tip and the leading and trailing edges."
+            ariaLabel="Plan view of the starboard half of the rectangular wing, 5 m semispan and 1 m chord, divided into 6 chordwise by 10 spanwise panels of equal size."
         >
             {(view) => (
                 <g>
@@ -59,7 +59,7 @@ export function BasicSweepFigure(): ReactNode {
     return (
         <Pair>
             <Chart
-                ariaLabel="Lift coefficient against angle of attack: a straight line through the origin, from −0.17 at −2 degrees to 0.67 at 8 degrees."
+                ariaLabel="Lift coefficient against angle of attack: a straight line through the origin, from −0.17 at −2 degrees to 0.69 at 8 degrees."
                 width={420}
                 height={250}
                 left={60}

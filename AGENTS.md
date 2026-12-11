@@ -48,6 +48,14 @@ case with the library and rewrites those files
 (`cd docs/figure-data && cargo run --release`). When an example or a
 documented case changes, change its case there and re-run it.
 
+The documentation leads with Python: every example under `examples/` is a
+Python script driving the Philote VLM discipline, with a Rust program that
+solves the same case and prints the same numbers. The section-based Rust
+examples use uniform panel spacing for that reason, since the scripts send
+uniform node meshes. Each example page shows both inline, in `Tabs` with
+`groupId="language"` and Python first, so a change to an example's source
+means the same change to its page and, if its numbers move, to its figure case.
+
 The source forbids unsafe code. Preserve double precision, panel ordering,
 coordinate/sign conventions, and the deliberate unit split: geometry
 incidence and twist are degrees; flight angles, rates, controls, trim, and
