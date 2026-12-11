@@ -13,8 +13,7 @@ include = [
     "/src/**",
     "/tests/**",
     "/examples/*.rs",
-    "/examples/trim_optimization.py",
-    "/examples/chord_optimization.py",
+    "/examples/*.py",
     "/examples/trim_optimization_results.json",
     "/examples/chord_optimization_results.json",
     "/benches/**",
@@ -102,10 +101,6 @@ required-features = ["philote"]
 
 [[example]]
 name = "philote_trim_client"
-required-features = ["philote"]
-
-[[example]]
-name = "philote_trim_optimization"
 required-features = ["philote"]
 
 [[bench]]
