@@ -116,7 +116,6 @@ const fixtures: [string, number][] = [
 type Capability = {
     title: string;
     body: string;
-    links: { label: string; to: string }[];
     visual: ReactNode;
     note: string;
 };
@@ -128,10 +127,6 @@ function Capabilities(): ReactNode {
             title: "Fast Analyses",
             // Times from docs/docs/verification/performance.mdx: one thread, Apple M1 Pro.
             body: "A 1,024-panel wing solves in 50 ms on one core. Tuned for fast repeated runs, as in an optimization loop.",
-            links: [
-                { label: "Benchmarks", to: "/docs/verification/performance" },
-                { label: "Tuning", to: "/docs/guide/performance" },
-            ],
             visual: (
                 <img
                     src={wingTail}
@@ -145,19 +140,15 @@ function Capabilities(): ReactNode {
             note: "Wing and tail, 44 panels, α = 5°, M = 0.3",
         },
         {
-            title: "Gradients for MDO",
-            body: "Every derivative is analytical. An adjoint costs one transposed solve, and Philote serves the mesh and the aerodynamics to OpenMDAO.",
-            links: [
-                { label: "Gradients", to: "/docs/guide/automatic-differentiation" },
-                { label: "MDO integration", to: "/docs/guide/mdo-integration" },
-            ],
+            title: "Gradients for Optimization",
+            // Same benchmark: CL and CDi with respect to alpha and every mesh node.
+            body: "Exact analytical adjoints, with no finite differencing. Lift and drag gradients for every mesh node of a 1,024-panel wing take 161 ms on one core, solve included.",
             visual: <Planform />,
             note: "Chord optimization: start, IPOPT result, ellipse",
         },
         {
             title: "Validated",
             body: "Checked against independent OptVL 2.1.1 fixtures: coefficients to 2e-8 and derivatives to 2e-7, up to the 680-panel uCRM.",
-            links: [{ label: "Validity and limits", to: "/docs/guide/limitations" }],
             visual: (
                 <ul className={styles.fixtures} aria-label="OptVL validation cases">
                     {fixtures.map(([name, panels]) => (
@@ -183,13 +174,6 @@ function Capabilities(): ReactNode {
                         <p className={styles.note}>{item.note}</p>
                         <h3>{item.title}</h3>
                         <p>{item.body}</p>
-                        <p className={styles.links}>
-                            {item.links.map((link) => (
-                                <Link key={link.to} to={link.to}>
-                                    {link.label}
-                                </Link>
-                            ))}
-                        </p>
                     </article>
                 ))}
             </div>
