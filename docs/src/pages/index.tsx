@@ -15,13 +15,12 @@ import styles from "./index.module.css";
 // The start page: a post-processor's result window. Zephyr's own solution on
 // the uCRM transport wing fills the first screen; below it, three things the
 // library does, each shown by its own output, and one short listing. The
-// renders come from `docs/scripts/render_loading.py`; the numbers are the
-// solver's for that run.
+// renders come from `docs/scripts/render_loading.py`.
 
 const INSTALL = "cargo add zephyr-vlm";
 
 /** The uCRM run the hero shows: tests/fixtures/avl_reference/ucrm_17_40.avl. */
-const HERO = { alpha: "2.5°", panels: 680, lift: "0.1723", drag: "0.00340" };
+const HERO = { alpha: "2.5°", panels: 680 };
 
 function InstallButton({ className }: { className: string }): ReactNode {
     const [copied, setCopied] = useState(false);
@@ -52,21 +51,6 @@ function Hero(): ReactNode {
     const loading = useBaseUrl("/img/renders/ucrm-loading.svg");
     return (
         <header className={styles.hero}>
-            <figure className={styles.render}>
-                <img src={mesh} alt="" className={styles.mesh} width={1400} height={720} />
-                <img
-                    src={loading}
-                    alt={`The uCRM transport wing as Zephyr panels and solves it: ${HERO.panels} panels at an angle of attack of ${HERO.alpha}, coloured by panel loading, with the trailing vortex legs running aft.`}
-                    className={styles.solution}
-                    width={1400}
-                    height={720}
-                />
-            </figure>
-            <p className={styles.caption}>
-                uCRM wing, {HERO.panels} panels
-                <br />
-                α = {HERO.alpha}, solved by Zephyr
-            </p>
             <div className={styles.copy}>
                 <h1 className={styles.title}>Vortex-lattice aerodynamics, with exact gradients.</h1>
                 <p className={styles.lede}>
@@ -80,39 +64,16 @@ function Hero(): ReactNode {
                     <InstallButton className={styles.install} />
                 </div>
             </div>
-            <dl className={styles.readouts}>
-                <div>
-                    <dt>
-                        C<sub>L</sub>
-                    </dt>
-                    <dd>{HERO.lift}</dd>
-                </div>
-                <div>
-                    <dt>
-                        C<sub>Di</sub>
-                    </dt>
-                    <dd>{HERO.drag}</dd>
-                </div>
-                <div>
-                    <dt>Checked against</dt>
-                    <dd>
-                        <Link to="/docs/guide/limitations#what-has-been-checked">OptVL 2.1.1</Link>
-                    </dd>
-                </div>
-                <div className={styles.scale}>
-                    <dt>
-                        Panel loading ΔC<sub>p</sub>
-                    </dt>
-                    <dd>
-                        <i className={styles.ramp} aria-hidden="true" />
-                        <span className={styles.ticks}>
-                            <span>0</span>
-                            <span>0.5</span>
-                            <span>≥ 1.0</span>
-                        </span>
-                    </dd>
-                </div>
-            </dl>
+            <figure className={styles.render}>
+                <img src={mesh} alt="" className={styles.mesh} width={1400} height={720} />
+                <img
+                    src={loading}
+                    alt={`The uCRM transport wing as Zephyr panels and solves it: ${HERO.panels} panels at an angle of attack of ${HERO.alpha}, coloured by panel loading, with the trailing vortex legs running aft.`}
+                    className={styles.solution}
+                    width={1400}
+                    height={720}
+                />
+            </figure>
         </header>
     );
 }

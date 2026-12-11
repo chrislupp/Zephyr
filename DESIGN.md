@@ -104,10 +104,6 @@ typography:
     fontSize: "0.8125rem"
     fontWeight: 400
     lineHeight: 1.5
-  readout:
-    fontFamily: "Red Hat Mono, ui-monospace, SF Mono, Menlo, Consolas, monospace"
-    fontSize: "1.25rem"
-    fontWeight: 500
   code:
     fontFamily: "Red Hat Mono, ui-monospace, SF Mono, Menlo, Consolas, monospace"
     fontSize: "0.875rem"
@@ -196,10 +192,6 @@ components:
   version-badge:
     textColor: "{colors.ink-3}"
     rounded: "{rounded.pill}"
-  colour-bar:
-    rounded: "{rounded.xs}"
-    height: "8px"
-    width: "19rem"
   brand-mark:
     width: "1.75rem"
     height: "1.4rem"
@@ -220,7 +212,7 @@ Depth comes from tone, not shadow. Surfaces step from ground to surface to raise
 **Key Characteristics:**
 - Graphite ground, near-white ink, blue as the one saturated family: the ice map for data, the engineering blue for interaction. No green anywhere (the maintainer's call).
 - One accent, an engineering blue, for links, active rail entries, focus rings and the caret. It is the only saturated colour that is not data.
-- Host Grotesk for text and headings; Red Hat Mono for code and numeric readouts.
+- Host Grotesk for text and headings; Red Hat Mono for code and solver numbers.
 - Small radii (4 to 12px), 1px cool borders, flat surfaces.
 - Every image is the library's own output, rendered from a solved case.
 - The start page's result window is dark in both themes.
@@ -234,14 +226,14 @@ A graphite instrument palette: cool neutrals in two themes, one engineering-blue
 - **Blue Wash** (`accent-soft`): the fill behind the active rail entry and the active dropdown entry. **Blue Hover** (`accent-hover`) is the fainter wash behind a hovered rail entry. Both washes use a purer blue than the accent so they never lean cyan. **Blue Selection** (`select`) is the text-selection fill.
 
 ### Tertiary
-- **The Ice Map** (`ice-00` to `ice-100`): the solution's colour map, six even stops from deep navy to pale ice. It replaced viridis because the maintainer wants no green on the site. It appears as data in the renders, as the colour bar under the readouts, as the panel fills of the logo's lattice before the site name, and as the page-load progress bar. `ice-100` also strokes the elliptic target planform on the start page.
+- **The Ice Map** (`ice-00` to `ice-100`): the solution's colour map, six even stops from deep navy to pale ice. It replaced viridis because the maintainer wants no green on the site. It appears as data in the renders, as the panel fills of the logo's lattice before the site name, and as the page-load progress bar. `ice-100` also strokes the elliptic target planform on the start page.
 - **Caution Amber** (`caution`): the border of warning and danger notes, and nothing else.
 
 ### Neutral
 - **Graphite Ground** (`ground`) and **Graphite Glow** (`ground-glow`): the page ground, and the centre of the radial falloff in the result window and the capability visuals.
 - **Panel Surface** (`surface`): code blocks, notes, pager links, figure frames, the mobile contents box.
 - **Raised Panel** (`raised`): inline code, table heads, keyboard keys, menu hover.
-- **Near-white Ink** (`ink`), **Secondary Ink** (`ink-2`), **Muted Ink** (`ink-3`): headings and body; rail and nav links, captions, blockquotes; breadcrumbs, footnotes, contents links, readout labels.
+- **Near-white Ink** (`ink`), **Secondary Ink** (`ink-2`), **Muted Ink** (`ink-3`): headings and body; rail and nav links, captions, blockquotes; breadcrumbs, footnotes, contents links.
 - **Cool Rule** (`line`) and **Strong Rule** (`line-strong`): every 1px border; the strong rule outlines buttons, keyboard keys and the GitHub link, and colours the scrollbar.
 - Each neutral has a `-light` counterpart for the light theme: a cool white ground, white surfaces, blue-black ink.
 - **Listing colours** (`listing-*`, `listing-*-light`): the Prism themes in `docusaurus.config.ts`, keywords in the accent blue, names in plain ink, strings and literals in two warm tones (peach and coral in dark, brown and rust in light), comments and punctuation muted, on the surface colour. Two hues plus neutrals, so a listing never competes with the page.
@@ -267,8 +259,7 @@ A graphite instrument palette: cool neutrals in two themes, one engineering-blue
 - **Lede** (`lede`): the start page's one sentence under the headline, 33rem wide; 1.0625rem on phones.
 - **Body** (`body`): doc prose at 1.0625rem, line height 1.65, held to the 42rem measure.
 - **Label** (`label`): table heads, rail category heads, code block titles, admonition heads (with 0.02em tracking).
-- **Caption** (`caption`): render captions, readout labels, breadcrumbs, footer, contents links. Figure captions are 0.875rem.
-- **Readout** (`readout`): the start page's numeric results (C_L, C_Di, the validation reference).
+- **Caption** (`caption`): render captions, breadcrumbs, footer, contents links. Figure captions are 0.875rem.
 - **Code** (`code`): listings at 0.875rem; inline code at 0.875em, ligatures off.
 
 ### Named Rules
@@ -280,9 +271,9 @@ A graphite instrument palette: cool neutrals in two themes, one engineering-blue
 
 Doc pages use the Docusaurus three-column frame: an 18rem rail (`rail`) with a 1px right rule, the page, and the on-page contents on the right. Prose, headings, blockquotes, display equations, notes and figure captions are capped at the 42rem measure (`measure`); tables, code blocks and figure frames may run wider and scroll horizontally inside themselves. The navbar is 4rem high and translucent (88% ground with a blurred, saturated backdrop) over a 1px bottom rule. The Copyright and License page reuses the same rail through a custom contents component, stacked under the page below 997px.
 
-The start page is a full-height result window (`min-height: max(40rem, min(100svh, 58rem))`) laid out on a two-row grid: copy at the top left, readouts and colour bar along the bottom, the render absolutely placed across the right and centre behind them. Below it, sections sit in an 82rem column with 3.5rem gutters (`gutter`) and 6rem between sections (`section`): a three-column capability row with 1.5rem gaps, then a 5:7 split of text and listing.
+The start page opens on a result window that is laid out from the content column, never from the viewport, so the same composition loads on a laptop and on an ultrawide. `--col` is the 82rem column less its 3.5rem insets. The window is one screen high (`100svh`), no shorter than 45rem and no taller than `36rem + 0.25 * --col`, so a tall or very wide screen adds no empty band. The render is `1.15 * --col` wide, and a short window shrinks it rather than cropping it. The copy sits at the column's top left; the render is absolutely placed behind it with the wing's right tip on the column's right edge and its lowest point 5.5rem above the window's bottom. Below it, sections sit in an 82rem column with 3.5rem gutters (`gutter`) and 6rem between sections (`section`): a three-column capability row with 1.5rem gaps, then a 5:7 split of text and listing.
 
-Spacing steps that recur: 0.375rem, 0.75rem, 1.25rem, 1.5rem, 2.5rem and 3rem. At 1100px the render drops lower, capabilities go to two columns and the listing stacks; at 760px the hero becomes a single column with the render in flow (130% wide, bleeding both edges), gutters shrink to 1.125rem and capabilities stack.
+Spacing steps that recur: 0.375rem, 0.75rem, 1.25rem, 1.5rem, 2.5rem and 3rem. At 1100px capabilities go to two columns and the listing stacks; the hero does not change there. At 760px the hero becomes a single column with the render in flow under the copy, scaled so the wing still spans the column edge to edge, gutters shrink to 1.125rem and capabilities stack.
 
 ## Elevation & Depth
 
@@ -297,7 +288,7 @@ The system is flat. Depth is tonal: ground, then surface, then raised, each sepa
 
 ## Shapes
 
-Small, consistent corners. The base radius is 8px (`base`), used by code blocks, tables, notes, pager links, figure frames, dropdowns, the GitHub link and the colour-mode toggle. Tighter steps go on smaller things: 6px on rail and dropdown links and breadcrumbs, 5px on inline code and keyboard keys, 4px on the focus ring and the colour bar. Start-page buttons take 10px (`control`) and the capability visuals 12px (`frame`). The version badge is the one pill. Borders are always 1px; blockquotes take a 2px strong-rule left edge. Tables are wrapped in a rounded, bordered block with row rules only, no column rules and no stripes.
+Small, consistent corners. The base radius is 8px (`base`), used by code blocks, tables, notes, pager links, figure frames, dropdowns, the GitHub link and the colour-mode toggle. Tighter steps go on smaller things: 6px on rail and dropdown links and breadcrumbs, 5px on inline code and keyboard keys, 4px on the focus ring. Start-page buttons take 10px (`control`) and the capability visuals 12px (`frame`). The version badge is the one pill. Borders are always 1px; blockquotes take a 2px strong-rule left edge. Tables are wrapped in a rounded, bordered block with row rules only, no column rules and no stripes.
 
 ## Components
 
@@ -326,7 +317,7 @@ A bordered, rounded block that fits its content and scrolls when it must. Heads 
 Surface background, 1px strong-rule border, no shadow, held to the measure. Warning and danger notes swap the border for caution amber. Links inside are accent-ink and underlined.
 
 ### Result Window (signature)
-The start page's hero. Two stacked renders of the uCRM wing (680 panels, α = 2.5°): the panel mesh and, over it, the solution coloured by panel loading, which fades in once over 1100ms after 300ms (shown at once under reduced motion). The render is masked so its trailing legs dissolve aft (up the screen) and it fades in from the left, so nothing crosses the copy. A muted caption at top right names the case; it sits outside the masked figure. The version dropdown is hidden on the start page and shown on doc pages, where the live docs are labelled "Development". Along the bottom, readouts in mono with muted labels, and the colour bar: an 8px viridis ramp, 19rem wide, with 0 / 0.5 / ≥ 1.0 ticks.
+The start page's hero. Two stacked renders of the uCRM wing (680 panels, α = 2.5°): the panel mesh and, over it, the solution coloured by panel loading, which fades in once over 1100ms after 300ms (shown at once under reduced motion). The render is masked so its trailing legs dissolve aft (up the screen) and it fades in from the left, so nothing crosses the copy. The window holds the offer and the render and nothing else: the case caption, the C_L and C_Di readouts and the panel-loading colour bar were removed on 2026-12-11 at the maintainer's request. The version dropdown is hidden on the start page and shown on doc pages, where the live docs are labelled "Development".
 
 ### Capability Visual (signature)
 A 4:3 frame, 12px corners, 1px rule, graphite radial fill in both themes, holding real output: the wing-and-tail render, the chord-optimization planforms (start dashed in muted ink, elliptic target dotted in `ice-100`, IPOPT result solid accent blue over a blue wash), or the OptVL fixture list with blue dots. A caption naming the source sits under it, then the name, one sentence, and plain links.
@@ -338,7 +329,7 @@ A surface frame with a 1px rule and 8px corners holding an SVG plot drawn from t
 
 ### Do:
 - **Do** take every colour from the `--z-*` tokens so both themes follow; hard-code hexes only inside the dark-in-both-themes result window and capability visuals.
-- **Do** keep the ice map for data, the colour bar, the logo's lattice and the progress bar, and the blue accent for links, the current place and focus.
+- **Do** keep the ice map for data, the logo's lattice and the progress bar, and the blue accent for links, the current place and focus.
 - **Do** render every image from a solved Zephyr case with `docs/scripts/render_loading.py`, keeping its provenance comment, and name the case beside the image.
 - **Do** separate surfaces with a 1px cool rule and a tonal step.
 - **Do** hold prose, headings, notes and captions to the 42rem measure and let tables, code and figures run wider.
