@@ -179,7 +179,7 @@ function Capabilities(): ReactNode {
         },
         {
             title: "Verified",
-            body: "Verified against AVL, the industry-standard vortex-lattice code. Forces, moments and derivatives match to six decimal places.",
+            body: "Verified against AVL, the industry-standard vortex-lattice code.",
             visual: <Loading />,
             note: "Spanwise loading, Zephyr and AVL",
         },
