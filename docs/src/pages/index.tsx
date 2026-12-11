@@ -261,10 +261,6 @@ export default function Home(): ReactNode {
                 <Hero />
                 <Capabilities />
                 <FirstAnalysis />
-                <p className={styles.terms}>
-                    GPL-3.0-or-later. Distribution Statement A: approved for public release,
-                    distribution unlimited. <Link to="/public-release">Copyright and License</Link>
-                </p>
             </main>
         </Layout>
     );

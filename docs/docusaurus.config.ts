@@ -134,11 +134,11 @@ const config: Config = {
             ],
         },
         footer: {
-            // The footer is the copyright line and nothing else. Copyright,
-            // licence terms, and the distribution statement live on the
-            // Copyright and License page, which the rail lists on every doc
-            // page and the start page links to.
-            copyright: `Copyright © 2024-${new Date().getFullYear()} Christopher A. Lupp.`,
+            // The footer is the copyright line and one link, on every page.
+            // Licence terms and the distribution statement live on the
+            // Copyright and License page it links to. Docusaurus renders this
+            // string as HTML, so the link carries the base URL itself.
+            copyright: `Copyright © 2024-${new Date().getFullYear()} Christopher A. Lupp. <a href="/Zephyr/public-release">Copyright and License</a>`,
         },
         prism: {
             theme: listingLight,
