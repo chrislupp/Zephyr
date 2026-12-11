@@ -2,108 +2,296 @@
 sidebar_position: 5
 ---
 
+import Tabs from "@theme/Tabs";
+import TabItem from "@theme/TabItem";
+import Figure from "@site/src/components/figures/Figure";
+import { ControlMeshFigure, ControlLoadingFigure, ControlAdjointFigure } from "@site/src/components/figures/ControlSurfaces";
+
 # Control Surfaces
 
-A flap on an externally deformed mesh, with coefficient gradients and a
-strip-load adjoint. This is the coupled-simulation shape of the API: a mesh
-comes in from somewhere else, a command is applied as a boundary condition, and
-derivatives come back for an arbitrary functional of the distributed loads.
+A flap on an externally deformed mesh, with the control derivative and the
+derivative of the wing's vertical force with respect to every mesh node. This is
+the coupled-simulation shape of the problem: a mesh comes in from somewhere
+else, a command is applied as a boundary condition, and derivatives come back
+for a functional of the loads.
+
+## Running it
+
+<Tabs groupId="language" queryString>
+<TabItem value="python" label="Python">
+
+Start a fresh VLM discipline server, then run the script in a second terminal:
+
+```bash
+cargo run --release --features philote --example philote_vlm_server
+```
+
+```bash
+python examples/control_surfaces.py
+```
+
+</TabItem>
+<TabItem value="rust" label="Rust">
 
 ```bash
 cargo run --example control_surfaces
 ```
 
-Source: `examples/control_surfaces.rs`.
+</TabItem>
+</Tabs>
 
-## The mesh and the command
+## What it does
 
-```rust
+<Tabs groupId="language" queryString>
+<TabItem value="python" label="Python">
+
+```python title="examples/control_surfaces.py"
+import argparse
+
+import grpc
+import numpy as np
+import philote_mdo.general as pm
+
+NX, NY = 4, 6
+
+
+def wing_nodes():
+    """A half wing carrying a representative bending and twist deformation."""
+    x = np.linspace(0.0, 1.0, NX + 1)[:, None]
+    eta = np.linspace(0.0, 1.0, NY + 1)[None, :]
+    z = 0.1 * eta**2 + 0.03 * eta * x
+    return np.stack([x + 0 * eta, 3.0 * eta + 0 * x, z], axis=-1).ravel()
+
+
+def scalars(**values):
+    return {name: np.array([float(value)]) for name, value in values.items()}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--server", default="localhost:50051")
+    args = parser.parse_args()
+
+    vlm = pm.ExplicitClient(channel=grpc.insecure_channel(args.server))
+    vlm.send_options(
+        {
+            "surface_names": "Wing",
+            "surface_nx": str(NX),
+            "surface_ny": str(NY),
+            "surface_y_duplicated": "true",
+            # Two coefficients and the dimensional vertical force.
+            "outputs": "CL,CD,Fz",
+            # Strips 1 to 5, hinged three chordwise panels back: the aft quarter.
+            "controls": [
+                {
+                    "surface": "Wing",
+                    "name": "flap",
+                    "span_start": 1,
+                    "span_end": 6,
+                    "hinge": 3.0,
+                }
+            ],
+        }
+    )
+    vlm.run_setup()
+    vlm.get_variable_definitions()
+    vlm.get_partials_definitions()
+
+    inputs = {
+        "Wing": wing_nodes(),
+        **scalars(
+            reference_area=6.0,
+            reference_chord=1.0,
+            reference_span=6.0,
+            moment_ref_x=0.0,
+            moment_ref_y=0.0,
+            moment_ref_z=0.0,
+            dynamic_pressure=1.0,
+            mach=0.0,
+            alpha=np.radians(4.0),
+            beta=0.0,
+            roll_rate=0.0,
+            pitch_rate=0.0,
+            yaw_rate=0.0,
+            control_flap=np.radians(5.0),
+        ),
+    }
+    out = vlm.run_compute(inputs)
+    d = vlm.run_compute_partials(inputs)
+    print(f"CL = {out['CL'].item():.6f}, CD = {out['CD'].item():.6f}")
+    print(f"dCL/dflap = {d['CL', 'control_flap'].item():.6f} per radian")
+
+    # Fz is the summed body-z force on the panels, at unit dynamic pressure
+    # here. Its node partials come from one adjoint solve for all 35 nodes.
+    print(f"dFz/dflap = {d['Fz', 'control_flap'].item():.6f} N per radian")
+    nodes = d["Fz", "Wing"].reshape(NX + 1, NY + 1, 3)
+    print(f"Mesh gradient has {nodes.shape[0] * nodes.shape[1]} input nodes")
+    print(f"dFz/dz at the trailing-edge tip = {nodes[NX, NY, 2]:.6f} N per metre")
+
+
+if __name__ == "__main__":
+    main()
+```
+
+It prints:
+
+```text
+CL = 0.424965, CD = 0.009355
+dCL/dflap = 2.042258 per radian
+dFz/dflap = 12.264608 N per radian
+Mesh gradient has 35 input nodes
+dFz/dz at the trailing-edge tip = -3.693287 N per metre
+```
+
+</TabItem>
+<TabItem value="rust" label="Rust">
+
+```rust title="examples/control_surfaces.rs"
 use zephyr_vlm::aero::ForceCalculator;
 use zephyr_vlm::core::Vec3;
 use zephyr_vlm::geometry::{MeshControlSurface, MeshInput, SurfaceMesh};
+use zephyr_vlm::gradients::{GradientCalculator, StripLoadAdjoint, StripLoadCotangent};
 use zephyr_vlm::solver::{FlightCondition, VortexLatticeSolver};
 
-let mut wing = SurfaceMesh::new("Wing", 4, 6);
-wing.y_duplicated = true;
-for i in 0..=4 {
-    for j in 0..=6 {
-        let eta = j as f64 / 6.0;
-        let x = i as f64 / 4.0;
-        // Representative incoming bending and twist, before actuation.
-        wing.set_node(i, j, Vec3::new(x, 3.0 * eta, 0.1 * eta * eta + 0.03 * eta * x))?;
+fn main() -> zephyr_vlm::Result<()> {
+    let mut wing = SurfaceMesh::new("Wing", 4, 6);
+    wing.y_duplicated = true;
+    for i in 0..=4 {
+        for j in 0..=6 {
+            let eta = j as f64 / 6.0;
+            let x = i as f64 / 4.0;
+            // Representative incoming bending/twist deformation, before actuation.
+            wing.set_node(
+                i,
+                j,
+                Vec3::new(x, 3.0 * eta, 0.1 * eta * eta + 0.03 * eta * x),
+            )?;
+        }
     }
+    wing.controls.push(MeshControlSurface::trailing_edge(
+        "flap",
+        1..6,
+        vec![3.0; 7],
+    ));
+    let mut mesh = MeshInput::default();
+    mesh.surfaces.push(wing);
+    mesh.reference.area = 6.0;
+    mesh.reference.span = 6.0;
+    let condition = FlightCondition {
+        alpha: 4.0_f64.to_radians(),
+        control_deflections: vec![("flap".into(), 5.0_f64.to_radians())],
+        ..FlightCondition::default()
+    };
+    let mut solver = VortexLatticeSolver::new();
+    solver.set_mesh(&mesh)?;
+    let solution = solver.solve(&condition)?;
+    let loads = ForceCalculator::new().compute_with_references(
+        &mesh.reference,
+        solver.mesh(),
+        &solution,
+        &condition,
+    );
+    println!(
+        "CL = {:.6}, CD = {:.6}",
+        loads.coefficients.lift, loads.coefficients.drag
+    );
+
+    let mut gradients = GradientCalculator::new();
+    gradients.set_mesh(&mesh)?;
+    for control in gradients.compute_control_gradients(&condition)? {
+        println!(
+            "dCL/d{} = {:.6} per radian",
+            control.name, control.by_deflection.coefficients.lift
+        );
+    }
+
+    // An external coupled solver supplies arbitrary strip-force/moment seeds.
+    // Here the functional is the summed body-z force before dynamic pressure.
+    let count = solver.mesh().strip_count();
+    let points = vec![Vec3::zeros(); count];
+    let mut seed = StripLoadCotangent::zeros(count);
+    seed.force.fill(Vec3::z());
+    let adjoint = StripLoadAdjoint::new(&solver, &condition, &points)?;
+    println!(
+        "Strip-load control derivatives: {:?}",
+        adjoint.control_cotangents(&[seed.clone()])?
+    );
+    let mesh_gradients = adjoint.mesh_node_cotangents(&mesh, &[seed])?;
+    println!(
+        "Mesh gradient has {} input nodes",
+        mesh_gradients[0].surfaces[0].len()
+    );
+    Ok(())
 }
-wing.controls.push(MeshControlSurface::trailing_edge("flap", 1..6, vec![3.0; 7]));
-
-let mut mesh = MeshInput::default();
-mesh.surfaces.push(wing);
-mesh.reference.area = 6.0;
-mesh.reference.span = 6.0;
-
-let condition = FlightCondition {
-    alpha: 4.0_f64.to_radians(),
-    control_deflections: vec![("flap".into(), 5.0_f64.to_radians())],
-    ..FlightCondition::default()
-};
-
-let mut solver = VortexLatticeSolver::new();
-solver.set_mesh(&mesh)?;
-let solution = solver.solve(&condition)?;
-let loads = ForceCalculator::new().compute_with_references(
-    &mesh.reference, solver.mesh(), &solution, &condition,
-);
-println!("CL = {:.6}, CD = {:.6}", loads.coefficients.lift, loads.coefficients.drag);
 ```
+
+</TabItem>
+</Tabs>
+
+<Figure number={1} caption="The mesh the example builds, mirrored about y = 0, with the flap panels shaded and the hinge on node row 3. The front view shows the incoming quadratic bend, exaggerated five times.">
+  <ControlMeshFigure />
+</Figure>
+
+## The mesh and the command
 
 Three things to notice.
 
-The node loop writes a **deformed** shape — a quadratic bend plus a linear
-twist. That is the whole point of the direct-mesh interface: camber and twist are
-the node positions, so a structural solver's output is the aerodynamic input
-without an intermediate parameterization.
+The node grid is a **deformed** shape — a quadratic bend plus a linear twist.
+That is the whole point of a node-mesh interface: camber and twist are the node
+positions, so a structural solver's output is the aerodynamic input without an
+intermediate parameterization.
 
-`MeshControlSurface::trailing_edge("flap", 1..6, vec![3.0; 7])` puts the hinge
-at chordwise node row 3 of 4, across strips 1 through 5, with seven hinge
-stations because the mesh has `ny + 1 = 7` spanwise node stations. The hinge
-coordinate is **material** — an index into the node grid, not a fraction of the
-deformed chord — so it rides along with the deformation.
+The flap — `{"span_start": 1, "span_end": 6, "hinge": 3.0}` as a discipline
+option, `MeshControlSurface::trailing_edge("flap", 1..6, vec![3.0; 7])` in Rust
+— puts the hinge at chordwise node row 3 of 4, across strips 1 through 5. The
+hinge coordinate is **material** — an index into the node grid, not a fraction
+of the deformed chord — so it rides along with the deformation. A single number
+applies at every one of the `ny + 1 = 7` spanwise node stations; give a list of
+seven to vary it.
 
-The deflection goes in the flight condition, not into the mesh. Zephyr rotates
-the boundary-condition normals. The mesh handed over is the deformed shape
-*before* actuation; if your structural model already rotated those nodes, omit
-the command here instead.
+The deflection is an input, not a change to the mesh: `control_flap`, in
+radians, through the discipline; an entry in the flight condition's
+`control_deflections` in Rust. Zephyr rotates the boundary-condition normals.
+The mesh handed over is the deformed shape *before* actuation; if your
+structural model already rotated those nodes, leave the command at zero.
 
-`compute_with_references` is the direct-mesh force entry point, taking
-`mesh.reference` rather than an `Aircraft`.
+<Figure number={2} caption="Spanwise loading at 4° with the flap at 0° and at the example's 5°. The flap adds lift over strips 1 to 5 of each half; the strips next to the centreline carry no flap and gain less.">
+  <ControlLoadingFigure />
+</Figure>
 
 ## Control gradients
 
-```rust
-use zephyr_vlm::gradients::GradientCalculator;
+`d["CL", "control_flap"]` is the control derivative, analytical and per radian;
+every declared control gets a `control_<name>` input and partials with respect to
+it. In Rust, `GradientCalculator::compute_control_gradients` returns the same
+derivative for every declared command. Nothing is finite differenced.
 
-let mut gradients = GradientCalculator::new();
-gradients.set_mesh(mesh)?;
-for control in gradients.compute_control_gradients(condition)? {
-    println!(
-        "dCL/d{} = {:.6} per radian",
-        control.name, control.by_deflection.coefficients.lift
-    );
-}
-```
-
-Analytical, per radian, for every declared command. Nothing is finite
-differenced.
-
-## The strip-load adjoint
+## The vertical-force adjoint
 
 This is the part that matters for aeroelasticity. A structural adjoint does not
-want $dC_L/d\delta$; it wants the derivative of *its own* functional of the
-distributed loads.
+want $dC_L/d\delta$; it wants the derivative of a functional of the distributed
+loads.
+
+<Tabs groupId="language" queryString>
+<TabItem value="python" label="Python">
+
+The discipline's dimensional outputs are such functionals. `Fz` is the summed
+vertical force on the panels, $q\,S$ times the body-axis force coefficient, so
+`"outputs": "CL,CD,Fz"` makes its partials available alongside the
+coefficients'. `d["Fz", "Wing"]` is the derivative with respect to every node
+coordinate, from one adjoint solve. Figure 3 is its z component.
+
+The discipline offers the six total forces and moments, `Fx` to `Mz`. A
+functional of the individual strip loads — what a load-transfer operator
+produces — needs the Rust `StripLoadAdjoint`.
+
+</TabItem>
+<TabItem value="rust" label="Rust">
+
+`StripLoadAdjoint` differentiates any functional of the strip loads, given its
+seed:
 
 ```rust
-use zephyr_vlm::core::Vec3;
-use zephyr_vlm::gradients::{StripLoadAdjoint, StripLoadCotangent};
-
 let count = solver.mesh().strip_count();
 let points = vec![Vec3::zeros(); count];
 
@@ -112,17 +300,15 @@ let points = vec![Vec3::zeros(); count];
 let mut seed = StripLoadCotangent::zeros(count);
 seed.force.fill(Vec3::z());
 
-let adjoint = StripLoadAdjoint::new(solver, condition, &points)?;
-println!("{:?}", adjoint.control_cotangents(&[seed.clone()])?);
-
-let mesh_gradients = adjoint.mesh_node_cotangents(mesh, &[seed])?;
-println!("input nodes: {}", mesh_gradients[0].surfaces[0].len());
+let adjoint = StripLoadAdjoint::new(&solver, &condition, &points)?;
+let mesh_gradients = adjoint.mesh_node_cotangents(&mesh, &[seed])?;
 ```
 
 A `StripLoadCotangent` holds a force seed and a moment seed per strip. Seeding
-every strip's force with $\hat z$ makes the functional the summed vertical force.
-A real coupling would seed whatever its own load-transfer operator produces, and
-would pass several seeds at once so they share one set of adjoint solves.
+every strip's force with $\hat z$ makes the functional the summed vertical force,
+the same quantity as the discipline's `Fz` at unit dynamic pressure. A real
+coupling would seed whatever its own load-transfer operator produces, and would
+pass several seeds at once so they share one set of adjoint solves.
 
 Two conventions to get right:
 
@@ -138,8 +324,18 @@ Two conventions to get right:
 give the same functional's derivatives with respect to the flight angles and the
 commands.
 
+</TabItem>
+</Tabs>
+
+<Figure number={3} caption="The z component of each input node's derivative of the summed vertical force, on the stored half, with circle area proportional to magnitude. Raising the hinge row adds force and raising the trailing edge removes it, because each tilts the aft row of panels and so changes its camber slope, flap or not.">
+  <ControlAdjointFigure />
+</Figure>
+
+Both routes give the same numbers: 12.264608 for the flap, and node for node
+the values in Figure 3.
+
 ## Restrictions
 
-The adjoint rejects image-plane symmetry and section drag polars rather than
-returning an approximate derivative. Mirror with `y_duplicated`, as this example
-does. See [Coupled Interfaces](../guide/coupled-interfaces.md).
+The geometry adjoint rejects image-plane symmetry and section drag polars rather
+than returning an approximate derivative. Mirror with `y_duplicated`, as this
+example does. See [Coupled Interfaces](../guide/coupled-interfaces.md).

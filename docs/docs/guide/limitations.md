@@ -147,7 +147,7 @@ A manifest in `tests/fixtures/parity/ctest-manifest.json` maps the non-Philote
 v0.2.0 test cases to their Rust replacements.
 
 No timing or adoption claims are published. If performance matters to your case,
-measure it — see [Performance](./performance.md).
+measure it — see [Tuning Performance](./performance.md).
 
 ## Reporting a disagreement
 

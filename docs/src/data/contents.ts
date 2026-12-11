@@ -41,7 +41,7 @@ export const docs: Section[] = [
                 label: "Coupled Interfaces",
                 to: "/docs/guide/coupled-interfaces",
             },
-            { label: "Performance", to: "/docs/guide/performance" },
+            { label: "Tuning Performance", to: "/docs/guide/performance" },
             { label: "Validity and Limits", to: "/docs/guide/limitations" },
             { label: "MDO Integration", to: "/docs/guide/mdo-integration" },
         ],

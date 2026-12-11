@@ -2,6 +2,9 @@
 sidebar_position: 11
 ---
 
+import Figure from "@site/src/components/figures/Figure";
+import { SelectivePlanFigure } from "@site/src/components/figures/SelectivePlan";
+
 # Selective Analysis
 
 `analysis::Analysis` evaluates an explicit request: which scalar outputs you
@@ -86,6 +89,10 @@ record, including its moment fields.
 
 ## What is skipped
 
+<Figure number={1} caption={<>The stages a request can reach. A stage runs only when an output below it, or the gradient of one, is requested: far-field lift stops at the strip circulation, and induced drag in the Trefftz plane never builds the velocity operator. Control derivatives also need the velocity operator.</>}>
+    <SelectivePlanFigure />
+</Figure>
+
 The analysis plans dependencies before assembling matrices. Near-field quantities
 need local velocities and forces. Far-field lift alone needs strip circulation,
 with no Trefftz interaction loop. Far-field induced drag needs Trefftz interactions,
@@ -162,7 +169,7 @@ assembly. `Analysis::set_symmetric_factorization` factorizes two half-size
 systems when the system matrix is exactly mirror-symmetric, and otherwise falls
 back to the full factorization; `symmetric_factorization_applies` reports which
 was used, and results agree with the full factorization to rounding. Neither
-setting has an effect in half-wing mode. [Performance](./performance.md) covers
+setting has an effect in half-wing mode. [Tuning Performance](./performance.md) covers
 both in context. The Philote discipline exposes them as its `mirror_reuse` and
 `symmetric_factorization` options, described below.
 

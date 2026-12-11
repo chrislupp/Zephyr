@@ -1,0 +1,13 @@
+# Exports the numbers drawn by the documentation figures. Not part of the
+# published crate: run it from this directory with `cargo run --release`, and
+# it rewrites `../src/data/figures/*.ts`.
+[package]
+name = "zephyr-figure-data"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+zephyr-vlm = { path = "../..", default-features = false }
+
+[workspace]

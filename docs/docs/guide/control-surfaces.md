@@ -2,6 +2,9 @@
 sidebar_position: 3
 ---
 
+import Figure from "@site/src/components/figures/Figure";
+import { MaterialHingeFigure, NormalRotationFigure } from "@site/src/components/figures/ControlSurfaceGuide";
+
 # Control Surfaces
 
 A deflection in Zephyr rotates the **flow boundary condition**, not the mesh.
@@ -9,6 +12,10 @@ Panels affected by a command have their normals rotated about the hinge axis;
 the lattice geometry and the wake stay where they were. That is the standard
 quasi-steady VLM treatment, it is linear in nothing (the rotation is exact), and
 it is what the control derivatives differentiate.
+
+<Figure number={1} caption="A deflection δ with the hinge at 0.7 c on six uniform panels, angle exaggerated. The panels stay on the chord line; only the normals aft of the hinge turn, and the panel straddling the hinge turns by the fraction of it that lies aft. The dashed line is the flap position the geometry does not take.">
+  <NormalRotationFigure />
+</Figure>
 
 Deflections live in `FlightCondition::control_deflections`, an ordered list of
 `(name, radians)` pairs:
@@ -73,7 +80,7 @@ fraction and gain are then interpolated across the interval.
 
 **Partial panels get partial gain.** A panel straddling the hinge line receives
 a gain scaled by the fraction of its chordwise extent that lies aft of the
-hinge. This keeps the response continuous as the hinge moves, but it also means
+hinge (Figure 1). This keeps the response continuous as the hinge moves, but it also means
 the effective hinge is smeared over one panel. Align a chordwise panel edge with
 the hinge when the derivative matters.
 
@@ -106,6 +113,10 @@ edge, `nx` the trailing edge, and `2.5` is halfway between rows 2 and 3. It is
 the deformed chord. The consequence is the useful one: the hinge rides along
 with bending and twist, and no re-derivation of a chord fraction is needed when
 the structure deflects.
+
+<Figure number={2} caption="The flap of the example above: hinge 3.0 on strips 1 to 5 of a 4 × 6 mesh. Drawn in grid indices, then after an arbitrary deformation. The hinge stays on node row 3 and the same panels deflect.">
+  <MaterialHingeFigure />
+</Figure>
 
 Coverage of a partial panel uses the mean overlap at the panel's two span
 stations, the same smearing as the section interface.

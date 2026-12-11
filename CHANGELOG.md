@@ -7,7 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The VLM Philote discipline has a `panel_outputs` option. When set, it adds
+  two arrays per surface to the outputs: `<surface>_circulation`, the panel
+  circulation in the order of the surface's nodes, and
+  `<surface>_span_loading`, the strip normal loading `c c_n`. They describe the
+  converged state, trimmed or not, and declare no partials. The option is off
+  by default and cannot be combined with the `analysis_*` options.
+- Every example now has a Python script that solves the same case through the
+  Philote VLM discipline: `basic_analysis.py`, `trim_flight.py`,
+  `stability_analysis.py`, `vtk_visualization.py`, `control_surfaces.py`,
+  `mesh_trim.py` and `selective_analysis.py`, alongside the Rust programs. The
+  published crate now carries every Python example.
+
 ### Changed
+
+- The documentation leads with Python. Every example page, the Quick Start and
+  Installation show the Python script, driving the Philote discipline, by
+  default, with the Rust program a tab away; the tab chosen is remembered from
+  page to page. Installation gains a section on building the discipline server
+  and installing the Python client.
+- `examples/trim_optimization.py` talks to the VLM discipline server directly
+  through the Philote Python client. The `philote_trim_optimization` example,
+  the Rust bridge it used to send each design through, is removed. The
+  optimization itself is unchanged, and the recorded results are regenerated.
+- The basic analysis, trim flight, stability analysis and VTK visualization
+  examples now use uniform panel spacing, so that the Rust programs and the
+  Python scripts solve the same lattice and print the same numbers. Their
+  results, and the documentation figures drawn from them, change accordingly.
 
 - The documentation start page loads the same composition at every screen
   size. The uCRM render is now placed and sized from the content column
@@ -24,6 +52,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The documentation footer links to the Copyright and License page from every
   page, after the copyright line. The start page no longer ends with its own
   licence and public-release line.
+- Every example page in the documentation now has figures of the problem it
+  solves and the results it gets: lattices and meshes in plan view, lift
+  curves and polars, spanwise loadings, trim solutions, eigenvalues, adjoint
+  cotangents, work counters and optimization histories. The Getting Started
+  and Guide pages gain diagrams of axes, panels, data flow and solver stages,
+  and measured plots where a page makes a quantitative claim. The figures are
+  inline SVG components that follow the site theme, and every plotted number
+  comes from the solver through `docs/figure-data`, a small program outside
+  the published crate that rebuilds each page's case and exports its data.
+- The Performance guide page is now titled Tuning Performance.
+
+### Fixed
+
+- The VTK Visualization page no longer suggests colouring the surface mesh by
+  its `Cp` array, which is currently always zero; it says so, and its figure
+  uses `Circulation`.
+- The Stability Modes example page says that its moment reference sits just
+  behind the neutral point, so the wing it analyses is slightly unstable in
+  pitch, rather than implying a positive static margin.
 
 ## [0.8.0] - 2026-12-06
 

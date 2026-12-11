@@ -2,6 +2,9 @@
 sidebar_position: 2
 ---
 
+import Figure from "@site/src/components/figures/Figure";
+import { MeshIndexingFigure, SectionsPlanformFigure, SpacingLawsFigure } from "@site/src/components/figures/Geometry";
+
 # Geometry
 
 There are two ways to describe geometry, and they are not two spellings of the
@@ -52,6 +55,10 @@ is the arctangent of the interpolated $c\sin\theta$ over the interpolated
 $c\cos\theta$. Camber slope, viscous polar coefficients, and the lift-slope
 factor are blended across the interval as well.
 
+<Figure number={1} caption="The starboard half of the wing above as Zephyr meshes it; y_duplicate adds the port half. The two sections set the leading-edge points and chords, and everything between them is interpolated: 8 cosine-spaced chordwise panels by 24 uniform strips.">
+  <SectionsPlanformFigure />
+</Figure>
+
 Panels are flat in the vertical sense: a strip's bound vortices and control
 points are placed along the chord line at the AVL chordwise stations, and camber
 enters through the panel normal, not by displacing the lattice onto the camber
@@ -68,6 +75,10 @@ surface.
 | `Sine` | clustered at the trailing end |
 | `Blend` | the average of `Uniform` and `Cosine` |
 | `None` | no override — inherit from the surface |
+
+<Figure number={2} caption="Edges of 11 panels over one interval under each law, from zephyr_vlm::utils::spacing. These are the spanwise strip edges exactly; chordwise, the AVL construction follows the same laws with its own station placement.">
+  <SpacingLawsFigure />
+</Figure>
 
 `Surface::default()` is `Cosine` in both directions. A `Section` may override
 the spanwise distribution for the interval that begins at it; `None` there falls
@@ -110,7 +121,7 @@ adjoints. If you intend to differentiate the geometry, duplicate explicitly.
 
 A duplicated half-model is also the precondition for the three symmetry
 accelerations: mirror reuse, symmetric factorization, and half-wing mode. See
-[Performance](./performance.md).
+[Tuning Performance](./performance.md).
 
 ## Airfoils
 
@@ -196,7 +207,7 @@ aerodynamically as a lifting surface with `NOALBE`, or accept its absence.
 
 A `SurfaceMesh` is an `(nx+1) × (ny+1)` grid of nodes, row-major, indexed
 `i * (ny + 1) + j`, with `i` chordwise from leading to trailing edge and `j`
-spanwise.
+spanwise (Figure 3).
 
 ```rust
 use zephyr_vlm::core::Vec3;
@@ -226,6 +237,10 @@ way from node row `i` to row `i + 1`, the control point three quarters of the
 way, and the normal comes from the cell's diagonals. So camber and twist are
 whatever the node positions say they are — there is no airfoil to blend and no
 twist angle to apply.
+
+<Figure number={3} caption="Node numbering of a 3 × 4 direct mesh, with the bound vortex and control point of the panel between rows 1 and 2. The grid may be swept, tapered or deformed; the stations follow the nodes.">
+  <MeshIndexingFigure />
+</Figure>
 
 That is the point of the interface. A structural solver hands over deformed node
 coordinates and the aerodynamics follows them exactly. It also means a direct

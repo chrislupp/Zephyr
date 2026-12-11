@@ -2,6 +2,9 @@
 sidebar_position: 5
 ---
 
+import Figure from "@site/src/components/figures/Figure";
+import { InducedDragConvergenceFigure } from "@site/src/components/figures/Loads";
+
 # Loads and Coefficients
 
 `ForceCalculator` turns a circulation into loads. It performs two independent
@@ -69,6 +72,10 @@ $$
 Because it needs no chordwise information, far-field induced drag converges with
 far fewer chordwise panels than the near-field value does. **On a coarse
 lattice, trust `far_field_induced_drag` over `near_field_induced_drag`.**
+
+<Figure number={1} caption="Induced drag of a 30° swept wing of taper 0.4 at 5°, 24 strips per side, against chordwise panel count. The far field moves by less than 0.1 % between 1 and 32 panels; the near field starts 68 % higher with one panel and is still 9.6 % higher at 32.">
+  <InducedDragConvergenceFigure />
+</Figure>
 
 Strips of the same component see no core radius in the Trefftz sum; strips of
 different components get one, taking the larger of the two scaled lengths. A

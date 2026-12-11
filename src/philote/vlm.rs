@@ -181,6 +181,15 @@ impl SolverSettings {
 /// may still be changed after setup when trim is configured. Changing either
 /// clears the cached state; [`Self::symmetric_factorization_applies`] reports
 /// whether the last solve used the half-size factorization.
+///
+/// `panel_outputs` (boolean, default `false`) adds two array outputs per
+/// surface, for plotting and post-processing rather than optimization:
+/// `<surface>_circulation`, the solver's panel circulation in the node order
+/// (`nx * ny` values, panel `(i, j)` at `i * ny + j`), and
+/// `<surface>_span_loading`, the strip normal loading `c c_n` in metres (`ny`
+/// values, one per strip). A `y_duplicated` surface reports the half its nodes
+/// describe. They declare no partials, and like the registry options they must
+/// be set before setup; they cannot be combined with the `analysis_*` options.
 #[derive(Debug)]
 pub struct VlmDiscipline {
     registry: VariableRegistry,
@@ -190,6 +199,7 @@ pub struct VlmDiscipline {
     analysis_cache: Mutex<Option<(MeshInput, Analysis)>>,
     outputs: Vec<String>,
     fixed_inputs: Vec<String>,
+    panel_outputs: bool,
     trim: Option<MeshTrimProblem>,
     setup_complete: bool,
     cache: Mutex<Option<SolvedState>>,
@@ -205,6 +215,7 @@ impl Default for VlmDiscipline {
             analysis_cache: Mutex::new(None),
             outputs: OUTPUTS.iter().map(|s| (*s).into()).collect(),
             fixed_inputs: Vec::new(),
+            panel_outputs: false,
             trim: None,
             setup_complete: false,
             cache: Mutex::new(None),
@@ -224,6 +235,7 @@ impl VlmDiscipline {
             analysis_cache: Mutex::new(None),
             outputs: OUTPUTS.iter().map(|s| (*s).into()).collect(),
             fixed_inputs: Vec::new(),
+            panel_outputs: false,
             trim: None,
             setup_complete: false,
             cache: Mutex::new(None),
@@ -400,6 +412,64 @@ impl VlmDiscipline {
             .collect()
     }
 
+    /// The `panel_outputs` array names and lengths, empty when the option is
+    /// off.
+    fn panel_fields(&self) -> Vec<(String, usize)> {
+        if !self.panel_outputs {
+            return Vec::new();
+        }
+        self.surfaces
+            .iter()
+            .flat_map(|surface| {
+                [
+                    (
+                        format!("{}_circulation", surface.name),
+                        surface.nx * surface.ny,
+                    ),
+                    (format!("{}_span_loading", surface.name), surface.ny),
+                ]
+            })
+            .collect()
+    }
+
+    /// Add the `panel_outputs` arrays of a solved state to `outputs`.
+    ///
+    /// The lattice stores a mesh surface strip by strip, panel `(i, j)` at
+    /// `j * nx + i`, followed by its mirror when duplicated; the circulation is
+    /// reordered to the node order the caller supplied, and mirrors skipped.
+    fn insert_panel_fields(&self, state: &SolvedState, outputs: &mut ArrayMap) {
+        let solver = state.solver();
+        let lattice = solver.mesh();
+        let circulation = &solver.solution().circulation;
+        let loads = ForceCalculator::new().compute_with_references(
+            &state.mesh.reference,
+            lattice,
+            solver.solution(),
+            &state.condition,
+        );
+        let originals = lattice
+            .surface_info()
+            .iter()
+            .zip(&loads.surface_loads)
+            .filter(|(info, _)| !info.is_y_duplicated);
+        for (surface, (info, surface_loads)) in self.surfaces.iter().zip(originals) {
+            let mut values = vec![0.0; surface.nx * surface.ny];
+            for j in 0..surface.ny {
+                for i in 0..surface.nx {
+                    values[i * surface.ny + j] =
+                        circulation[info.first_vortex_index + j * surface.nx + i];
+                }
+            }
+            outputs.insert(format!("{}_circulation", surface.name), flat(values));
+            let loading = surface_loads
+                .strip_loads
+                .iter()
+                .map(|strip| strip.normal_span_loading)
+                .collect();
+            outputs.insert(format!("{}_span_loading", surface.name), flat(loading));
+        }
+    }
+
     /// Assemble a [`MeshInput`] from the incoming node arrays.
     fn build_mesh(&self, inputs: &ArrayMap) -> Result<MeshInput> {
         let mut mesh = MeshInput::default();
@@ -502,6 +572,7 @@ impl Discipline for VlmDiscipline {
         self.add_option("symmetric_factorization", "bool")?;
         self.add_option("outputs", "str")?;
         self.add_option("fixed_inputs", "str")?;
+        self.add_option("panel_outputs", "bool")?;
         self.add_option("controls", "str")?;
         self.add_option("trim", "str")?;
         for key in [
@@ -530,6 +601,14 @@ impl Discipline for VlmDiscipline {
             require_consistent_forces(value)?;
         }
         let settings = self.settings.updated(options)?;
+        if let Some(value) = options.get("panel_outputs") {
+            let flag = option_flag(value, "panel_outputs")?;
+            if self.setup_complete && flag != self.panel_outputs {
+                return Err(invalid(
+                    "panel_outputs must be set before setup; create a new discipline to change it",
+                ));
+            }
+        }
         if self.setup_complete && self.trim.is_some() {
             if options
                 .keys()
@@ -555,6 +634,9 @@ impl Discipline for VlmDiscipline {
             .cache
             .get_mut()
             .map_err(|_| rejected("cache", "poisoned solution cache"))? = None;
+        if let Some(value) = options.get("panel_outputs") {
+            self.panel_outputs = option_flag(value, "panel_outputs")?;
+        }
         if options.contains_key("trim") {
             if self.setup_complete {
                 return Err(invalid(
@@ -822,6 +904,7 @@ impl Discipline for VlmDiscipline {
             && (self.trim.is_some()
                 || !self.fixed_inputs.is_empty()
                 || self.outputs.iter().map(String::as_str).ne(OUTPUTS)
+                || self.panel_outputs
                 || self.surfaces.iter().any(|s| !s.controls.is_empty()))
         {
             // The selective path has no control inputs and its geometry
@@ -829,8 +912,8 @@ impl Discipline for VlmDiscipline {
             // would make every mesh-node partial fail at evaluation time.
             return Err(invalid(
                 "analysis_outputs, analysis_gradients and analysis_mode select their own outputs \
-                 and partials; they cannot be combined with trim, outputs, fixed_inputs or \
-                 controls",
+                 and partials; they cannot be combined with trim, outputs, fixed_inputs, \
+                 controls or panel_outputs",
             ));
         }
         let inputs = self.physical_inputs();
@@ -849,8 +932,13 @@ impl Discipline for VlmDiscipline {
             }
             None => self.output_names(),
         };
+        let fields = self.panel_fields();
         let mut unique = std::collections::BTreeSet::new();
-        for name in inputs.iter().chain(&outputs) {
+        for name in inputs
+            .iter()
+            .chain(&outputs)
+            .chain(fields.iter().map(|(name, _)| name))
+        {
             if !unique.insert(name) {
                 return Err(invalid(format!("input/output name collision '{name}'")));
             }
@@ -895,6 +983,9 @@ impl Discipline for VlmDiscipline {
                 AeroQuantity::from_name(&name).map_or("rad", AeroQuantity::units)
             };
             self.add_output(&name, &[1], units)?;
+        }
+        for (name, length) in fields {
+            self.add_output(&name, &[length], "m")?;
         }
         self.setup_complete = true;
         Ok(())
@@ -966,6 +1057,9 @@ impl ExplicitDiscipline for VlmDiscipline {
                     outputs.insert(format!("control_{surface}"), scalar(value));
                 }
             }
+        }
+        if self.panel_outputs {
+            self.insert_panel_fields(state, &mut outputs);
         }
         Ok(outputs)
     }

@@ -2,6 +2,9 @@
 sidebar_position: 10
 ---
 
+import Figure from "@site/src/components/figures/Figure";
+import { AdjointChainFigure, AdjointCostFigure } from "@site/src/components/figures/AutomaticDifferentiation";
+
 # Analytical and Adjoint Gradients
 
 Zephyr differentiates itself by hand. There is no AD framework, no dual-number
@@ -30,6 +33,10 @@ $$
 \qquad
 A^{\!\top}\boldsymbol{\lambda} = \frac{\partial J}{\partial \boldsymbol{\Gamma}}
 $$
+
+<Figure number={1} caption={<>The primal chain runs once; the adjoint chain runs once per scalar output, reusing the primal factorization, and returns the derivative with respect to every input together.</>}>
+    <AdjointChainFigure />
+</Figure>
 
 Both terms are real. The explicit term is not a correction to be neglected: for
 angle of attack it carries the freestream dependence of the Kutta–Joukowski
@@ -137,6 +144,10 @@ variable.
 ### Mesh-node gradients
 
 For a direct mesh, the design variables are the node coordinates themselves:
+
+<Figure number={2} caption={<>The lift gradient with respect to every node coordinate of a wing meshed as one half and mirrored, from 2 × 4 to 16 × 32 panels per half, as counted by <code>AnalysisResult::work</code>: one factorization, one primal and one adjoint solve at every size, from 45 to 1683 coordinates. One-sided finite differences would refactor for each perturbed mesh.</>}>
+    <AdjointCostFigure />
+</Figure>
 
 ```rust
 let per_surface = gradients.compute_mesh_node_gradients(condition)?;

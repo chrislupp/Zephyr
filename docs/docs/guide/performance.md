@@ -2,7 +2,10 @@
 sidebar_position: 13
 ---
 
-# Performance
+import Figure from "@site/src/components/figures/Figure";
+import { SymmetricBlocksFigure, SymmetryWorkFigure } from "@site/src/components/figures/Performance";
+
+# Tuning Performance
 
 A vortex-lattice solve has two costs that grow differently. Assembling the
 influence operators is $O(N^2)$ kernel evaluations; factoring the normalwash
@@ -27,6 +30,10 @@ in `GradientCalculator` skips whole adjoint solves; the request interface in
 
 All three require surfaces explicitly duplicated about a plane, and they are
 independent of one another.
+
+<Figure number={1} caption={<>Work counters for lift and far-field induced drag on an 8 × 32 half-wing mesh mirrored about <i>y</i> = 0, each bar relative to the full solve. Mirror reuse halves the kernel evaluations and changes nothing else; half-wing mode also halves the unknowns and the Trefftz interactions and cuts operator storage to a quarter.</>}>
+    <SymmetryWorkFigure />
+</Figure>
 
 ### Mirror reuse
 
@@ -61,6 +68,10 @@ $P + Q$ together with those of $P - Q$. Factoring those two half-size systems
 costs a quarter of the full factorization, and neither half is worse conditioned
 than the full matrix. The transpose has the same structure, so adjoint solves
 benefit too.
+
+<Figure number={2} caption={<>The full system of a mirrored lattice, the two uncoupled half-size systems the symmetric factorization solves instead, and the single one half-wing mode keeps. LU cost grows as the cube of the size.</>}>
+    <SymmetricBlocksFigure />
+</Figure>
 
 The structure holds for an undeflected mirrored lattice at any flight condition
 — angles and rates only enter the right-hand side — and for symmetrically

@@ -2,6 +2,9 @@
 sidebar_position: 4
 ---
 
+import Figure from "@site/src/components/figures/Figure";
+import { SolverPipelineFigure } from "@site/src/components/figures/SolverWorkflow";
+
 # Solver Workflow
 
 `VortexLatticeSolver` is a stateful object that holds a lattice, two influence
@@ -68,6 +71,10 @@ state rejects it instead.
 
 ## What invalidates what
 
+<Figure number={1} caption="The cached stages of a solve, top to bottom. A change rebuilds the stage it points at and every stage downstream of it; alpha, beta and the rates reach only the combination. Deflected controls take the branch on the right, which is factored from the rotated normals.">
+    <SolverPipelineFigure />
+</Figure>
+
 | Change | Lattice | Influence matrices and LU | Unit responses | Deflected LU |
 | --- | --- | --- | --- | --- |
 | `alpha`, `beta`, body rates | kept | kept | kept | kept |
@@ -124,7 +131,7 @@ aileron, for partially duplicated geometry, or for a half-wing model; those
 cases fall back to the full LU silently.
 `symmetric_factorization_applies()` reports which happened for the last solve.
 
-[Performance](./performance.md) covers both in more detail, along with the
+[Tuning Performance](./performance.md) covers both in more detail, along with the
 `parallel` feature and the half-wing mode.
 
 ## Inspecting the solver
