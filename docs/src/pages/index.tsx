@@ -174,7 +174,7 @@ function Capabilities(): ReactNode {
     return (
         <section className={styles.section} aria-labelledby="capabilities">
             <h2 id="capabilities" className={styles.sectionTitle}>
-                The AVL-style workflow, and the optimizer around it.
+                High-performance VLM for gradient-based optimization.
             </h2>
             <div className={styles.capabilities}>
                 {items.map((item) => (
