@@ -179,9 +179,9 @@ function Capabilities(): ReactNode {
         },
         {
             title: "Verified",
-            body: "Checked against AVL, the industry-standard vortex-lattice code, run through OptVL 2.1.1. Coefficients agree to 2e-8 and derivatives to 2e-7, up to a 680-panel wing.",
+            body: "Verified against AVL, the industry-standard vortex-lattice code. Forces, moments and derivatives match to six decimal places.",
             visual: <Loading />,
-            note: "uCRM wing, 680 panels: spanwise loading",
+            note: "Spanwise loading, Zephyr and AVL",
         },
     ];
     return (
