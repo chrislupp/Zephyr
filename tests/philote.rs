@@ -1543,3 +1543,195 @@ async fn acceleration_option_changes_invalidate_the_selective_analysis() {
         Some(false)
     );
 }
+
+// ============================================================================
+// Panel outputs
+// ============================================================================
+
+fn panel_discipline(nx: usize, ny: usize, duplicated: bool) -> VlmDiscipline {
+    let mut discipline = VlmDiscipline::default();
+    discipline.initialize().unwrap();
+    discipline
+        .set_options(&options(&[
+            ("surface_names", serde_json::json!(["Wing"])),
+            ("surface_nx", serde_json::json!([nx])),
+            ("surface_ny", serde_json::json!([ny])),
+            ("surface_y_duplicated", serde_json::json!([duplicated])),
+            ("panel_outputs", true.into()),
+        ]))
+        .unwrap();
+    discipline.setup().unwrap();
+    discipline.setup_partials().unwrap();
+    discipline
+}
+
+/// The mesh `vlm_inputs` describes, with a spanwise twist so that no two
+/// panels carry the same circulation and a reordering error cannot hide.
+fn twisted_inputs(nx: usize, ny: usize) -> (ArrayMap, zephyr_vlm::geometry::MeshInput) {
+    use zephyr_vlm::core::Vec3;
+    use zephyr_vlm::geometry::{MeshInput, SurfaceMesh};
+    let mut inputs = vlm_inputs(nx, ny, 1.0, 4.0);
+    let mut surface = SurfaceMesh::new("Wing", nx, ny);
+    let mut nodes = Vec::new();
+    for i in 0..=nx {
+        for j in 0..=ny {
+            let eta = j as f64 / ny as f64;
+            let x = i as f64 / nx as f64;
+            let point = Vec3::new(x, 4.0 * eta, 0.05 * eta * x);
+            surface.set_node(i, j, point).unwrap();
+            nodes.extend([point.x, point.y, point.z]);
+        }
+    }
+    inputs.insert("Wing".to_string(), array(&nodes));
+    let mut mesh = MeshInput::default();
+    mesh.surfaces.push(surface);
+    mesh.reference.area = 4.0;
+    mesh.reference.chord = 1.0;
+    mesh.reference.span = 4.0;
+    mesh.reference.moment_reference_point = Vec3::new(0.25, 0.0, 0.0);
+    (inputs, mesh)
+}
+
+#[tokio::test]
+async fn panel_outputs_are_off_by_default() {
+    let discipline = vlm_discipline(2, 3);
+    let outputs = discipline
+        .compute(&vlm_inputs(2, 3, 1.0, 4.0))
+        .await
+        .unwrap();
+    assert!(!outputs.contains_key("Wing_circulation"));
+    assert!(!outputs.contains_key("Wing_span_loading"));
+}
+
+#[tokio::test]
+async fn panel_outputs_report_circulation_in_node_order_and_strip_loading() {
+    use zephyr_vlm::aero::ForceCalculator;
+    use zephyr_vlm::solver::{FlightCondition, VortexLatticeSolver};
+
+    let (nx, ny) = (3, 4);
+    for duplicated in [false, true] {
+        let discipline = panel_discipline(nx, ny, duplicated);
+        let shapes: HashMap<_, _> = discipline
+            .registry()
+            .var_meta()
+            .iter()
+            .map(|meta| (meta.name.clone(), meta.shape.clone()))
+            .collect();
+        assert_eq!(shapes["Wing_circulation"], vec![(nx * ny) as i64]);
+        assert_eq!(shapes["Wing_span_loading"], vec![ny as i64]);
+        // Field outputs are for post-processing: they declare no partials.
+        assert!(
+            discipline
+                .registry()
+                .partials_meta()
+                .iter()
+                .all(|(output, _)| !output.starts_with("Wing_"))
+        );
+
+        let (inputs, mut mesh) = twisted_inputs(nx, ny);
+        mesh.surfaces[0].y_duplicated = duplicated;
+        let outputs = discipline.compute(&inputs).await.unwrap();
+
+        let condition = FlightCondition {
+            alpha: 5.0_f64.to_radians(),
+            ..FlightCondition::default()
+        };
+        let mut solver = VortexLatticeSolver::new();
+        solver.set_mesh(&mesh).unwrap();
+        let solution = solver.solve(&condition).unwrap();
+        let loads = ForceCalculator::new().compute_with_references(
+            &mesh.reference,
+            solver.mesh(),
+            &solution,
+            &condition,
+        );
+
+        let circulation = outputs["Wing_circulation"].as_slice().unwrap();
+        for i in 0..nx {
+            for j in 0..ny {
+                assert_eq!(
+                    circulation[i * ny + j].to_bits(),
+                    solution.circulation[j * nx + i].to_bits(),
+                    "panel ({i}, {j})"
+                );
+            }
+        }
+        let loading = outputs["Wing_span_loading"].as_slice().unwrap();
+        for (j, strip) in loads.surface_loads[0].strip_loads.iter().enumerate() {
+            assert_eq!(loading[j].to_bits(), strip.normal_span_loading.to_bits());
+        }
+        assert!(loading.iter().all(|value| *value > 0.0));
+    }
+}
+
+#[tokio::test]
+async fn panel_outputs_follow_the_trimmed_state() {
+    let mut discipline = VlmDiscipline::default();
+    discipline.initialize().unwrap();
+    discipline
+        .set_options(&options(&[
+            ("surface_names", serde_json::json!(["Wing"])),
+            ("surface_nx", serde_json::json!([2])),
+            ("surface_ny", serde_json::json!([3])),
+            ("panel_outputs", true.into()),
+            (
+                "trim",
+                serde_json::json!({
+                    "variables": ["alpha"],
+                    "balances": [{"quantity": "CL", "scale": 1.0}]
+                }),
+            ),
+        ]))
+        .unwrap();
+    discipline.setup().unwrap();
+    discipline.setup_partials().unwrap();
+    let mut inputs = vlm_inputs(2, 3, 1.0, 4.0);
+    inputs.remove("alpha");
+    inputs.insert("trim_target_CL".to_string(), array(&[0.6]));
+    let trimmed = discipline.compute(&inputs).await.unwrap();
+
+    // The arrays describe the converged state: the same as an untrimmed
+    // evaluation at the trimmed angle of attack.
+    let mut plain_inputs = vlm_inputs(2, 3, 1.0, 4.0);
+    plain_inputs.insert("alpha".to_string(), trimmed["alpha"].clone());
+    let plain = panel_discipline(2, 3, false)
+        .compute(&plain_inputs)
+        .await
+        .unwrap();
+    assert_abs_diff_eq!(plain["CL"][0], 0.6, epsilon = 1.0e-9);
+    for name in ["Wing_circulation", "Wing_span_loading"] {
+        for (a, b) in trimmed[name].iter().zip(plain[name].iter()) {
+            assert_abs_diff_eq!(a, b, epsilon = 1.0e-12);
+        }
+    }
+}
+
+#[test]
+fn panel_outputs_cannot_change_after_setup_or_join_the_selective_path() {
+    let mut discipline = panel_discipline(2, 3, false);
+    // Repeating the value is harmless; changing it is refused.
+    discipline
+        .set_options(&options(&[("panel_outputs", true.into())]))
+        .unwrap();
+    let error = discipline
+        .set_options(&options(&[("panel_outputs", false.into())]))
+        .unwrap_err();
+    assert!(error.to_string().contains("before setup"), "{error}");
+    assert!(
+        discipline
+            .set_options(&options(&[("panel_outputs", "maybe".into())]))
+            .is_err()
+    );
+
+    let mut selective = VlmDiscipline::default();
+    selective.initialize().unwrap();
+    selective
+        .set_options(&options(&[
+            ("surface_names", serde_json::json!(["Wing"])),
+            ("analysis_outputs", serde_json::json!(["CL"])),
+            ("panel_outputs", true.into()),
+        ]))
+        .unwrap();
+    let error = selective.setup().unwrap_err();
+    assert!(error.to_string().contains("panel_outputs"), "{error}");
+}

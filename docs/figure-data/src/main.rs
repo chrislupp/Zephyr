@@ -227,10 +227,19 @@ fn alpha(degrees: f64) -> FlightCondition {
 
 // ── Basic Analysis (examples/basic_analysis.rs) ──────────────────────────────
 
+/// Uniform panel spacing in both directions. The examples use it so that the
+/// Python scripts, which send node meshes through Philote, and the Rust
+/// examples, which build sections, solve the same lattice.
+fn uniform(surface: &mut Surface) {
+    surface.set_chordwise_spacing(SpacingType::Uniform);
+    surface.set_spanwise_spacing(SpacingType::Uniform);
+}
+
 fn rectangular_wing(nx: usize, ny: usize) -> Aircraft {
     let mut wing = Surface::new("Wing");
     wing.set_chordwise_panel_count(nx);
     wing.set_spanwise_panel_count(ny);
+    uniform(&mut wing);
     wing.add_section(Section::new(Vec3::new(0.0, -5.0, 0.0), 1.0, 0.0));
     wing.add_section(Section::new(Vec3::new(0.0, 5.0, 0.0), 1.0, 0.0));
     let mut aircraft = Aircraft::new("Rectangular wing");
@@ -328,11 +337,13 @@ fn trim_flight() -> Result<()> {
     let mut wing = Surface::new("Wing");
     wing.set_chordwise_panel_count(5);
     wing.set_spanwise_panel_count(16);
+    uniform(&mut wing);
     wing.add_section(Section::new(Vec3::new(0.0, -5.0, 0.0), 1.5, 0.0));
     wing.add_section(Section::new(Vec3::new(0.0, 5.0, 0.0), 1.5, 0.0));
     let mut tail = Surface::new("Horizontal tail");
     tail.set_chordwise_panel_count(3);
     tail.set_spanwise_panel_count(8);
+    uniform(&mut tail);
     tail.add_section(Section::new(Vec3::new(4.0, -1.5, 0.0), 0.6, 0.0));
     tail.add_section(Section::new(Vec3::new(4.0, 1.5, 0.0), 0.4, 0.0));
     let mut aircraft = Aircraft::new("Wing-tail trim example");
@@ -416,6 +427,7 @@ fn stability_modes() -> Result<()> {
     let mut wing = Surface::new("Wing");
     wing.set_chordwise_panel_count(4);
     wing.set_spanwise_panel_count(12);
+    uniform(&mut wing);
     wing.add_section(Section::new(Vec3::new(0.0, -4.0, 0.0), 1.2, 0.0));
     wing.add_section(Section::new(Vec3::new(0.0, 4.0, 0.0), 1.2, 0.0));
     let mut aircraft = Aircraft::new("Stability example");
@@ -493,6 +505,7 @@ fn vtk_visualization() -> Result<()> {
     let mut wing = Surface::new("Tapered wing");
     wing.set_chordwise_panel_count(6);
     wing.set_spanwise_panel_count(16);
+    uniform(&mut wing);
     wing.set_y_duplicate(0.0);
     wing.add_section(Section::new(Vec3::new(0.0, 0.0, 0.0), 1.0, 2.0));
     wing.add_section(Section::new(Vec3::new(0.25, 5.0, 0.0), 0.5, -1.0));

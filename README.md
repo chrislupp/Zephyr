@@ -252,17 +252,17 @@ design gradient. The objective is near-field aerodynamic drag plus a simple
 analytical area cost representing profile drag. Geometry bounds define the
 sizing range. Trim is solved inside the discipline throughout optimization.
 
-Build the optimizer bridge and start a fresh server:
+Start a fresh server:
 
 ```bash
-cargo build --features philote --example philote_trim_optimization
-cargo run --features philote --example philote_vlm_server
+cargo run --release --features philote --example philote_vlm_server
 ```
 
-Then, in another terminal, run the Python driver:
+Then, in another terminal, run the Python driver, which talks to the server
+through the Philote Python client:
 
 ```bash
-pip install numpy scipy
+pip install philote-mdo numpy scipy
 python examples/trim_optimization.py
 ```
 
@@ -271,7 +271,7 @@ independent perturbed re-solves at the initial and final designs. It requires
 optimization success, objective improvement, and converged trim throughout all
 evaluations, and writes the result and iteration history to JSON. A recorded
 run converged in 7 iterations, reducing the objective from 32.481917 to
-27.833541 N. Maximum Fz/My residuals were 4.55e-13 N and 1.80e-13 N*m. The
+27.833541 N. Maximum Fz/My residuals were 6.82e-13 N and 2.35e-13 N*m. The
 [recorded results](examples/trim_optimization_results.json) include gradient
 checks and the solved operating states. This is a simple sizing demonstration
 with prescribed deformation and CG, balancing the selected Fz/My components.
@@ -383,7 +383,8 @@ cargo clippy --all-targets --all-features -- -D warnings
 RUSTDOCFLAGS="-D warnings" cargo doc --all-features --no-deps
 ```
 
-The repository also contains native Rust examples, Criterion scaling
+The repository also contains native Rust examples, each with a Python script
+that solves the same case through the Philote discipline, Criterion scaling
 benchmarks, committed parity fixtures, and a manifest mapping the non-Philote
 0.2.0 CTest cases to Rust replacements.
 

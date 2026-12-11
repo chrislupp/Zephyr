@@ -65,7 +65,7 @@ export function StabilityEigenFigure(): ReactNode {
     const label = (mode: (typeof modes)[number]) => (mode.name === "Unknown" ? "real root" : mode.name.toLowerCase());
     return (
         <Chart
-            ariaLabel="Longitudinal eigenvalues in the complex plane. A short-period pair at −0.68 ± 1.01i rad/s and a stable real root at −0.32 lie in the left half plane; a real root at +0.32 lies in the right half plane, so the wing alone is unstable in pitch."
+            ariaLabel="Longitudinal eigenvalues in the complex plane. A short-period pair at −0.72 ± 1.12i rad/s and a stable real root at −0.27 lie in the left half plane; a real root at +0.28 lies in the right half plane, so the wing alone is unstable in pitch."
             height={260}
             x={{ min: -1, max: 0.5, ticks: [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5], label: "Re λ (1/s)", format: (v) => (v === 0 ? "0" : v.toFixed(2).replace("-", "−")) }}
             y={{ min: -1.5, max: 1.5, ticks: [-1.5, -1, -0.5, 0, 0.5, 1, 1.5], label: "Im λ (rad/s)", format: (v) => (v === 0 ? "0" : v.toFixed(1).replace("-", "−")) }}

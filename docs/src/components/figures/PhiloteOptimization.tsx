@@ -10,46 +10,50 @@ export function PhiloteSystemFigure(): ReactNode {
     return (
         <svg
             className={s.svg}
-            viewBox="0 0 640 250"
+            viewBox="0 0 640 262"
             role="img"
-            aria-label="The three processes. SciPy's SLSQP in trim_optimization.py sends the two design variables as a JSON line to the Rust bridge, which sends them over gRPC to the Philote VLM server. Inside the server, Zephyr solves the trim for alpha and elevator and the aerodynamics, and returns functions and analytical gradients, which the bridge combines with the weight and area model into the objective, its gradient and the trim states sent back to the optimizer."
+            aria-label="The two processes. In trim_optimization.py, SciPy's SLSQP passes the two design variables to a TrimmedModel, which builds the meshes and the weight from them and sends them over gRPC, through the Philote Python client, to the Zephyr VLM discipline server. Inside the server, Zephyr solves the trim for alpha and elevator and the aerodynamics, and returns functions and analytical partials, which the TrimmedModel chains with the weight and area model into the objective, its gradient and the trim states it hands back to the optimizer."
         >
-            <Box x={0} y={40} width={170} height={70} title="SLSQP optimizer" detail="Python · SciPy" />
-            <Box x={235} y={40} width={170} height={70} title="bridge" detail="Rust · JSON to gRPC" />
+            <rect className={`${s.connector} ${s.dashed}`} x={1} y={22} width={408} height={232} rx={8} />
+            <text className={s.small} x={12} y={14}>
+                trim_optimization.py · Python
+            </text>
+            <Box x={12} y={40} width={160} height={70} title="SLSQP optimizer" detail="SciPy" />
+            <Box x={238} y={40} width={160} height={70} title="TrimmedModel" detail="Philote client" />
             <Box x={470} y={40} width={170} height={70} title="Zephyr discipline" detail="Rust · Philote server" tone="accent" />
 
-            <Arrow x1={170} y1={62} x2={233} y2={62} />
-            <Arrow x1={235} y1={88} x2={172} y2={88} className={s.connectorAccent} />
-            <text className={s.small} x={202} y={30} textAnchor="middle">
-                JSON lines
-            </text>
-            <Arrow x1={405} y1={62} x2={468} y2={62} />
-            <Arrow x1={470} y1={88} x2={407} y2={88} className={s.connectorAccent} />
-            <text className={s.small} x={437} y={30} textAnchor="middle">
+            <Arrow x1={172} y1={62} x2={236} y2={62} />
+            <Arrow x1={238} y1={88} x2={174} y2={88} className={s.connectorAccent} />
+            <Arrow x1={398} y1={62} x2={468} y2={62} />
+            <Arrow x1={470} y1={88} x2={400} y2={88} className={s.connectorAccent} />
+            <text className={s.small} x={434} y={30} textAnchor="middle">
                 gRPC
             </text>
 
-            <text className={s.label} x={0} y={140}>
+            <text className={s.label} x={12} y={140}>
                 sends
             </text>
-            <text className={s.mono} x={0} y={160}>
+            <text className={s.mono} x={12} y={160}>
                 halfspan, tail chord
             </text>
-            <text className={s.label} x={0} y={190}>
+            <text className={s.label} x={12} y={190}>
                 receives
             </text>
-            <text className={s.monoStrong} x={0} y={210}>
+            <text className={s.monoStrong} x={12} y={210}>
                 objective, gradient,
             </text>
-            <text className={s.monoStrong} x={0} y={228}>
+            <text className={s.monoStrong} x={12} y={228}>
                 alpha, elevator
             </text>
 
-            <text className={s.label} x={235} y={140}>
-                adds weight and area cost
+            <text className={s.label} x={238} y={140}>
+                builds meshes, weight
             </text>
-            <text className={s.label} x={235} y={160}>
-                chains the gradients
+            <text className={s.label} x={238} y={160}>
+                adds the area cost
+            </text>
+            <text className={s.label} x={238} y={180}>
+                chains the partials
             </text>
 
             <rect className={s.boxQuiet} x={470} y={126} width={170} height={110} rx={6} />

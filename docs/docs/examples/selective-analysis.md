@@ -2,25 +2,135 @@
 sidebar_position: 7
 ---
 
+import Tabs from "@theme/Tabs";
+import TabItem from "@theme/TabItem";
 import Figure from "@site/src/components/figures/Figure";
 import { HalfWingFigure, WorkCountersFigure } from "@site/src/components/figures/SelectiveAnalysis";
 
 # Selective Analysis
 
-Two outputs and one derivative from a half-wing model, with the work counters
-printed so you can see what was skipped — and then the same request again, to
-see the caching.
+Two outputs and one derivative from a half-wing model, and nothing else
+computed. The Rust version also prints the library's work counters, so you can
+see what was skipped — and then repeats the request, to show the caching.
+
+## Running it
+
+<Tabs groupId="language" queryString>
+<TabItem value="python" label="Python">
+
+Start a fresh VLM discipline server, then run the script in a second terminal:
+
+```bash
+cargo run --release --features philote --example philote_vlm_server
+```
+
+```bash
+python examples/selective_analysis.py
+```
+
+</TabItem>
+<TabItem value="rust" label="Rust">
 
 ```bash
 cargo run --release --example selective_analysis
 ```
 
-Source: `examples/selective_analysis.rs`. Run it in release mode; the point of
-the example is work avoided, and a debug build buries that in overhead.
+Run it in release mode; the point of the example is work avoided, and a debug
+build buries that in overhead.
+
+</TabItem>
+</Tabs>
 
 ## What it does
 
-```rust
+<Tabs groupId="language" queryString>
+<TabItem value="python" label="Python">
+
+```python title="examples/selective_analysis.py"
+import argparse
+
+import grpc
+import numpy as np
+import philote_mdo.general as pm
+
+NX, NY = 4, 16
+
+
+def wing_nodes():
+    """A flat, unit-chord half wing of halfspan 5."""
+    x = np.linspace(0.0, 1.0, NX + 1)
+    y = np.linspace(0.0, 5.0, NY + 1)
+    X, Y = np.meshgrid(x, y, indexing="ij")
+    return np.stack([X, Y, np.zeros_like(X)], axis=-1).ravel()
+
+
+def scalars(**values):
+    return {name: np.array([float(value)]) for name, value in values.items()}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--server", default="localhost:50051")
+    args = parser.parse_args()
+
+    vlm = pm.ExplicitClient(channel=grpc.insecure_channel(args.server))
+    vlm.send_options(
+        {
+            "surface_names": "wing",
+            "surface_nx": str(NX),
+            "surface_ny": str(NY),
+            "surface_y_duplicated": "true",
+            # Solve the symmetric half of the mirrored system only.
+            "analysis_mode": "half_wing",
+            "analysis_outputs": "CL,CDi",
+            "analysis_gradients": {"CL": ["alpha"]},
+        }
+    )
+    vlm.run_setup()
+    vlm.get_variable_definitions()
+    vlm.get_partials_definitions()
+
+    inputs = {
+        "wing": wing_nodes(),
+        **scalars(
+            reference_area=10.0,
+            reference_chord=1.0,
+            reference_span=10.0,
+            moment_ref_x=0.0,
+            moment_ref_y=0.0,
+            moment_ref_z=0.0,
+            dynamic_pressure=1.0,
+            mach=0.0,
+            alpha=np.radians(5.0),
+            beta=0.0,
+            roll_rate=0.0,
+            pitch_rate=0.0,
+            yaw_rate=0.0,
+        ),
+    }
+    out = vlm.run_compute(inputs)
+    print(f"CL = {out['CL'].item():.10f}, CDi = {out['CDi'].item():.10f}")
+
+    # The partials request reuses the factorization the values request built.
+    d = vlm.run_compute_partials(inputs)
+    print(f"dCL/dalpha = {d['CL', 'alpha'].item():.10f} per radian")
+
+
+if __name__ == "__main__":
+    main()
+```
+
+It prints:
+
+```text
+CL = 0.4286942289, CDi = 0.0059256066
+dCL/dalpha = 4.8881913429 per radian
+```
+
+</TabItem>
+<TabItem value="rust" label="Rust">
+
+```rust title="examples/selective_analysis.rs"
 use zephyr_vlm::analysis::{Analysis, AnalysisRequest, GradientRequest, Input, Output, SolverMode};
 use zephyr_vlm::core::Vec3;
 use zephyr_vlm::geometry::{MeshInput, SurfaceMesh};
@@ -38,7 +148,6 @@ fn main() -> zephyr_vlm::Result<()> {
     input.surfaces.push(wing);
     input.reference.area = 10.0;
     input.reference.span = 10.0;
-
     let condition = FlightCondition {
         alpha: 5.0_f64.to_radians(),
         ..FlightCondition::default()
@@ -52,10 +161,8 @@ fn main() -> zephyr_vlm::Result<()> {
         }],
         ..AnalysisRequest::default()
     };
-
     let mut analysis = Analysis::from_mesh(&input);
     let result = analysis.evaluate(&condition, &request)?;
-
     println!(
         "CL = {:.10}, CDi = {:.10}",
         result.outputs[&Output::Lift],
@@ -71,20 +178,27 @@ fn main() -> zephyr_vlm::Result<()> {
 }
 ```
 
+</TabItem>
+</Tabs>
+
 ## What the request says
 
-`AnalysisRequest::default()` requests **nothing**. Every field here is an
-explicit opt-in:
+Nothing is computed unless it is asked for. The three `analysis_*` options are
+the discipline's spelling of an `AnalysisRequest`:
 
-- `outputs` asks for near-field lift and Trefftz induced drag. No moments, no
-  viscous drag, no span efficiency.
-- `gradients` asks for exactly one `(output, input)` pair. Requesting a gradient
-  does **not** implicitly request its scalar output — they are listed
-  separately because you may want only one of them.
-- `details` is left at its default, so no circulation vector, no induced-velocity
-  matrix, and no surface or strip load records are built.
-- `mode: SolverMode::HalfWing` solves only the stored semispan.
+- `analysis_outputs` (`outputs`) asks for near-field lift and Trefftz induced
+  drag. No moments, no viscous drag, no span efficiency. These become the
+  discipline's only outputs.
+- `analysis_gradients` (`gradients`) asks for exactly one `(output, input)`
+  pair, and it is the only partial the discipline declares. A gradient output
+  is also declared as an output, since a partial needs one; in Rust, requesting
+  a gradient does **not** request its scalar, because you may want only one of
+  them.
+- `analysis_mode: "half_wing"` (`mode: SolverMode::HalfWing`) solves only the
+  stored semispan.
 
+In Rust, `details` is left at its default, so no circulation vector,
+induced-velocity matrix, or surface and strip load records are built, and
 `result.outputs` is a map containing only what was asked for. An absent entry
 means not computed; zero is reserved for a computed or analytically known zero.
 
@@ -99,17 +213,17 @@ The analysis plans dependencies before assembling anything. For this request:
 - no moment accumulation, because nothing requested a moment;
 - one adjoint, shared by the single gradient request.
 
-`result.work` reports the actual counts — unknowns, kernel evaluations,
+In Rust, `result.work` reports the actual counts — unknowns, kernel evaluations,
 factorizations, primal and adjoint solves, Trefftz interactions, integration
 panels, and operator bytes. It is for proving that a request avoids work, not
 for estimating elapsed time. See the table in
 [Tuning Performance](../guide/performance.md).
 
 The second `evaluate` of an identical request prints a `Work` of zeros: the
-scalar results and the adjoint are cached. Reuse one `Analysis` across a sweep
-and an unchanged flight condition reuses the circulation, while adding a
-velocity-dependent request builds only the missing operator rather than
-refactoring.
+scalar results and the adjoint are cached. The discipline keeps one analysis per
+mesh in the same way, so its partials request reuses the solve its values
+request made, and a sweep that changes only the flight condition reuses the
+factorization.
 
 <Figure number={1} caption="The work counters the library reports, for the example's request and three variations on the same mesh. Bars are scaled within each row. Solving the full span doubles most counts and quadruples the operator memory; asking for all twelve outputs adds moment work and drops the adjoint; repeating the request reports the model's size but no new work.">
   <WorkCountersFigure />
@@ -117,9 +231,9 @@ refactoring.
 
 ## Half-wing mode
 
-The mesh describes one half with `y_duplicated = true` about `y = 0`, and the
-reference area and span are the **full aircraft** values — half-wing mode does
-not rescale them for you. The reported `CL` is the whole wing's.
+The mesh describes one half, mirrored about `y = 0`, and the reference area and
+span are the **full aircraft** values — half-wing mode does not rescale them for
+you. The reported `CL` is the whole wing's.
 
 <Figure number={2} caption="Half-wing mode: only the stored half has unknowns. Its reflection, dashed, still acts on the stored half through the influence matrix.">
   <HalfWingFigure />
@@ -137,14 +251,18 @@ falling back to a full solve. The complete list is in
 
 ## Variations
 
-- **Full geometry**: drop `mode` to get `SolverMode::Full`, where the
-  restrictions do not apply and the two symmetry accelerations become available
+- **Full geometry**: drop `analysis_mode`, or set it to `"full"`
+  (`SolverMode::Full`). The restrictions do not apply, and the two symmetry
+  accelerations, `mirror_reuse` and `symmetric_factorization`, become available
   instead.
-- **Geometry derivatives**: add
+- **Geometry derivatives**: add the surface's name to a gradient list —
+  `"analysis_gradients": {"CL": ["alpha"], "CDi": ["wing"]}` — or in Rust
   `GradientRequest { output: Output::FarFieldInducedDrag, input: Input::MeshNodes(0) }`.
-  The result is a vector of node cotangents, and the geometry variables share
-  one reverse sweep.
-- **Everything**: `AnalysisRequest::all_outputs()` requests all twelve scalars,
-  with no gradients and no detail arrays.
-- **Detail arrays**: set `details.surface_loads = true` to get the complete load
-  records, expanded to the full span even in half-wing mode.
+  The result is one derivative per node coordinate, and the geometry variables
+  share one reverse sweep.
+- **More outputs**: `analysis_outputs` accepts `CL`, `CD`, `CY`, `Cl`, `Cm`,
+  `Cn`, `CDi_near`, `CDv`, `CL_far`, `CY_far`, `CDi` and `e`. In Rust,
+  `AnalysisRequest::all_outputs()` requests all twelve, with no gradients and no
+  detail arrays.
+- **Detail arrays** (Rust): set `details.surface_loads = true` to get the
+  complete load records, expanded to the full span even in half-wing mode.

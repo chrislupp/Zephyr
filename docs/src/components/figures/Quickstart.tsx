@@ -160,23 +160,23 @@ export function QuickstartFlowFigure(): ReactNode {
             className={s.svg}
             viewBox="0 0 640 214"
             role="img"
-            aria-label="Flow of an analysis: an Aircraft goes into VortexLatticeSolver set_aircraft, which builds the lattice; solve combines it with a FlightCondition to give the circulation; ForceCalculator turns the circulation and the condition into AerodynamicResults. The solver keeps the lattice, influence matrices and factorization between conditions."
+            aria-label="Flow of an analysis: geometry, as sections or a node mesh, becomes the lattice of panels and horseshoe vortices; the solve combines it with a flight condition to give the circulation; force integration turns the circulation and the condition into coefficients and loads. The lattice, influence matrices and factorization are kept between flight conditions."
         >
             <rect className={`${s.connector} ${s.dashed}`} x={157} y={8} width={326} height={124} rx={8} />
-            <Box x={xs[0]} y={top} width={w} height={h} title="Aircraft" detail="surfaces, references" />
-            <Box x={xs[1]} y={top} width={w} height={h} title="set_aircraft" detail="lattice" />
-            <Box x={xs[2]} y={top} width={w} height={h} title="solve" detail="circulation Γ" tone="accent" />
-            <Box x={xs[3]} y={top} width={w} height={h} title="ForceCalculator" detail="AerodynamicResults" />
+            <Box x={xs[0]} y={top} width={w} height={h} title="Geometry" detail="sections or nodes" />
+            <Box x={xs[1]} y={top} width={w} height={h} title="Lattice" detail="panels, vortices" />
+            <Box x={xs[2]} y={top} width={w} height={h} title="Solve" detail="circulation Γ" tone="accent" />
+            <Box x={xs[3]} y={top} width={w} height={h} title="Loads" detail="coefficients" />
             {[0, 1, 2].map((i) => (
                 <Arrow key={i} x1={xs[i] + w + 2} y1={mid} x2={xs[i + 1] - 3} y2={mid} />
             ))}
-            <text className={s.monoStrong} x={169} y={100}>
-                VortexLatticeSolver
+            <text className={s.strong} x={169} y={100}>
+                Kept between conditions
             </text>
             <text className={s.small} x={169} y={118}>
-                keeps lattice, matrices, factorization
+                lattice, matrices, factorization
             </text>
-            <Box x={xs[2]} y={152} width={w} height={h} title="FlightCondition" detail="α, β, rates" />
+            <Box x={xs[2]} y={152} width={w} height={h} title="Flight condition" detail="α, β, rates" />
             <Arrow x1={xs[2] + 118} y1={150} x2={xs[2] + 118} y2={top + h + 3} />
             <PathArrow
                 points={[

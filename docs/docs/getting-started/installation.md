@@ -2,13 +2,52 @@
 sidebar_position: 1
 ---
 
+import Tabs from "@theme/Tabs";
+import TabItem from "@theme/TabItem";
+
 # Installation
 
-Zephyr is a library crate. There is no executable, no interactive shell, and no
-input-file front end: an analysis is a Rust program that builds geometry, solves
-it, and reads the result. Everything the library needs is a Rust toolchain.
+Zephyr is a Rust library. There is no interactive shell and no input-file front
+end: an analysis is a program that builds geometry, solves it, and reads the
+result. That program can be Python, talking to Zephyr's Philote-MDO discipline
+over gRPC, or Rust, calling the library directly. Either way, Zephyr itself is
+built with a Rust toolchain.
 
-## Toolchain
+## Python and Philote
+
+From Python, Zephyr runs as a server: a small Rust program that serves the
+vortex-lattice discipline over gRPC, which any
+[Philote-MDO](https://github.com/MDO-Standards/Philote-Python) client can
+drive — a plain script, or OpenMDAO through Philote's component wrapper. Build
+and start the server from a checkout:
+
+```bash
+git clone https://github.com/chrislupp/Zephyr.git
+cd Zephyr
+cargo run --release --features philote --example philote_vlm_server
+```
+
+It listens on `127.0.0.1:50051`; pass another address as its argument. A second
+server, `philote_mesh_server`, turns section parameters into a node mesh, on
+`127.0.0.1:50052`.
+
+Then, in another terminal, install the client and run an example:
+
+```bash
+pip install philote-mdo numpy
+python examples/basic_analysis.py
+```
+
+A discipline is configured by the first client that connects to it — its
+surfaces, outputs, controls and trim are fixed when that client calls setup —
+so give each example a freshly started server. Every page under Examples shows
+both the Python script and its Rust equivalent; the two solve the same case and
+print the same numbers. [MDO Integration](../guide/mdo-integration.md)
+documents every discipline option, input and output.
+
+## Rust
+
+### Toolchain
 
 Rust 1.93.1 or newer. A source checkout pins it in `rust-toolchain.toml`, so a
 `cargo` command run inside the repository selects the right compiler on its own.
@@ -22,7 +61,7 @@ cargo add zephyr-vlm
 There is no C, C++, Fortran, or Python runtime dependency, no CMake step, and no
 system VTK or BLAS to locate. The source forbids `unsafe`.
 
-## Features
+### Features
 
 | Feature | Default | What it adds |
 | --- | --- | --- |
@@ -68,7 +107,7 @@ reader it brings are not needed by the inviscid solver.
 cargo add zephyr-vlm --features bora
 ```
 
-## Following unreleased work
+### Following unreleased work
 
 ```toml
 [dependencies]
@@ -103,14 +142,34 @@ Line coverage is enforced in CI with `cargo llvm-cov --fail-under-lines 92`.
 
 ## Running the examples
 
-Every example in `examples/` is a complete program. The ones that need a feature
-declare it, and Cargo refuses to build them without it.
+Every example in `examples/` is a complete program, as a Python script, a Rust
+program, or both.
+
+<Tabs groupId="language" queryString>
+<TabItem value="python" label="Python">
+
+With a server running, each script connects to `localhost:50051`, or to the
+address given with `--server`:
+
+```bash
+python examples/basic_analysis.py
+python examples/selective_analysis.py --server localhost:50053
+```
+
+</TabItem>
+<TabItem value="rust" label="Rust">
+
+The examples that need a feature declare it, and Cargo refuses to build them
+without it.
 
 ```bash
 cargo run --example basic_analysis
 cargo run --release --example selective_analysis
 cargo run --features philote --example philote_vlm_server
 ```
+
+</TabItem>
+</Tabs>
 
 ## Item-level reference
 

@@ -7,7 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The VLM Philote discipline has a `panel_outputs` option. When set, it adds
+  two arrays per surface to the outputs: `<surface>_circulation`, the panel
+  circulation in the order of the surface's nodes, and
+  `<surface>_span_loading`, the strip normal loading `c c_n`. They describe the
+  converged state, trimmed or not, and declare no partials. The option is off
+  by default and cannot be combined with the `analysis_*` options.
+- Every example now has a Python script that solves the same case through the
+  Philote VLM discipline: `basic_analysis.py`, `trim_flight.py`,
+  `stability_analysis.py`, `vtk_visualization.py`, `control_surfaces.py`,
+  `mesh_trim.py` and `selective_analysis.py`, alongside the Rust programs. The
+  published crate now carries every Python example.
+
 ### Changed
+
+- The documentation leads with Python. Every example page, the Quick Start and
+  Installation show the Python script, driving the Philote discipline, by
+  default, with the Rust program a tab away; the tab chosen is remembered from
+  page to page. Installation gains a section on building the discipline server
+  and installing the Python client.
+- `examples/trim_optimization.py` talks to the VLM discipline server directly
+  through the Philote Python client. The `philote_trim_optimization` example,
+  the Rust bridge it used to send each design through, is removed. The
+  optimization itself is unchanged, and the recorded results are regenerated.
+- The basic analysis, trim flight, stability analysis and VTK visualization
+  examples now use uniform panel spacing, so that the Rust programs and the
+  Python scripts solve the same lattice and print the same numbers. Their
+  results, and the documentation figures drawn from them, change accordingly.
 
 - The documentation start page loads the same composition at every screen
   size. The uCRM render is now placed and sized from the content column

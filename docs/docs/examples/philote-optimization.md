@@ -16,28 +16,65 @@ sees inside.
 
 ## Running it
 
-Build the bridge and start a fresh server:
+Start a fresh server, then run the driver in a second terminal:
 
 ```bash
-cargo build --features philote --example philote_trim_optimization
-cargo run --features philote --example philote_vlm_server
+cargo run --release --features philote --example philote_vlm_server
 ```
 
-Then, in another terminal, the Python driver:
-
 ```bash
-pip install numpy scipy
+pip install philote-mdo numpy scipy
 python examples/trim_optimization.py
 ```
 
-Sources: `examples/philote_trim_optimization.rs` (a JSON-line bridge from the
-optimizer to the gRPC server), `examples/trim_optimization.py` (the driver), and
+Sources: `examples/trim_optimization.py` (the driver) and
 `examples/philote_vlm_server.rs` (the server). Start a **fresh** server: the
 discipline's registry and trim settings are fixed after setup.
 
-<Figure number={1} caption={<>The three processes, from <code>trim_optimization.py</code>, <code>philote_trim_optimization</code> and <code>philote_vlm_server</code>, and what crosses between them. The optimizer sees only the design variables and a trimmed objective; the trim is solved inside the server at every evaluation.</>}>
+<Figure number={1} caption={<>The two processes, <code>trim_optimization.py</code> and <code>philote_vlm_server</code>, and what crosses between them. The optimizer sees only the design variables and a trimmed objective; the trim is solved inside the server at every evaluation.</>}>
   <PhiloteSystemFigure />
 </Figure>
+
+## The discipline it configures
+
+```python
+OPTIONS = {
+    "num_surfaces": 2,
+    "surface_names": "Wing,Tail",
+    "surface_nx": f"{NX},{NX}",
+    "surface_ny": f"{WING_NY},{TAIL_NY}",
+    "surface_y_duplicated": "true,true",
+    "controls": [
+        {
+            "surface": "Tail",
+            "name": "elevator",
+            "span_start": 0,
+            "span_end": TAIL_NY,
+            "hinge": 2.0,
+        }
+    ],
+    "outputs": "CD,Fz,My",
+    "fixed_inputs": ",".join(FIXED),
+    "trim": {
+        "variables": ["alpha", "control_elevator"],
+        "balances": [
+            {"quantity": "Fz", "scale": 1000.0},
+            {"quantity": "My", "scale": 1000.0},
+        ],
+        "initial_guess": {"alpha": 0.04, "control_elevator": -0.06},
+        "bounds": {"alpha": [-0.3, 0.3], "control_elevator": [-0.5, 0.5]},
+        "absolute_tolerance": 1e-12,
+        "relative_tolerance": 0.0,
+    },
+}
+```
+
+Three outputs — drag for the objective, and the two balanced loads so the script
+can confirm the balance — plus the two trim states the `trim` option adds.
+`fixed_inputs` names every input the optimizer never moves, so the discipline
+neither declares nor computes those partials. Each evaluation is one
+`run_compute` and one `run_compute_partials` with the same inputs, and the
+second reuses the first's trimmed solve.
 
 ## The problem
 
@@ -65,7 +102,7 @@ Results and the iteration history are written to JSON. A recorded run is
 committed at `examples/trim_optimization_results.json`, including the gradient
 checks and the solved operating states. That run converged in 7 iterations,
 reducing the objective from 32.481917 to 27.833541 N, with maximum $F_z$ and
-$M_y$ residuals of 4.55e-13 N and 1.80e-13 N·m.
+$M_y$ residuals of 6.82e-13 N and 2.35e-13 N·m.
 
 <Figure number={2} caption="The recorded run's initial and optimized designs. The tail chord goes straight to its 0.3 m lower bound; the wing halfspan shrinks from 4 m to 3.30 m.">
   <PhilotePlanformFigure />
@@ -86,7 +123,9 @@ equilibrium equations.
 ## A smaller wire example
 
 For the request and response shapes without an optimizer in the loop, start a
-fresh server and run the client:
+fresh server and run the Rust client, which configures a deformed wing–tail
+trim, discovers which variables the discipline solved, requests functions and
+analytical gradients, and changes an external load:
 
 ```bash
 cargo run --features philote --example philote_vlm_server
@@ -94,9 +133,8 @@ cargo run --features philote --example philote_vlm_server
 cargo run --features philote --example philote_trim_client
 ```
 
-The client configures a deformed wing–tail trim, discovers which variables the
-discipline solved, requests functions and analytical gradients, and changes an
-external load.
+The Python equivalent is [Mesh Trim](./mesh-trim.md), whose script makes the
+same requests with the Philote Python client.
 
 ## Without transport
 
