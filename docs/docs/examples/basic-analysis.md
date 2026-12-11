@@ -2,6 +2,9 @@
 sidebar_position: 1
 ---
 
+import Figure from "@site/src/components/figures/Figure";
+import { BasicLatticeFigure, BasicSweepFigure, BasicSpanLoadingFigure } from "@site/src/components/figures/BasicAnalysis";
+
 # Basic Analysis
 
 An angle-of-attack sweep on a rectangular wing, reusing one solver across the
@@ -68,6 +71,10 @@ and span of 10 are the actual planform values. Six chordwise by twenty spanwise
 panels, cosine spaced in both directions by default, gives 120 horseshoe
 vortices. The moment reference sits at the quarter chord.
 
+<Figure number={1} caption="The starboard half of the lattice the example solves; the port half mirrors it. The default cosine spacing crowds the 120 panels toward the tips and the leading and trailing edges.">
+  <BasicLatticeFigure />
+</Figure>
+
 Output is CSV on standard output, so it pipes straight into a plot.
 
 ## The part worth copying
@@ -91,6 +98,10 @@ aspect ratio and fall as the lift distribution departs from elliptic.
 Compare against `AerodynamicResults::ideal_induced_drag()`, which is
 $C_L^2/\pi\mathrm{AR}$, to see how far from elliptic the loading is.
 
+<Figure number={2} caption="The six points the example prints. Left: lift against alpha, close to linear at about 4.8 per radian. Right: induced drag against lift, with the elliptic ideal C_L²/πAR dashed. The lattice reports e = 1.033 at every angle, slightly above the theoretical bound of 1; the excess is discretization error of the 20-strip lattice.">
+  <BasicSweepFigure />
+</Figure>
+
 ## Variations
 
 - **Taper and twist**: change the tip section's chord and twist. Twist is in
@@ -103,3 +114,8 @@ $C_L^2/\pi\mathrm{AR}$, to see how far from elliptic the loading is.
   $C_L$ at zero alpha.
 - **Spanwise loading**: ask for `results.surface_loads[0].strip_loads` and plot
   `normal_span_loading` against the strip's `quarter_chord_position.y`.
+  Figure 3 is that plot at 6°.
+
+<Figure number={3} caption="Spanwise loading at 6° from the strip records, against the elliptic loading of the same lift. A rectangular wing loads its tips more heavily than an ellipse would.">
+  <BasicSpanLoadingFigure />
+</Figure>
