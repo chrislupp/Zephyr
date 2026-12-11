@@ -2,7 +2,7 @@
 sidebar_position: 13
 ---
 
-# Performance
+# Tuning Performance
 
 A vortex-lattice solve has two costs that grow differently. Assembling the
 influence operators is $O(N^2)$ kernel evaluations; factoring the normalwash

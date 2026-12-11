@@ -52,7 +52,7 @@ cost at a predictable moment rather than inside the first `solve`.
 | `set_symmetric_factorization(bool)` | factor two half-size systems when the matrix is exactly mirror-symmetric. Agrees to rounding, not bit for bit. Off by default. |
 | `symmetric_factorization_applies()` | whether the last solve actually used the half-size form |
 
-See [Performance](../guide/performance.md).
+See [Tuning Performance](../guide/performance.md).
 
 ## Controls
 

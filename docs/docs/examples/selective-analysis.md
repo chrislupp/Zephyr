@@ -100,7 +100,7 @@ The analysis plans dependencies before assembling anything. For this request:
 factorizations, primal and adjoint solves, Trefftz interactions, integration
 panels, and operator bytes. It is for proving that a request avoids work, not
 for estimating elapsed time. See the table in
-[Performance](../guide/performance.md).
+[Tuning Performance](../guide/performance.md).
 
 The second `evaluate` of an identical request prints a `Work` of zeros: the
 scalar results and the adjoint are cached. Reuse one `Analysis` across a sweep

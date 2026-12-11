@@ -162,7 +162,7 @@ assembly. `Analysis::set_symmetric_factorization` factorizes two half-size
 systems when the system matrix is exactly mirror-symmetric, and otherwise falls
 back to the full factorization; `symmetric_factorization_applies` reports which
 was used, and results agree with the full factorization to rounding. Neither
-setting has an effect in half-wing mode. [Performance](./performance.md) covers
+setting has an effect in half-wing mode. [Tuning Performance](./performance.md) covers
 both in context. The Philote discipline exposes them as its `mirror_reuse` and
 `symmetric_factorization` options, described below.
 

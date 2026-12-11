@@ -97,7 +97,7 @@ $C_L^2/\pi\mathrm{AR}$, to see how far from elliptic the loading is.
   degrees.
 - **A half model**: give the wing `set_y_duplicate(0.0)` and move the root
   section to `y = 0`. The lattice is the same size; what changes is that the
-  symmetry accelerations in [Performance](../guide/performance.md) become
+  symmetry accelerations in [Tuning Performance](../guide/performance.md) become
   available.
 - **Camber**: `root.set_airfoil(Airfoil::naca4(2412, 61)?)`. Expect a nonzero
   $C_L$ at zero alpha.

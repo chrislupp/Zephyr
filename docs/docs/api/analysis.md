@@ -103,6 +103,6 @@ Counters for the current call, zero on a cache hit: `unknowns`,
 `geometry_interactions`, `alpha_derivative_panels`, `beta_derivative_panels`.
 
 It is for proving a request avoids work, not for estimating elapsed time. See
-[Performance](../guide/performance.md).
+[Tuning Performance](../guide/performance.md).
 
 [`analysis` rustdoc](https://docs.rs/zephyr-vlm/latest/zephyr_vlm/analysis/index.html)

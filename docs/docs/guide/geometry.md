@@ -110,7 +110,7 @@ adjoints. If you intend to differentiate the geometry, duplicate explicitly.
 
 A duplicated half-model is also the precondition for the three symmetry
 accelerations: mirror reuse, symmetric factorization, and half-wing mode. See
-[Performance](./performance.md).
+[Tuning Performance](./performance.md).
 
 ## Airfoils
 

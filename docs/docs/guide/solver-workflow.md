@@ -124,7 +124,7 @@ aileron, for partially duplicated geometry, or for a half-wing model; those
 cases fall back to the full LU silently.
 `symmetric_factorization_applies()` reports which happened for the last solve.
 
-[Performance](./performance.md) covers both in more detail, along with the
+[Tuning Performance](./performance.md) covers both in more detail, along with the
 `parallel` feature and the half-wing mode.
 
 ## Inspecting the solver
