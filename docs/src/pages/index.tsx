@@ -125,12 +125,12 @@ function Capabilities(): ReactNode {
     const wingTail = useBaseUrl("/img/renders/wingtail-loading.svg");
     const items: Capability[] = [
         {
-            title: "Analysis",
-            body: "Near- and far-field loads, stability and control derivatives, trim, and dynamic modes, from AVL geometry or a mesh you supply.",
+            title: "Fast Analyses",
+            // Times from docs/docs/verification/performance.mdx: one thread, Apple M1 Pro.
+            body: "A 1,024-panel wing solves in 50 ms on one core, and 8,192 panels in about 10 s. A flight-condition sweep reuses the factorization, and symmetry and threading cut the cost further.",
             links: [
-                { label: "Loads", to: "/docs/guide/loads" },
-                { label: "Stability", to: "/docs/guide/stability-analysis" },
-                { label: "Trim", to: "/docs/guide/trim" },
+                { label: "Benchmarks", to: "/docs/verification/performance" },
+                { label: "Tuning", to: "/docs/guide/performance" },
             ],
             visual: (
                 <img
