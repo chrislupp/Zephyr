@@ -2,6 +2,9 @@
 sidebar_position: 6
 ---
 
+import Figure from "@site/src/components/figures/Figure";
+import { DerivativeGroupingFigure, NeutralPointFigure } from "@site/src/components/figures/StabilityAnalysis";
+
 # Stability and Control Derivatives
 
 `StabilityDerivativeCalculator` reports the derivatives of all six coefficients
@@ -38,6 +41,10 @@ Derivatives are grouped by **input**, each group being a full `Coefficients`:
 | `by_roll_rate`, `by_pitch_rate`, `by_yaw_rate` | the dimensionless body rates |
 | `control_derivatives` | one `ControlDerivatives` per named command, per radian |
 
+<Figure number={1} caption={<>Each input is one row, a full <code>Coefficients</code>; each column is the same field in every row. The highlighted cells are <code>by_alpha.lift</code> and <code>by_beta.roll</code>. A control's row is the <code>coefficients</code> field of its <code>ControlDerivatives</code>.</>}>
+    <DerivativeGroupingFigure />
+</Figure>
+
 So `derivatives.by_alpha.lift` is $C_{L\alpha}$ and `derivatives.by_beta.roll`
 is $C_{l\beta}$. Grouping by input rather than naming each derivative avoids the
 `CL`/`Cl` collision that plagues flat naming schemes, and it means a loop over
@@ -72,6 +79,10 @@ x_{\text{np}} = x_{\text{ref}} - \frac{C_{m\alpha}}{C_{L\alpha}}\,c_{\text{ref}}
 \qquad
 \text{SM} = \frac{x_{\text{np}} - x_{\text{ref}}}{c_{\text{ref}}}
 $$
+
+<Figure number={2} caption={<>The lift increment from a change in angle of attack acts at the neutral point. With <i>x</i> aft, a neutral point behind the moment reference point turns that increment into a nose-down moment, <i>C</i><sub>mα</sub> &lt; 0, and a positive static margin.</>}>
+    <NeutralPointFigure />
+</Figure>
 
 Both are computed only when $|C_{L\alpha}|$ is above the comparison epsilon, and
 are left at zero otherwise. With `x` aft, a neutral point behind the moment

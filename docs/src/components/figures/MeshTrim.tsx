@@ -53,9 +53,9 @@ export function MeshTrimSetupFigure(): ReactNode {
                     const [rx, rz] = view.at(momentReference, 0);
                     return (
                         <g>
-                            <line className={s.outline} strokeWidth={2.5} x1={view.u(0)} x2={view.u(1)} y1={rz} y2={rz} />
-                            <line className={s.outline} strokeWidth={2.5} x1={view.u(3)} x2={view.u(hingeX)} y1={rz} y2={rz} />
-                            <line className={s.accent} strokeWidth={3} x1={view.u(hingeX)} x2={view.u(3.65)} y1={rz} y2={rz} />
+                            <line className={s.outline} style={{ strokeWidth: 2.5 }} x1={view.u(0)} x2={view.u(1)} y1={rz} y2={rz} />
+                            <line className={s.outline} style={{ strokeWidth: 2.5 }} x1={view.u(3)} x2={view.u(hingeX)} y1={rz} y2={rz} />
+                            <line className={s.accent} style={{ strokeWidth: 3 }} x1={view.u(hingeX)} x2={view.u(3.65)} y1={rz} y2={rz} />
                             <Arrow x1={rx} y1={rz - 6} x2={rx} y2={view.v(-0.9)} className={s.accent} />
                             <text className={s.accentText} x={rx + 12} y={view.v(-0.72)}>
                                 aerodynamic <Sym base="F" sub="z" /> = +{solution.fz.toFixed(0)} N

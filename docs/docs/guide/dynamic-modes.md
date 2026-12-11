@@ -2,6 +2,9 @@
 sidebar_position: 8
 ---
 
+import Figure from "@site/src/components/figures/Figure";
+import { ModeRegionsFigure } from "@site/src/components/figures/DynamicModes";
+
 # Dynamic Modes
 
 `EigenmodeAnalysis` assembles a linearized rigid-body system from stability
@@ -137,6 +140,10 @@ Classification is heuristic and deliberately simple:
   `Phugoid`; anything else is `Other`.
 - **Lateral.** Any oscillatory mode is `DutchRoll`. A real mode with damping
   below $-0.5$ is `RollSubsidence`; any other real mode is `Spiral`.
+
+<Figure number={1} caption={<>Where each name falls in the complex plane, for the longitudinal and the lateral system. Frequency here is |Im <i>λ</i>|. The dots are the <code>stability_analysis</code> example's longitudinal eigenvalues: a short-period pair at −0.675 ± 1.013i and two real modes, labelled other.</>}>
+    <ModeRegionsFigure />
+</Figure>
 
 Those thresholds are absolute, in rad/s, and they were chosen for
 conventionally-sized aircraft. A small UAV or a very large aircraft will be

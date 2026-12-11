@@ -2,6 +2,9 @@
 sidebar_position: 15
 ---
 
+import Figure from "@site/src/components/figures/Figure";
+import { PhiloteArchitectureFigure } from "@site/src/components/figures/MdoIntegration";
+
 # MDO Integration
 
 Zephyr provides a native Rust aerodynamic solver and analytical gradients.
@@ -10,6 +13,10 @@ The optional `philote` feature exposes two explicit gRPC disciplines:
 quantities, and `VlmDiscipline` maps a mesh and operating condition to aerodynamic
 functions. The VLM discipline can solve trim internally while retaining its
 explicit interface.
+
+<Figure number={1} caption={<>The two disciplines are separate servers, and neither calls the other: the framework connects the mesh discipline's outputs to the VLM discipline's inputs. Each returns analytical partials with its outputs; what lies outside the aerodynamics stays in the framework.</>}>
+    <PhiloteArchitectureFigure />
+</Figure>
 
 ## Explicit servers
 

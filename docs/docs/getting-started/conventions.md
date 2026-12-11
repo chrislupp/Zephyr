@@ -2,6 +2,9 @@
 sidebar_position: 3
 ---
 
+import Figure from "@site/src/components/figures/Figure";
+import { ConventionsAxesFigure, ConventionsMomentsFigure, ConventionsOrderingFigure } from "@site/src/components/figures/Conventions";
+
 # Conventions
 
 A vortex-lattice result is only as meaningful as the frame, the units, and the
@@ -33,6 +36,12 @@ $$
 
 Because `x` is aft and `z` is up, positive $\alpha$ tilts the onset flow
 upward across the wing, which is the sign that produces positive lift.
+Positive $\beta$ gives the onset flow a positive `y` component, toward
+starboard.
+
+<Figure number={1} caption="The body frame in plan and side view, with the freestream angles drawn larger than life. Positive α tilts the onset flow up (+z); positive β turns it toward starboard (+y), as the freestream vector above states.">
+  <ConventionsAxesFigure />
+</Figure>
 
 ## Units
 
@@ -125,6 +134,10 @@ about `y` through $\alpha$ alone; sideslip is not rotated out. The two sign
 flips on `roll` and `yaw` are the conventional aerodynamic signs: a positive
 `roll` is right-wing-down, a positive `yaw` is nose-right.
 
+<Figure number={2} caption="Positive coefficient moments (solid) against right-hand moments about the body axes (dashed). Roll and yaw are opposite, so those two coefficients are negated; pitch agrees.">
+  <ConventionsMomentsFigure />
+</Figure>
+
 Where the library reports **dimensional** loads — `trim::AeroQuantity::Fx`
 through `Mz` and the Philote discipline's `Fx`–`Mz` outputs — it uses body axes
 and mathematical right-hand moments, so `Mx` and `Mz` do *not* carry those sign
@@ -140,6 +153,10 @@ mirrored copy when `y_duplicate` is set. `VortexLattice::surface_info` gives the
 contiguous vortex and strip ranges for every generated surface, including
 mirrors; `SurfaceMeshInfo::original_surface_index` points back to the surface a
 mirror came from, indexing `surface_info` rather than `Aircraft::surfaces`.
+
+<Figure number={3} caption="Lattice order of a 3 × 3 wing with y_duplicate set, as the mesher generates it. The mirror's strips also run outward from the root, so its strip 3 is next to y = 0.">
+  <ConventionsOrderingFigure />
+</Figure>
 
 That ordering is stable and is what every array in the library is indexed by:
 circulation, induced velocity, strip loads, mesh-node gradients, and strip-load

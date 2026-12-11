@@ -25,7 +25,7 @@ use zephyr_vlm::analysis::{
 use zephyr_vlm::core::{DEGREES_TO_RADIANS, SpacingType, Vec3};
 use zephyr_vlm::dynamics::{EigenmodeAnalysis, FlightState, MassProperties};
 use zephyr_vlm::geometry::{
-    Aircraft, MeshControlSurface, MeshInput, Section, Surface, SurfaceMesh,
+    Aircraft, Airfoil, MeshControlSurface, MeshInput, Section, Surface, SurfaceMesh,
 };
 use zephyr_vlm::gradients::{StripLoadAdjoint, StripLoadCotangent};
 use zephyr_vlm::solver::{FlightCondition, VortexLattice, VortexLatticeSolver};
@@ -886,6 +886,64 @@ fn spacing_laws() {
     module.write();
 }
 
+// ── Geometry: the page's two-section wing ────────────────────────────────────
+
+fn geometry_planform() -> Result<()> {
+    let mut wing = Surface::new("Wing");
+    wing.set_chordwise_panel_count(8);
+    wing.set_spanwise_panel_count(24);
+    wing.set_chordwise_spacing(SpacingType::Cosine);
+    wing.set_spanwise_spacing(SpacingType::Uniform);
+    wing.set_y_duplicate(0.0);
+    let mut root = Section::new(Vec3::new(0.0, 0.0, 0.0), 2.0, 2.0);
+    root.set_airfoil(Airfoil::naca4(2412, 61)?);
+    wing.add_section(root);
+    let mut tip = Section::new(Vec3::new(1.8, 7.0, 0.3), 0.8, -2.0);
+    tip.set_airfoil(Airfoil::naca4(2410, 61)?);
+    wing.add_section(tip);
+    let mut aircraft = Aircraft::new("Geometry page wing");
+    aircraft.set_reference_area(19.6);
+    aircraft.set_reference_chord(1.4);
+    aircraft.set_reference_span(14.0);
+    aircraft.add_surface(wing);
+    let mut solver = VortexLatticeSolver::new();
+    solver.set_aircraft(&aircraft)?;
+    let mut module = Module::new(
+        "geometry-planform",
+        "the two-section wing of the Geometry guide",
+    );
+    module.constant("lattice", &lattice(solver.mesh(), None));
+    module.write();
+    Ok(())
+}
+
+// ── Conventions: panel and strip ordering ────────────────────────────────────
+
+fn conventions_ordering() -> Result<()> {
+    let mut wing = Surface::new("Wing");
+    wing.set_chordwise_panel_count(3);
+    wing.set_spanwise_panel_count(3);
+    wing.set_chordwise_spacing(SpacingType::Uniform);
+    wing.set_spanwise_spacing(SpacingType::Uniform);
+    wing.set_y_duplicate(0.0);
+    wing.add_section(Section::new(Vec3::new(0.0, 0.0, 0.0), 1.0, 0.0));
+    wing.add_section(Section::new(Vec3::new(0.0, 3.0, 0.0), 1.0, 0.0));
+    let mut aircraft = Aircraft::new("Ordering wing");
+    aircraft.set_reference_area(6.0);
+    aircraft.set_reference_chord(1.0);
+    aircraft.set_reference_span(6.0);
+    aircraft.add_surface(wing);
+    let mut solver = VortexLatticeSolver::new();
+    solver.set_aircraft(&aircraft)?;
+    let mut module = Module::new(
+        "conventions",
+        "a 3 x 3 panel wing mirrored about y = 0, in lattice order",
+    );
+    module.constant("lattice", &lattice(solver.mesh(), None));
+    module.write();
+    Ok(())
+}
+
 // ── Tuning Performance: work of the symmetry options ─────────────────────────
 
 fn performance() -> Result<()> {
@@ -929,6 +987,42 @@ fn performance() -> Result<()> {
     Ok(())
 }
 
+// ── Analytical and Adjoint Gradients: cost against design variables ──────────
+
+fn adjoint_cost() -> Result<()> {
+    let condition = alpha(5.0);
+    let request = AnalysisRequest {
+        gradients: vec![GradientRequest {
+            output: Output::Lift,
+            input: Input::MeshNodes(0),
+        }],
+        ..AnalysisRequest::default()
+    };
+    let mut rows = Vec::new();
+    for (nx, ny) in [(2, 4), (4, 8), (4, 16), (8, 16), (8, 32), (16, 32)] {
+        let input = half_wing(nx, ny)?;
+        let result = Analysis::from_mesh(&input).evaluate(&condition, &request)?;
+        let variables = 3 * (nx + 1) * (ny + 1);
+        println!(
+            "adjoint cost: {nx} x {ny}, {variables} node coordinates, {} factorization, \
+             {} primal and {} adjoint solves",
+            result.work.factorizations, result.work.primal_solves, result.work.adjoint_solves
+        );
+        rows.push(format!(
+            "{{ nx: {nx}, ny: {ny}, variables: {variables}, factorizations: {}, primalSolves: {}, \
+             adjointSolves: {} }}",
+            result.work.factorizations, result.work.primal_solves, result.work.adjoint_solves
+        ));
+    }
+    let mut module = Module::new(
+        "automatic-differentiation",
+        "half-wing meshes mirrored about y = 0, dCL with respect to every node coordinate",
+    );
+    module.constant("cost", &format!("[\n    {}\n]", rows.join(",\n    ")));
+    module.write();
+    Ok(())
+}
+
 fn main() -> Result<()> {
     basic_analysis()?;
     quickstart()?;
@@ -940,6 +1034,9 @@ fn main() -> Result<()> {
     selective_analysis()?;
     loads_convergence()?;
     spacing_laws();
+    geometry_planform()?;
+    conventions_ordering()?;
     performance()?;
+    adjoint_cost()?;
     Ok(())
 }

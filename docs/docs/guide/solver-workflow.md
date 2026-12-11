@@ -2,6 +2,9 @@
 sidebar_position: 4
 ---
 
+import Figure from "@site/src/components/figures/Figure";
+import { SolverPipelineFigure } from "@site/src/components/figures/SolverWorkflow";
+
 # Solver Workflow
 
 `VortexLatticeSolver` is a stateful object that holds a lattice, two influence
@@ -67,6 +70,10 @@ velocity, and an `is_valid` flag. Anything that would silently consume a stale
 state rejects it instead.
 
 ## What invalidates what
+
+<Figure number={1} caption="The cached stages of a solve, top to bottom. A change rebuilds the stage it points at and every stage downstream of it; alpha, beta and the rates reach only the combination. Deflected controls take the branch on the right, which is factored from the rotated normals.">
+    <SolverPipelineFigure />
+</Figure>
 
 | Change | Lattice | Influence matrices and LU | Unit responses | Deflected LU |
 | --- | --- | --- | --- | --- |

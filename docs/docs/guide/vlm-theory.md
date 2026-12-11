@@ -2,6 +2,9 @@
 sidebar_position: 1
 ---
 
+import Figure from "@site/src/components/figures/Figure";
+import { HorseshoeFigure, NearFarFigure, SymmetryFigure } from "@site/src/components/figures/VlmTheory";
+
 # VLM Theory
 
 The vortex lattice method solves inviscid, incompressible, irrotational flow
@@ -27,6 +30,10 @@ Within each panel:
   endpoints,
 - the **control point** sits at the panel three-quarter chord,
 - the **force point** is the bound-vortex centre.
+
+<Figure number={1} caption="One panel's horseshoe vortex on uniform panels. In plan view: bound leg on the quarter chord, trailing legs to infinity, control point on the three-quarter chord. In the chordwise section: the panels lie flat on the chord line, and the camber slope enters only by tilting the normal at the control point, where tangency is enforced.">
+  <HorseshoeFigure />
+</Figure>
 
 Chordwise spacing follows AVL's CSPACER construction, so the quarter/three-
 quarter placement is exact for each spacing law rather than approximated after
@@ -135,12 +142,20 @@ There are three distinct mechanisms, and they are not interchangeable:
   $A_{\text{same}} + A_{\text{reflected}}$. See
   [Selective Analysis](./selective-analysis.md).
 
+<Figure number={2} caption="The three symmetry mechanisms for N unknowns per half. Filled dots are unknown circulations; open rings on the half-wing are mirrored panels whose circulation equals the starboard one.">
+  <SymmetryFigure />
+</Figure>
+
 Geometry and strip-load adjoints support explicit duplication but not image
 planes: mirror a wing with `y_duplicate` if you intend to differentiate it.
 
 ## Loads
 
-Two independent integrations are performed, and both are reported:
+Two independent integrations are performed, and both are reported (Figure 3):
+
+<Figure number={3} caption="Where each integration reads the solution. The near field evaluates a force at every bound vortex; the far field needs only each strip's total circulation and the wake where it crosses the Trefftz plane.">
+  <NearFarFigure />
+</Figure>
 
 **Near field.** The Kutta–Joukowski theorem at each bound-force point,
 

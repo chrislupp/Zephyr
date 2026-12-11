@@ -2,6 +2,9 @@
 sidebar_position: 12
 ---
 
+import Figure from "@site/src/components/figures/Figure";
+import { CouplingExchangeFigure } from "@site/src/components/figures/CoupledInterfaces";
+
 # Coupled Interfaces
 
 This sheet is about using Zephyr as the aerodynamic component of something
@@ -14,6 +17,10 @@ What Zephyr does **not** do is equally part of the contract. Structural
 equilibrium, load transfer, displacement interpolation, total coupled
 derivatives, and the fixed-point iteration between disciplines all belong to the
 surrounding framework.
+
+<Figure number={1} caption={<>What crosses the boundary. Forward, a deformed mesh goes in and strip loads come out; the fixed-point iteration between them is the framework's. In reverse, the framework's functional seeds each strip, and <code>StripLoadAdjoint</code> returns its sensitivities to the mesh, the flight angles and the controls.</>}>
+    <CouplingExchangeFigure />
+</Figure>
 
 ## The mesh is the interface
 

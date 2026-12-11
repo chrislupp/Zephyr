@@ -2,6 +2,9 @@
 sidebar_position: 11
 ---
 
+import Figure from "@site/src/components/figures/Figure";
+import { SelectivePlanFigure } from "@site/src/components/figures/SelectivePlan";
+
 # Selective Analysis
 
 `analysis::Analysis` evaluates an explicit request: which scalar outputs you
@@ -85,6 +88,10 @@ not build those output records. Detailed surface loads request the complete load
 record, including its moment fields.
 
 ## What is skipped
+
+<Figure number={1} caption={<>The stages a request can reach. A stage runs only when an output below it, or the gradient of one, is requested: far-field lift stops at the strip circulation, and induced drag in the Trefftz plane never builds the velocity operator. Control derivatives also need the velocity operator.</>}>
+    <SelectivePlanFigure />
+</Figure>
 
 The analysis plans dependencies before assembling matrices. Near-field quantities
 need local velocities and forces. Far-field lift alone needs strip circulation,

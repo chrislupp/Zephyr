@@ -2,11 +2,18 @@
 sidebar_position: 2
 ---
 
+import Figure from "@site/src/components/figures/Figure";
+import { QuickstartFlowFigure, QuickstartLatticeFigure } from "@site/src/components/figures/Quickstart";
+
 # Quick Start
 
 An analysis has four parts: geometry, a flight condition, a solve, and a force
 integration. This page builds the smallest useful case — a rectangular wing at a
 fixed angle of attack — and then shows what to reuse when you sweep it.
+
+<Figure number={1} caption="The four parts of an analysis and the calls that connect them. The solver keeps the lattice, the influence matrices and their factorization, so a new flight condition only re-solves and re-integrates.">
+  <QuickstartFlowFigure />
+</Figure>
 
 ## A wing and its loads
 
@@ -58,6 +65,10 @@ planform: each carries a leading-edge point, a chord, and a twist in degrees.
 The panel counts set the lattice: 4 chordwise by 16 spanwise, cosine spaced in
 both directions by default, so 64 horseshoe vortices and 16 spanwise strips.
 
+<Figure number={2} caption="Top: the lattice this page builds, each panel coloured by its solved circulation at 5°, which is largest near the root leading edge and falls toward the tips and the trailing edge. Bottom: three strips enlarged, with each panel's bound vortex and control point; one horseshoe is highlighted with its trailing legs.">
+  <QuickstartLatticeFigure />
+</Figure>
+
 `Aircraft` owns the surfaces and the quantities that normalize the answer:
 reference area, chord, and span, and the point moments are taken about. Nothing
 infers them from the planform — a wrong reference area silently rescales every
@@ -93,8 +104,8 @@ definitions.
 ## Sweeping a condition
 
 A solver holds its lattice, influence matrices, and factorization. Changing only
-alpha, beta, or the body rates reuses all three, so a sweep should keep one
-solver alive rather than building a new one per point.
+alpha, beta, or the body rates reuses all three (Figure 1), so a sweep should
+keep one solver alive rather than building a new one per point.
 
 ```rust
 for alpha_degrees in [-2.0_f64, 0.0, 2.0, 4.0, 6.0, 8.0] {
