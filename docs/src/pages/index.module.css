@@ -209,28 +209,16 @@
     overflow: hidden;
 }
 
-.note {
-    margin: 0.625rem 0 1.25rem;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    font-size: 0.8125rem;
-    color: var(--z-ink-3);
-}
-
 .capability h3 {
-    margin: 0 0 0.5rem;
+    margin: 1.25rem 0 0.5rem;
     font-size: 1.25rem;
     font-weight: 620;
     letter-spacing: -0.015em;
 }
 
 .capability p {
-    color: var(--z-ink-2);
-}
-
-.capability > p:not(.note) {
     margin-bottom: 0;
+    color: var(--z-ink-2);
 }
 
 .wingTail {
