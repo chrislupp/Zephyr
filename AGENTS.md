@@ -40,6 +40,14 @@ benches/          Criterion benchmark
 docs/             Docusaurus site
 ```
 
+Documentation figures are inline SVG components in
+`docs/src/components/figures/`, drawn from data in `docs/src/data/figures/`.
+That data is generated, not hand-written: `docs/figure-data` is a small
+standalone crate, outside the published package, that rebuilds each page's
+case with the library and rewrites those files
+(`cd docs/figure-data && cargo run --release`). When an example or a
+documented case changes, change its case there and re-run it.
+
 The source forbids unsafe code. Preserve double precision, panel ordering,
 coordinate/sign conventions, and the deliberate unit split: geometry
 incidence and twist are degrees; flight angles, rates, controls, trim, and

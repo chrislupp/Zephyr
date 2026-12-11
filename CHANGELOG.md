@@ -24,6 +24,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The documentation footer links to the Copyright and License page from every
   page, after the copyright line. The start page no longer ends with its own
   licence and public-release line.
+- Every example page in the documentation now has figures of the problem it
+  solves and the results it gets: lattices and meshes in plan view, lift
+  curves and polars, spanwise loadings, trim solutions, eigenvalues, adjoint
+  cotangents, work counters and optimization histories. The Getting Started
+  and Guide pages gain diagrams of axes, panels, data flow and solver stages,
+  and measured plots where a page makes a quantitative claim. The figures are
+  inline SVG components that follow the site theme, and every plotted number
+  comes from the solver through `docs/figure-data`, a small program outside
+  the published crate that rebuilds each page's case and exports its data.
+- The Performance guide page is now titled Tuning Performance.
+
+### Fixed
+
+- The VTK Visualization page no longer suggests colouring the surface mesh by
+  its `Cp` array, which is currently always zero; it says so, and its figure
+  uses `Circulation`.
+- The Stability Modes example page says that its moment reference sits just
+  behind the neutral point, so the wing it analyses is slightly unstable in
+  pitch, rather than implying a positive static margin.
 
 ## [0.8.0] - 2026-12-06
 
