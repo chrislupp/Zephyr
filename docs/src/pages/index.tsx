@@ -4,6 +4,7 @@ import Link from "@docusaurus/Link";
 import useBaseUrl from "@docusaurus/useBaseUrl";
 import CodeBlock from "@theme/CodeBlock";
 import Layout from "@theme/Layout";
+import { avlLoading, semispan, stations as loadStations, zephyrLoading } from "@site/src/data/avl-verification";
 import {
     ellipticalChords,
     initialChords,
@@ -15,13 +16,12 @@ import styles from "./index.module.css";
 // The start page: a post-processor's result window. Zephyr's own solution on
 // the uCRM transport wing fills the first screen; below it, three things the
 // library does, each shown by its own output, and one short listing. The
-// renders come from `docs/scripts/render_loading.py`; the numbers are the
-// solver's for that run.
+// renders come from `docs/scripts/render_loading.py`.
 
 const INSTALL = "cargo add zephyr-vlm";
 
 /** The uCRM run the hero shows: tests/fixtures/avl_reference/ucrm_17_40.avl. */
-const HERO = { alpha: "2.5°", panels: 680, lift: "0.1723", drag: "0.00340" };
+const HERO = { alpha: "2.5°", panels: 680 };
 
 function InstallButton({ className }: { className: string }): ReactNode {
     const [copied, setCopied] = useState(false);
@@ -52,21 +52,6 @@ function Hero(): ReactNode {
     const loading = useBaseUrl("/img/renders/ucrm-loading.svg");
     return (
         <header className={styles.hero}>
-            <figure className={styles.render}>
-                <img src={mesh} alt="" className={styles.mesh} width={1400} height={720} />
-                <img
-                    src={loading}
-                    alt={`The uCRM transport wing as Zephyr panels and solves it: ${HERO.panels} panels at an angle of attack of ${HERO.alpha}, coloured by panel loading, with the trailing vortex legs running aft.`}
-                    className={styles.solution}
-                    width={1400}
-                    height={720}
-                />
-            </figure>
-            <p className={styles.caption}>
-                uCRM wing, {HERO.panels} panels
-                <br />
-                α = {HERO.alpha}, solved by Zephyr
-            </p>
             <div className={styles.copy}>
                 <h1 className={styles.title}>Vortex-lattice aerodynamics, with exact gradients.</h1>
                 <p className={styles.lede}>
@@ -80,39 +65,16 @@ function Hero(): ReactNode {
                     <InstallButton className={styles.install} />
                 </div>
             </div>
-            <dl className={styles.readouts}>
-                <div>
-                    <dt>
-                        C<sub>L</sub>
-                    </dt>
-                    <dd>{HERO.lift}</dd>
-                </div>
-                <div>
-                    <dt>
-                        C<sub>Di</sub>
-                    </dt>
-                    <dd>{HERO.drag}</dd>
-                </div>
-                <div>
-                    <dt>Checked against</dt>
-                    <dd>
-                        <Link to="/docs/guide/limitations#what-has-been-checked">OptVL 2.1.1</Link>
-                    </dd>
-                </div>
-                <div className={styles.scale}>
-                    <dt>
-                        Panel loading ΔC<sub>p</sub>
-                    </dt>
-                    <dd>
-                        <i className={styles.ramp} aria-hidden="true" />
-                        <span className={styles.ticks}>
-                            <span>0</span>
-                            <span>0.5</span>
-                            <span>≥ 1.0</span>
-                        </span>
-                    </dd>
-                </div>
-            </dl>
+            <figure className={styles.render}>
+                <img src={mesh} alt="" className={styles.mesh} width={1400} height={720} />
+                <img
+                    src={loading}
+                    alt={`The uCRM transport wing as Zephyr panels and solves it: ${HERO.panels} panels at an angle of attack of ${HERO.alpha}, coloured by panel loading, with the trailing vortex legs running aft.`}
+                    className={styles.solution}
+                    width={1400}
+                    height={720}
+                />
+            </figure>
         </header>
     );
 }
@@ -143,19 +105,48 @@ function Planform(): ReactNode {
     );
 }
 
-const fixtures: [string, number][] = [
-    ["rectangular", 8],
-    ["rectangular_claf", 8],
-    ["rectangular_sine", 8],
-    ["wing_tail", 44],
-    ["ucrm_5_8", 40],
-    ["ucrm_17_40", 680],
-];
+/** Spanwise loading on the uCRM wing: Zephyr's line under AVL's points. */
+function Loading(): ReactNode {
+    const w = 360;
+    const h = 232;
+    const base = h - 22;
+    const peak = Math.max(...zephyrLoading, ...avlLoading);
+    const x = (y: number): string => (8 + (y / semispan) * (w - 16)).toFixed(1);
+    const y = (g: number): string => (base - (g / peak) * (base - 46)).toFixed(1);
+    const line = loadStations.map((s, j) => `${x(s)},${y(zephyrLoading[j])}`).join(" L");
+    const area = `M${x(loadStations[0])},${base} L${line} L${x(loadStations[loadStations.length - 1])},${base}Z`;
+    return (
+        <svg viewBox={`0 0 ${w} ${h}`} className={styles.loading} aria-hidden="true">
+            <path d={area} className={styles.ldArea} />
+            <path d={`M8,${base} H${w - 8}`} className={styles.ldAxis} />
+            <path d={`M${line}`} className={styles.ldLine} />
+            {loadStations.map((s, j) =>
+                // Every other strip: the lattice clusters them at the section breaks.
+                j % 2 === 0 ? <circle key={s} cx={x(s)} cy={y(avlLoading[j])} r={3} className={styles.ldRef} /> : null,
+            )}
+            <g className={styles.ldKey}>
+                <path d={`M${w - 150},14 h18`} className={styles.ldLine} />
+                <text x={w - 126} y={18}>
+                    Zephyr
+                </text>
+                <circle cx={w - 56} cy={14} r={3} className={styles.ldRef} />
+                <text x={w - 46} y={18}>
+                    AVL
+                </text>
+                <text x={8} y={h - 4}>
+                    root
+                </text>
+                <text x={w - 8} y={h - 4} textAnchor="end">
+                    tip
+                </text>
+            </g>
+        </svg>
+    );
+}
 
 type Capability = {
     title: string;
     body: string;
-    links: { label: string; to: string }[];
     visual: ReactNode;
     note: string;
 };
@@ -164,13 +155,9 @@ function Capabilities(): ReactNode {
     const wingTail = useBaseUrl("/img/renders/wingtail-loading.svg");
     const items: Capability[] = [
         {
-            title: "Analysis",
-            body: "Near- and far-field loads, stability and control derivatives, trim, and dynamic modes, from AVL geometry or a mesh you supply.",
-            links: [
-                { label: "Loads", to: "/docs/guide/loads" },
-                { label: "Stability", to: "/docs/guide/stability-analysis" },
-                { label: "Trim", to: "/docs/guide/trim" },
-            ],
+            title: "Fast Analyses",
+            // Times from docs/docs/verification/performance.mdx: one thread, Apple M1 Pro.
+            body: "A 1,024-panel wing solves in 50 ms on one core. Tuned for fast repeated runs, as in an optimization loop.",
             visual: (
                 <img
                     src={wingTail}
@@ -184,36 +171,23 @@ function Capabilities(): ReactNode {
             note: "Wing and tail, 44 panels, α = 5°, M = 0.3",
         },
         {
-            title: "Gradients for MDO",
-            body: "Every derivative is analytical. An adjoint costs one transposed solve, and Philote serves the mesh and the aerodynamics to OpenMDAO.",
-            links: [
-                { label: "Gradients", to: "/docs/guide/automatic-differentiation" },
-                { label: "MDO integration", to: "/docs/guide/mdo-integration" },
-            ],
+            title: "Gradients for Optimization",
+            // Same benchmark: CL and CDi with respect to alpha and every mesh node.
+            body: "Exact analytical adjoints, with no finite differencing. Lift and drag gradients for every mesh node of a 1,024-panel wing take 161 ms on one core, solve included. Includes a Philote discipline for MDO.",
             visual: <Planform />,
             note: "Chord optimization: start, IPOPT result, ellipse",
         },
         {
-            title: "Validated",
-            body: "Checked against independent OptVL 2.1.1 fixtures: coefficients to 2e-8 and derivatives to 2e-7, up to the 680-panel uCRM.",
-            links: [{ label: "Validity and limits", to: "/docs/guide/limitations" }],
-            visual: (
-                <ul className={styles.fixtures} aria-label="OptVL validation cases">
-                    {fixtures.map(([name, panels]) => (
-                        <li key={name}>
-                            <code>{name}</code>
-                            <span>{panels} panels</span>
-                        </li>
-                    ))}
-                </ul>
-            ),
-            note: "tests/fixtures/avl_reference/",
+            title: "Verified",
+            body: "Verified against AVL, the industry-standard vortex-lattice code.",
+            visual: <Loading />,
+            note: "Spanwise loading, Zephyr and AVL",
         },
     ];
     return (
         <section className={styles.section} aria-labelledby="capabilities">
             <h2 id="capabilities" className={styles.sectionTitle}>
-                The AVL-style workflow, and the optimizer around it.
+                High-performance VLM for optimization.
             </h2>
             <div className={styles.capabilities}>
                 {items.map((item) => (
@@ -222,13 +196,6 @@ function Capabilities(): ReactNode {
                         <p className={styles.note}>{item.note}</p>
                         <h3>{item.title}</h3>
                         <p>{item.body}</p>
-                        <p className={styles.links}>
-                            {item.links.map((link) => (
-                                <Link key={link.to} to={link.to}>
-                                    {link.label}
-                                </Link>
-                            ))}
-                        </p>
                     </article>
                 ))}
             </div>
@@ -264,12 +231,11 @@ function FirstAnalysis(): ReactNode {
         <section className={`${styles.section} ${styles.code}`} aria-labelledby="first-analysis">
             <div className={styles.codeText}>
                 <h2 id="first-analysis" className={styles.sectionTitle}>
-                    A wing, a solve, and its derivative.
+                    A simple example.
                 </h2>
                 <p>
-                    Describe the geometry by sections or read an AVL file, solve, and ask
-                    for loads or gradients from the same factorization. The Quick Start
-                    walks through it.
+                    Call Zephyr directly from Rust, or use its Philote discipline from
+                    other languages.
                 </p>
                 <div className={styles.actions}>
                     <Link className={styles.primaryAlt} to="/docs/getting-started/quickstart">

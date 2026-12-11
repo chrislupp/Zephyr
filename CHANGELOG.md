@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The documentation start page loads the same composition at every screen
+  size. The uCRM render is now placed and sized from the content column
+  instead of the viewport, so it no longer balloons and crops on very wide
+  screens or shifts between three unrelated layouts as the window narrows.
+  The case caption, the lift and induced-drag readouts and the panel-loading
+  colour bar are gone from it.
+- The start page's capability row is rewritten around speed, exact gradients
+  and verification. Its third visual is now the uCRM wing's spanwise loading
+  from Zephyr with AVL's values on it, in place of the list of fixture names,
+  and the cards no longer carry links.
+
 ## [0.8.0] - 2026-12-06
 
 ### Added
