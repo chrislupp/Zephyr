@@ -28,6 +28,10 @@ let result = analysis.evaluate(condition, &request)?;
 
 ## Construction
 
+A section-based aircraft that declares an image plane is refused at the first
+evaluation with `ZephyrError::InvalidGeometry`: the selective operators hold
+the lattice and its mirrored copies only. Mirror the surfaces explicitly.
+
 | Method | Effect |
 | --- | --- |
 | `from_mesh(&MeshInput)`, `from_aircraft(&Aircraft)` | build a context |
@@ -58,6 +62,13 @@ Duplicate requests are evaluated once.
 `ViscousDrag`, `FarFieldLift`, `FarFieldSide`, `FarFieldInducedDrag`,
 `SpanEfficiency`. `Output::ALL` is the array of all twelve.
 
+`HingeMoment(k)` is the hinge-moment coefficient of the `k`-th control name,
+in the order `Analysis::control_names()` returns them (sorted, each once). It
+is the moment of the loads on the control's panels about its hinge line,
+weighted by the control's gain and referenced to $q\,S\,c$: the generalized
+force conjugate to the command, summed over every surface carrying the name.
+An index past the last control is `ZephyrError::InvalidGeometry`.
+
 Every one uses the full-aircraft normalization, half-wing mode included — the
 references are not rescaled for you.
 
@@ -66,9 +77,20 @@ references are not rescaled for you.
 `Alpha`, `Beta`, `RollRate`, `PitchRate`, `YawRate`, `Mach`,
 `DynamicPressure`, `MomentReference(index)`, `ReferenceArea`,
 `ReferenceChord`, `ReferenceSpan`, `Control(name)`, `MeshNodes(surface_index)`,
-and `Section { surface, section, variable }`.
+`Section { surface, section, variable }`, and, for one control of a
+direct-mesh surface, `ControlGain { surface, control }` and
+`ControlHinge { surface, control }`.
 
-Angles and controls are radians; section twist is degrees. Analytically known
+`ControlGain` returns a scalar and needs a nonzero gain. `ControlHinge` returns
+`GradientValue::Values`, one entry per spanwise node of the hinge line. Moving
+a hinge across a panel changes the fraction of it that deflects, so that
+gradient is piecewise smooth, and one-sided where a hinge sits exactly on a
+node row.
+
+Angles and controls are radians; section twist is degrees. `MeshNodes` and
+`Section` derivatives hold with controls deflected, and include the hinge axes
+that move with the geometry; they are rejected only for lattices carrying
+section drag polars. Analytically known
 zeros — the dynamic-pressure derivative of a coefficient, for instance — are
 returned as exact zero without a flow solve when they are the only requests.
 

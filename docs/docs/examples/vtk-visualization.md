@@ -212,10 +212,10 @@ if __name__ == "__main__":
     main()
 ```
 
-`"panel_outputs": True` is what makes this possible: it adds two arrays per
-surface to the discipline's outputs, `Wing_circulation` with one value per
-panel in the node order, and `Wing_span_loading` with one value per strip. They
-declare no partials; they are for plotting and post-processing. The discipline
+`"panel_outputs": True` is what makes this possible: it adds arrays per
+surface to the discipline's outputs, among them `Wing_circulation` with one
+value per panel in the node order, and `Wing_span_loading` with one value per
+strip. They declare no partials; they are for plotting and post-processing. The discipline
 reports the half the nodes describe, so the script mirrors the mesh and both
 arrays itself.
 

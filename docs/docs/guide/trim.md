@@ -128,9 +128,11 @@ let solution = MeshTrimSolver.solve(mesh, &condition, &problem, &[0.0, 0.0], &ex
 
 ### Variables
 
-A `TrimVariable` is named `alpha`, `beta`, or `control_<name>`, carries a
-reproducible initial guess, inclusive bounds, and a positive scale used by the
-Newton solve and the rank check. Solved variables must not also be supplied as
+A `TrimVariable` is named `alpha`, `beta`, `roll_rate`, `pitch_rate`,
+`yaw_rate`, or `control_<name>`, carries a reproducible initial guess, inclusive
+bounds, and a positive scale used by the Newton solve and the rank check. Angles
+and control commands are radians; a solved rate is in the solver's normalized
+rate units, as in `FlightCondition`. Solved variables must not also be supplied as
 prescribed operating values.
 
 ### Balances

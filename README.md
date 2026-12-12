@@ -148,8 +148,10 @@ node rows `i` and `i + 1`. Provide `ny + 1` coordinates, including inactive
 stations. The hinge follows mesh bending and twist. Control coverage uses the
 mean panel overlap at the two span stations; mesh derivatives hold those
 material coordinates and the active span interval fixed. Align panel edges with
-the hinge when practical. Hinge placement and span-extent design derivatives are
-not exposed.
+the hinge when practical. Hinge-line and gain derivatives are available
+(`Input::ControlHinge`, `Input::ControlGain`, and the Philote discipline's
+`control_geometry_inputs`), as are hinge moments (`Output::HingeMoment`,
+`Ch_<control>`); span-extent design derivatives are not exposed.
 
 `gain` specifies rotation per command using the right-hand rule about the hinge
 from station `j` to `j + 1`. `duplicate_sign` is +1 for symmetric deflection and
@@ -196,17 +198,30 @@ JSON array (or a JSON-encoded string over the wire):
 `hinge` accepts a constant or a `ny + 1` array. Optional `leading_edge` defaults
 to false. Set surface names and dimensions in the same options request. Each
 unique name declares a scalar input `control_<name>` in radians, with analytical
-partials for the selected coefficient outputs. Philote orders commands
+partials for every selected output, on the ordinary path and on the selective
+`analysis_*` path alike. Philote orders commands
 alphabetically. Supply these inputs on every
 evaluation, including zero values. They participate in solution caching and can
 be included in `fixed_inputs`; fixing a command suppresses its partials while
 retaining its deflection and its effect on mesh derivatives. Native callers can
 also populate `SurfaceOption::controls` directly.
 
+Beyond the coefficients, the discipline's options expose the rest of the
+library: dimensional loads, induced and far-field drag, hinge moments
+(`Ch_<control>`), hinge lines and gains as inputs
+(`control_geometry_inputs`), per-strip forces and moments with partials
+(`strip_loads`, with Bora profile drag under the `bora` feature), panel arrays
+(`panel_outputs`), image planes (`y_symmetry`, `z_symmetry`), stability
+derivatives and dynamic modes (`stability_outputs`, `dynamic_modes`), and named
+partial pairs (`declared_partials`). A third discipline, `AircraftDiscipline`,
+takes an AVL aircraft with each section's chord, twist and leading edge as
+inputs. See [the MDO integration guide](docs/docs/guide/mdo-integration.md).
+
 ## Optional trim in the explicit Philote discipline
 
 `VlmDiscipline` remains an explicit component. Configure its `trim` option
-before setup to solve selected `alpha`, `beta`, and control commands internally.
+before setup to solve selected `alpha`, `beta`, body rates, and control commands
+internally.
 Each solved variable becomes an output, while unselected operating variables
 remain inputs. All declared function gradients include the converged trim
 response, including derivatives with respect to deformed mesh nodes, targets,

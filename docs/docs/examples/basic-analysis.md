@@ -232,8 +232,8 @@ elliptic the loading is.
   `set_y_duplicate(0.0)`) and describe only $y \ge 0$. The lattice is the same
   size; what changes is that the symmetry accelerations in
   [Tuning Performance](../guide/performance.md) become available.
-- **Spanwise loading**: set `"panel_outputs": True` in place of the `analysis_*`
-  options, and the discipline adds `Wing_span_loading`, the strip loading
+- **Spanwise loading**: add `"panel_outputs": True` to the options, and the
+  discipline adds `Wing_span_loading`, the strip loading
   $c\,c_n$, one value per strip. In Rust, read
   `results.surface_loads[0].strip_loads` and plot `normal_span_loading` against
   the strip's `quarter_chord_position.y`. Figure 3 is that plot at 6°.

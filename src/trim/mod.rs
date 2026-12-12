@@ -34,6 +34,8 @@ mod solver;
 pub use constraints::{
     ConstraintType, OperatingVariables, TrimConstraints, TrimPresets, VariableConstraint,
 };
+#[cfg(feature = "philote")]
+pub(crate) use evaluation::dimensional_rows;
 pub use evaluation::{AeroLinearization, AeroQuantity, aerodynamic_values, linearize_aerodynamics};
 pub use mesh_solver::{MeshTrimSolution, MeshTrimSolver, TrimDiagnostics};
 pub use problem::{ControlMixer, MeshTrimOptions, MeshTrimProblem, TrimBalance, TrimVariable};

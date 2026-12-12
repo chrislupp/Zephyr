@@ -64,6 +64,12 @@ adjoint solves. Pass them together.
 | `mesh_node_cotangents(&MeshInput, &seeds)` | one `MeshNodeCotangent` per seed: a `Vec3` per node per input surface, laid out like `SurfaceMesh::nodes` |
 | `flight_condition_cotangents(&seeds)` | one `TotalDerivative` per seed, with `by_alpha` and `by_beta` |
 | `control_cotangents(&seeds)` | per seed, `(name, derivative)` pairs per radian, sorted like the lattice's control list |
+| `operating_cotangents(&seeds)` | one `StripLoadOperatingDerivatives` per seed: `by_alpha`, `by_beta`, `by_mach`, the three rates, `by_reference_point` and `by_controls`, all from one batched solve |
+| `mesh_control_cotangents(&MeshInput, &seeds)` | per seed, a `MeshControlCotangent` per mesh control: `by_gain` and `by_hinge`, one entry per spanwise node |
+
+`strip_loads()` returns the values those seeds contract with: each strip's
+force and its moment about that strip's moment point, both divided by dynamic
+pressure, with the profile drag included when one is attached.
 
 `mesh_node_cotangents` requires the `MeshInput` to be the one that produced the
 solved lattice; a mismatch is `ZephyrError::InvalidMesh`, not a wrong answer. A

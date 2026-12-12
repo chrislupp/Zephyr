@@ -201,16 +201,17 @@ pub fn linearize_aerodynamics(
     linearize(mesh, solver, condition, quantities, nodes, false)
 }
 
-// Trim varies only alpha, beta, and controls. The common longitudinal case
-// bypasses prescribed Mach/rate/reference derivative assembly inside Newton.
+// Trim varies alpha, beta, body rates, and controls. The common longitudinal
+// case, alpha and controls only, bypasses the sideslip, Mach, rate and
+// reference derivative assembly inside Newton.
 pub(crate) fn linearize_trim_states(
     mesh: &MeshInput,
     solver: &VortexLatticeSolver,
     condition: &FlightCondition,
     quantities: &[AeroQuantity],
-    solve_beta: bool,
+    beyond_alpha: bool,
 ) -> Result<AeroLinearization> {
-    linearize(mesh, solver, condition, quantities, false, !solve_beta)
+    linearize(mesh, solver, condition, quantities, false, !beyond_alpha)
 }
 
 fn linearize(
@@ -297,41 +298,59 @@ fn linearize(
         }
         partials.insert(name.into(), block);
     }
+    for (name, block) in &mut partials {
+        dimensional_rows(name, block, &values, mesh, condition);
+    }
+    Ok(AeroLinearization { values, partials })
+}
+
+/// Fill the six dimensional-resultant rows of one input's block from its six
+/// coefficient rows.
+///
+/// `name` is the input the block differentiates against: the resultants also
+/// depend directly on `alpha` (the stability-to-mesh rotation) and on
+/// `dynamic_pressure`, `reference_area` and `reference_chord` (the
+/// redimensionalization). Any other input reaches them through the
+/// coefficients alone.
+pub(crate) fn dimensional_rows(
+    name: &str,
+    block: &mut MatX,
+    values: &[f64; 12],
+    mesh: &MeshInput,
+    condition: &FlightCondition,
+) {
     let (sin, cos) = condition.alpha.sin_cos();
     let s = mesh.reference.area;
     let chord = mesh.reference.chord;
     let q = condition.dynamic_pressure;
-    for (name, block) in &mut partials {
-        for col in 0..block.ncols() {
-            let d_alpha = f64::from(name == "alpha");
-            let d_qs = match name.as_str() {
-                "dynamic_pressure" => s,
-                "reference_area" => q,
-                _ => 0.0,
+    for col in 0..block.ncols() {
+        let d_alpha = f64::from(name == "alpha");
+        let d_qs = match name {
+            "dynamic_pressure" => s,
+            "reference_area" => q,
+            _ => 0.0,
+        };
+        let d_qsc = d_qs * chord
+            + if name == "reference_chord" {
+                q * s
+            } else {
+                0.0
             };
-            let d_qsc = d_qs * chord
-                + if name == "reference_chord" {
-                    q * s
-                } else {
-                    0.0
-                };
-            block[(6, col)] = q
-                * s
-                * (cos * block[(1, col)]
-                    - sin * block[(0, col)]
-                    - (sin * values[1] + cos * values[0]) * d_alpha)
-                + d_qs * (cos * values[1] - sin * values[0]);
-            block[(7, col)] = q * s * block[(2, col)] + d_qs * values[2];
-            block[(8, col)] = q
-                * s
-                * (sin * block[(1, col)]
-                    + cos * block[(0, col)]
-                    + (cos * values[1] - sin * values[0]) * d_alpha)
-                + d_qs * (sin * values[1] + cos * values[0]);
-            block[(9, col)] = -q * s * chord * block[(3, col)] - d_qsc * values[3];
-            block[(10, col)] = q * s * chord * block[(4, col)] + d_qsc * values[4];
-            block[(11, col)] = -q * s * chord * block[(5, col)] - d_qsc * values[5];
-        }
+        block[(6, col)] = q
+            * s
+            * (cos * block[(1, col)]
+                - sin * block[(0, col)]
+                - (sin * values[1] + cos * values[0]) * d_alpha)
+            + d_qs * (cos * values[1] - sin * values[0]);
+        block[(7, col)] = q * s * block[(2, col)] + d_qs * values[2];
+        block[(8, col)] = q
+            * s
+            * (sin * block[(1, col)]
+                + cos * block[(0, col)]
+                + (cos * values[1] - sin * values[0]) * d_alpha)
+            + d_qs * (sin * values[1] + cos * values[0]);
+        block[(9, col)] = -q * s * chord * block[(3, col)] - d_qsc * values[3];
+        block[(10, col)] = q * s * chord * block[(4, col)] + d_qsc * values[4];
+        block[(11, col)] = -q * s * chord * block[(5, col)] - d_qsc * values[5];
     }
-    Ok(AeroLinearization { values, partials })
 }

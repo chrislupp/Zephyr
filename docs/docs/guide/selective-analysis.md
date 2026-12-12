@@ -152,9 +152,11 @@ nodes on `y = 0` when parameterizing a joined wing; reported coordinate cotangen
 are in the ambient input coordinates, and the caller applies its geometric
 constraints. Symmetry-breaking shape perturbations require full mode.
 
-Geometry adjoints retain the existing restrictions on deflected control normals
-and section drag polars. Flight-condition and symmetric-control derivatives
-support viscous section polars. Unsupported requests return an error; half-wing
+Geometry adjoints hold with controls deflected: the normal cotangents are
+pulled back through each control rotation onto the panel normal, the hinge axes
+that move with the geometry, and the gains, in full and half-wing mode alike.
+They retain the existing restriction on section drag polars. Flight-condition
+and symmetric-control derivatives support viscous section polars. Unsupported requests return an error; half-wing
 mode never silently falls back to a full solve. The unrestricted full solver
 remains available through `VortexLatticeSolver` and `GradientCalculator`.
 
@@ -190,7 +192,32 @@ With the `philote` feature, `VlmDiscipline` accepts the options below. See
 Use the configured surface variable name (here `Wing`) for its mesh-node
 partials. `analysis_mode` is `full` or `half_wing`. Ordinary output names are
 `CL`, `CD`, `CY`, `Cl`, `Cm`, `Cn`, `CDi_near`, `CDv`, `CL_far`, `CY_far`, `CDi`,
-and `e`. Scalar partial names are the existing flight/reference input names.
+`e`, and the hinge-moment coefficient `Ch_<control>` of each declared control.
+Scalar partial names are the existing flight/reference input names and
+`control_<name>` for each declared control; with `control_geometry_inputs`,
+`<surface>_<control>_hinge` and `<surface>_<control>_gain` are accepted too.
+
+Controls declared with the `controls` option are inputs here as on the ordinary
+path: one scalar `control_<name>` in radians per distinct name, supplied on
+every evaluation. Mesh-node partials are exact with the controls deflected.
+
+```json
+{
+  "surface_y_duplicated": [true],
+  "controls": [
+    {"surface": "Wing", "name": "flap", "span_start": 0, "span_end": 3, "hinge": 2.0}
+  ],
+  "analysis_outputs": ["CL", "CDi", "e"],
+  "analysis_gradients": {"CDi": ["Wing", "alpha", "control_flap"]}
+}
+```
+
+In `half_wing` mode a control whose `duplicate_sign` is `-1` must stay at zero
+deflection, and its derivative cannot be requested; both are rejected at
+evaluation rather than answered with the symmetric part.
+
+The names in `analysis_gradients` are resolved at setup, so the option may be
+sent before the surfaces and controls it refers to.
 
 Supplying any analysis option enables the selective interface. Its default
 output list is the existing six coefficients; its default partial list is empty.
@@ -200,10 +227,20 @@ variables, outputs named by `analysis_gradients` are also registered and returne
 by the discipline's `compute`; the core Rust API allows gradient-only results.
 
 The analysis options cannot be combined with the discipline's `trim`, `outputs`,
-`fixed_inputs` or `controls` options; setup rejects that combination. Without analysis
-options, the discipline keeps its ordinary six-output/full-partials behavior,
-including those options. The selective discipline caches its `Analysis` across `compute` and
-`compute_partials` calls on identical inputs.
+`fixed_inputs`, `declared_partials`, `strip_loads`, `stability_outputs` or
+`dynamic_modes` options, or with image planes; setup rejects that combination.
+`panel_outputs` does combine with them: the panel arrays come from the
+selective solve, and in half-wing mode they describe the whole lattice. For
+named partial pairs together with trim, use `declared_partials` on the ordinary
+path; for the half-size factorization together with trim, `mirror_reuse` and
+`symmetric_factorization`.
+Without analysis options, the discipline keeps its ordinary full-partials
+behavior, including those options. The induced and far-field outputs are not
+exclusive to this interface: the ordinary `outputs` option accepts
+`CDi_near`, `CDv`, `CL_far`, `CY_far`, `CDi` and `e` as well, with trim. What
+the analysis options add is the half-wing system and the declaration of only
+the partial pairs you name. The selective discipline caches its `Analysis`
+across `compute` and `compute_partials` calls on identical inputs.
 
 The boolean `mirror_reuse` and `symmetric_factorization` options (both default
 `false`) call `Analysis::set_mirror_reuse` and

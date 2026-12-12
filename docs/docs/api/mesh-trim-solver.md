@@ -45,8 +45,9 @@ problem solves a given variable.
 
 ## `TrimVariable`
 
-`name` is `alpha`, `beta`, or `control_<name>` — a physical control or a mixer
-command. Plus a reproducible `initial_guess`, inclusive `bounds`, and a positive
+`name` is `alpha`, `beta`, `roll_rate`, `pitch_rate`, `yaw_rate`, or
+`control_<name>` — a physical control or a mixer command. Angles and commands
+are radians; rates are normalized as in `FlightCondition`. Plus a reproducible `initial_guess`, inclusive `bounds`, and a positive
 `scale` used by the Newton solve and the rank check.
 
 Solved variables must not also be supplied as prescribed operating values.

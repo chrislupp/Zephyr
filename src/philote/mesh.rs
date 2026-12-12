@@ -38,7 +38,15 @@ use philote_mdo::{
     traits::{Discipline, ExplicitDiscipline},
 };
 
-use super::{flat, option_bool, option_usize, scalar, scalar_input, sized_input};
+use super::{flat, invalid, option_flag, option_usize, scalar, scalar_input, sized_input};
+
+/// Every option the discipline declares, with its Philote type.
+const OPTIONS: [(&str, &str); 4] = [
+    ("nx", "int"),
+    ("ny", "int"),
+    ("cosine_chordwise_spacing", "bool"),
+    ("y_duplicated", "bool"),
+];
 
 /// Explicit discipline mapping section geometry to a structured node mesh.
 ///
@@ -161,25 +169,43 @@ impl Discipline for MeshDiscipline {
     }
 
     fn initialize(&mut self) -> Result<()> {
-        self.add_option("nx", "int")?;
-        self.add_option("ny", "int")?;
-        self.add_option("cosine_chordwise_spacing", "bool")?;
-        self.add_option("y_duplicated", "bool")
+        for (name, kind) in OPTIONS {
+            self.add_option(name, kind)?;
+        }
+        Ok(())
     }
 
     fn set_options(&mut self, options: &HashMap<String, serde_json::Value>) -> Result<()> {
-        if let Some(value) = options.get("nx") {
-            self.nx = option_usize(value, "nx")?.max(1);
+        if let Some(name) = options
+            .keys()
+            .find(|name| !OPTIONS.iter().any(|(known, _)| known == name))
+        {
+            return Err(invalid(format!("unknown option `{name}`")));
         }
-        if let Some(value) = options.get("ny") {
-            self.ny = option_usize(value, "ny")?.max(1);
-        }
-        if let Some(value) = options.get("cosine_chordwise_spacing") {
-            self.cosine_chordwise_spacing = option_bool(value);
-        }
-        if let Some(value) = options.get("y_duplicated") {
-            self.y_duplicated = option_bool(value);
-        }
+        // Parsed before anything is stored, so a rejected request leaves the
+        // configuration as it was. Absent options keep their value.
+        let size = |key: &str, current: usize| -> Result<usize> {
+            match options.get(key) {
+                Some(value) => match option_usize(value, key)? {
+                    0 => Err(invalid(format!("option `{key}` must be at least 1"))),
+                    count => Ok(count),
+                },
+                None => Ok(current),
+            }
+        };
+        let flag = |key: &str, current: bool| -> Result<bool> {
+            options
+                .get(key)
+                .map_or(Ok(current), |value| option_flag(value, key))
+        };
+        let nx = size("nx", self.nx)?;
+        let ny = size("ny", self.ny)?;
+        let cosine = flag("cosine_chordwise_spacing", self.cosine_chordwise_spacing)?;
+        let duplicated = flag("y_duplicated", self.y_duplicated)?;
+        self.nx = nx;
+        self.ny = ny;
+        self.cosine_chordwise_spacing = cosine;
+        self.y_duplicated = duplicated;
         self.rebuild_chord_fractions();
         Ok(())
     }

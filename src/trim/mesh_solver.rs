@@ -145,7 +145,7 @@ impl MeshTrimSolver {
                 &solver,
                 &condition,
                 &quantities,
-                problem.variables.iter().any(|v| v.name == "beta"),
+                problem.solves_beyond_alpha(),
             )?;
             let state_partials = problem.state_partials(&aero);
             let jacobian = problem.residual_jacobian(&state_partials);

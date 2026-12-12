@@ -31,15 +31,17 @@ use super::{
 use crate::core::{EPSILON, MatX, Scalar, Vec3, VecX};
 use crate::error::{Result, ZephyrError};
 use crate::gradients::core_radius::SourceCore;
-use crate::gradients::geometry_adjoint::{LatticeCotangents, scatter_mesh_node_cotangents};
+use crate::gradients::geometry_adjoint::{
+    LatticeCotangents, scatter_mesh_control_cotangents, scatter_mesh_node_cotangents,
+};
 use crate::gradients::section_geometry::section_direction;
 use crate::gradients::{HorseshoeVelocityJacobians, horseshoe_velocity_pg_derivative};
+use crate::solver::control::normal_vjp_with_gains;
 use crate::solver::{FlightCondition, VortexLatticeSolver};
 
 pub(crate) fn validate(
     source: &Source,
     s: &VortexLatticeSolver,
-    c: &FlightCondition,
     r: &AnalysisRequest,
 ) -> Result<()> {
     for g in &r.gradients {
@@ -50,12 +52,9 @@ pub(crate) fn validate(
                 "this derivative requires an antisymmetric response, which half-wing mode does not yet support",
             ));
         }
-        if g.input.geometry()
-            && (!c.control_deflections.is_empty()
-                || s.mesh().strips().iter().any(|v| v.has_viscous_data))
-        {
+        if g.input.geometry() && s.mesh().strips().iter().any(|v| v.has_viscous_data) {
             return Err(ZephyrError::InvalidGeometry(
-                "geometry adjoints require undeflected controls and no section drag polars".into(),
+                "geometry adjoints require a lattice without section drag polars".into(),
             ));
         }
         match (&g.input, source) {
@@ -82,6 +81,18 @@ pub(crate) fn validate(
             (Input::Section { .. }, _) => {
                 return Err(ZephyrError::InvalidGeometry(
                     "section derivatives require a valid aircraft section".into(),
+                ));
+            }
+            (
+                Input::ControlGain { surface, control } | Input::ControlHinge { surface, control },
+                Source::Mesh(m),
+            ) if m
+                .surfaces
+                .get(*surface)
+                .is_some_and(|s| *control < s.controls.len()) => {}
+            (Input::ControlGain { .. } | Input::ControlHinge { .. }, _) => {
+                return Err(ZephyrError::InvalidGeometry(
+                    "control gain and hinge derivatives require a valid direct-mesh control".into(),
                 ));
             }
             (Input::Control(name), _) => {
@@ -317,6 +328,98 @@ fn near_seeds(
     out
 }
 
+/// Seeds of one control's hinge-moment coefficient.
+///
+/// The coefficient is `sum_i w_i . F_i` with one weight per panel,
+/// `w_i = sum_k g_k a_k x (r_i - p_k) / (S c)` over the control's influences
+/// on that panel: gain `g`, unit hinge axis `a`, hinge point `p`, bound centre
+/// `r`. It is linear in the panel forces like every other near-field output,
+/// so the circulation and velocity seeds have the same form; what differs is
+/// that the weight moves with the hinge as well as with the bound vortex.
+///
+/// In half-wing mode the mirrored panel carries gain `-g s` about the
+/// reflected axis, which contributes `s` times the real panel's share, so the
+/// full-aircraft coefficient is the real half scaled by `1 + s`.
+fn hinge_seeds(
+    s: &VortexLatticeSolver,
+    c: &FlightCondition,
+    half: bool,
+    control: usize,
+    needs: Needs,
+    work: &mut Work,
+) -> Seeds {
+    let mesh = s.mesh();
+    let n = mesh.vortex_count();
+    let r = s.reference_quantities();
+    let name = &mesh.control_surface_names()[control];
+    let scale = 1.0 / (r.area * r.chord);
+    let u = VortexLatticeSolver::freestream_direction(c);
+    let (ua, ub) = freestream_derivatives(c);
+    let mut out = Seeds {
+        gamma: VecX::zeros(n),
+        velocity: vec![Vec3::zeros(); n],
+        geometry: LatticeCotangents::zeros(mesh),
+        alpha: 0.0,
+        beta: 0.0,
+        reference: [0.0; 3],
+    };
+    for (i, v) in mesh.vortices().iter().enumerate() {
+        let influences = &mesh.control_influences()[i];
+        if !influences.iter().any(|influence| &influence.name == name) {
+            continue;
+        }
+        let line = v.bound_vortex_right - v.bound_vortex_left;
+        let velocity = u + super::loads::induced(s, i);
+        let gamma = s.solution().circulation[i];
+        let force = 2.0 * gamma * velocity.cross(&line);
+        let mut combined = Vec3::zeros();
+        for (k, influence) in influences.iter().enumerate() {
+            if &influence.name != name {
+                continue;
+            }
+            let sides = if half {
+                1.0 + influence.reflection_sign
+            } else {
+                1.0
+            };
+            let weight = sides * influence.gain * scale;
+            let axis = influence.hinge_axis;
+            let arm = v.bound_vortex_center - influence.hinge_point;
+            combined += weight * axis.cross(&arm);
+            if needs.geometry {
+                let by_arm = weight * force.cross(&axis);
+                out.geometry.bound_center[i] += by_arm;
+                out.geometry.control_points[i][k] -= by_arm;
+                out.geometry.control_axes[i][k] += weight * arm.cross(&force);
+                out.geometry.control_gains[i][k] += sides * scale * axis.dot(&arm.cross(&force));
+            }
+        }
+        out.gamma[i] = 2.0 * combined.dot(&velocity.cross(&line));
+        out.velocity[i] = 2.0 * gamma * line.cross(&combined);
+        if needs.alpha {
+            out.alpha += out.velocity[i].dot(&ua);
+        }
+        if needs.beta {
+            out.beta += out.velocity[i].dot(&ub);
+        }
+        if needs.geometry {
+            let line_seed = 2.0 * gamma * combined.cross(&velocity);
+            out.geometry.bound_right[i] += line_seed;
+            out.geometry.bound_left[i] -= line_seed;
+        }
+    }
+    let flat = VecX::from_iterator(3 * n, out.velocity.iter().flat_map(|v| v.iter().copied()));
+    out.gamma += s.velocity_matrix().tr_mul(&flat);
+    work.force_derivative_panels += n;
+    if needs.alpha {
+        work.alpha_derivative_panels += n;
+    }
+    if needs.beta {
+        work.beta_derivative_panels += n;
+    }
+    out
+}
+
 pub(crate) fn evaluate(
     source: &Source,
     s: &VortexLatticeSolver,
@@ -441,7 +544,10 @@ fn evaluate_implicit(
                     .iter()
                     .any(|r| r.output == o && matches!(r.input, Input::MomentReference(_))),
             };
-            near_seeds(s, c, half, o, needs, work)
+            match o {
+                Output::HingeMoment(control) => hinge_seeds(s, c, half, control, needs, work),
+                _ => near_seeds(s, c, half, o, needs, work),
+            }
         };
         if let Some(column) = missing.iter().position(|output| *output == o) {
             rhs.set_column(column, &seed.gamma);
@@ -474,6 +580,35 @@ fn evaluate_implicit(
         .collect();
     if !geometry_columns.is_empty() {
         geometry_reverse(s, c, half, &adjoints, &geometry_columns, &mut seeds, work);
+        // The sweep differentiates against the rotated normals the system was
+        // solved with. Pull each one back through its control rotations onto
+        // the base panel normal, the hinge axes and the gains, as the legacy
+        // geometry adjoint does. Without deflections the rotations are the
+        // identity and the cotangents are left untouched. Half-wing mode only
+        // admits symmetric deflections, whose image rows are reflections of
+        // the real ones and carry no cotangent of their own.
+        if !c.control_deflections.is_empty() {
+            for &k in &geometry_columns {
+                let geometry = &mut seeds[k].geometry;
+                for (i, vortex) in s.mesh().vortices().iter().enumerate() {
+                    let (normal, axes, gains) = normal_vjp_with_gains(
+                        vortex.normal_at_control_point,
+                        geometry.normal[i],
+                        &s.mesh().control_influences()[i],
+                        c,
+                    );
+                    geometry.normal[i] = normal;
+                    // Added, not stored: a hinge moment has already seeded
+                    // its own axis and gain cotangents.
+                    for (total, axis) in geometry.control_axes[i].iter_mut().zip(axes) {
+                        *total += axis;
+                    }
+                    for (total, gain) in geometry.control_gains[i].iter_mut().zip(gains) {
+                        *total += gain;
+                    }
+                }
+            }
+        }
     }
     let mut result = Vec::new();
     for request in requests {
@@ -572,6 +707,23 @@ fn evaluate_implicit(
                 let direction =
                     section_direction(aircraft, s.mesh(), *surface, *section, *variable)?;
                 GradientValue::Scalar(seed.geometry.dot(&direction))
+            }
+            Input::ControlGain { surface, control } | Input::ControlHinge { surface, control } => {
+                let Source::Mesh(input) = source else {
+                    unreachable!()
+                };
+                let (gain, hinge) = scatter_mesh_control_cotangents(
+                    input,
+                    s.mesh(),
+                    *surface,
+                    *control,
+                    &seed.geometry,
+                )?;
+                if matches!(request.input, Input::ControlGain { .. }) {
+                    GradientValue::Scalar(gain)
+                } else {
+                    GradientValue::Values(hinge)
+                }
             }
         };
         result.push(GradientResult {

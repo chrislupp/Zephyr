@@ -51,7 +51,7 @@ apparent-mass terms, no indicial response.
 | $C_{L,\max}$ or stall angle | Not available. Nothing in the model saturates. |
 | Profile or form drag | Only through `CDp` and `CDCL` polars you supply. |
 | Fuselage aerodynamics | Not modelled. `Body` geometry is inert — see below. Represent what you need as a `NOALBE` lifting shell. |
-| Hinge moments | Not computed. `ControlDerivatives::hinge_moment` is always zero. |
+| Hinge moments | `Output::HingeMoment` of the selective analysis, with derivatives. `ControlDerivatives::hinge_moment` is still always zero. |
 | Transonic drag rise | Outside the model. |
 | Ground effect | Representable as a `SymmetryConfig` image plane in `z`, but note that image planes are unsupported by the geometry and strip-load adjoints. |
 | Flutter or gust response | Not available; the aerodynamics are steady. |
@@ -67,7 +67,7 @@ not assume otherwise:
 | `Body`, `BodySection`, and the AVL `BODY`/`BSEC` blocks | parsed and stored; no contribution to the solution |
 | `Surface::set_has_wake(false)` (`NOWAKE`) | recorded per panel; the solver does not act on it |
 | `Surface::set_contributes_to_loads(false)` (`NOLOAD`) | recorded; the force integration does not exclude it |
-| `ControlDerivatives::hinge_moment` | always zero |
+| `ControlDerivatives::hinge_moment` | always zero; use `Output::HingeMoment` |
 | `StripLoads::induced_angle`, `StripLoads::induced_velocity` | never filled; the VTK `InducedAlpha` array is zero with them |
 | `TrimPresets::steady_turn`'s bank argument | accepted for signature parity; no turn kinematic relation is imposed |
 | AVL's `INDEX` keyword | not recognized; use `COMPONENT` |
@@ -83,7 +83,9 @@ returning an approximate derivative:
 - meshes carrying section drag polars, because the strip-area and quarter-chord
   tangents the viscous chain needs do not exist yet.
 
-Flight-condition and control derivatives have neither restriction.
+Flight-condition and control derivatives have neither restriction. Deflected
+controls restrict nothing: mesh-node and section derivatives are exact with
+controls deflected, through `GradientCalculator` and `Analysis` alike.
 
 **Half-wing mode** requires surfaces duplicated about `y = 0`, zero sideslip,
 zero roll and yaw rate, and symmetric control reflection signs; antisymmetric

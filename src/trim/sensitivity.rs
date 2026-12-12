@@ -50,6 +50,30 @@ impl MeshTrimSolution {
             outputs,
             nodes,
             outputs.len() <= self.problem.variables.len(),
+            BTreeMap::new(),
+        )
+    }
+
+    /// [`Self::compute_partials`] with further input blocks.
+    ///
+    /// Each block holds the twelve aerodynamic quantities' direct partials
+    /// with respect to an input the standard linearization does not know (a
+    /// control's gain or hinge line), at the converged operating condition.
+    /// They are carried through the trim response like every other input.
+    #[cfg_attr(not(feature = "philote"), allow(dead_code))]
+    pub(crate) fn compute_partials_with(
+        &self,
+        mesh: &MeshInput,
+        outputs: &[AeroQuantity],
+        nodes: bool,
+        blocks: BTreeMap<String, MatX>,
+    ) -> Result<TrimPartials> {
+        self.partials(
+            mesh,
+            outputs,
+            nodes,
+            outputs.len() <= self.problem.variables.len(),
+            blocks,
         )
     }
 
@@ -60,7 +84,7 @@ impl MeshTrimSolution {
         outputs: &[AeroQuantity],
         nodes: bool,
     ) -> Result<TrimPartials> {
-        self.partials(mesh, outputs, nodes, true)
+        self.partials(mesh, outputs, nodes, true, BTreeMap::new())
     }
 
     fn partials(
@@ -69,6 +93,7 @@ impl MeshTrimSolution {
         outputs: &[AeroQuantity],
         nodes: bool,
         adjoint: bool,
+        blocks: BTreeMap<String, MatX>,
     ) -> Result<TrimPartials> {
         if mesh != &self.mesh {
             return Err(ZephyrError::InvalidTrim(
@@ -84,6 +109,7 @@ impl MeshTrimSolution {
             linearize_aerodynamics(mesh, &self.solver, &self.condition, &quantities, nodes)?;
         let fz = self.problem.state_partials(&aero);
         aero.partials.retain(|name, _| !self.problem.owns(name));
+        aero.partials.extend(blocks);
         for balance in &self.problem.balances {
             aero.partials
                 .insert(balance.target_input.clone(), MatX::zeros(12, 1));

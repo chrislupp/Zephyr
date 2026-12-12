@@ -913,15 +913,11 @@ fn vlm_rejects_unknown_output_and_fixed_input_names() {
 
 #[test]
 fn selective_analysis_rejects_options_it_would_otherwise_ignore() {
-    let control = serde_json::json!([
-        {"surface": "Wing", "name": "flap", "span_start": 0, "span_end": 3, "hinge": 1.2}
-    ]);
     let trim = serde_json::json!({
         "enabled": true, "variables": ["alpha"],
         "balances": [{"quantity": "Fz", "scale": 1000.0}]
     });
-    let conflicting: [(&str, serde_json::Value); 4] = [
-        ("controls", control),
+    let conflicting: [(&str, serde_json::Value); 3] = [
         ("fixed_inputs", "mach".into()),
         ("outputs", "CL,CD".into()),
         ("trim", trim),
@@ -1707,7 +1703,7 @@ async fn panel_outputs_follow_the_trimmed_state() {
 }
 
 #[test]
-fn panel_outputs_cannot_change_after_setup_or_join_the_selective_path() {
+fn panel_outputs_cannot_change_after_setup() {
     let mut discipline = panel_discipline(2, 3, false);
     // Repeating the value is harmless; changing it is refused.
     discipline
@@ -1722,16 +1718,625 @@ fn panel_outputs_cannot_change_after_setup_or_join_the_selective_path() {
             .set_options(&options(&[("panel_outputs", "maybe".into())]))
             .is_err()
     );
+}
 
-    let mut selective = VlmDiscipline::default();
-    selective.initialize().unwrap();
-    selective
+// ============================================================================
+// Controls on the selective path, and far-field outputs on the ordinary path
+// ============================================================================
+
+/// A swept, cambered half wing, so no output or partial vanishes by symmetry
+/// of the section.
+fn cambered_nodes(nx: usize, ny: usize, x0: f64, chord: f64, span: f64, z0: f64) -> ArrayD<f64> {
+    let mut nodes = Vec::with_capacity((nx + 1) * (ny + 1) * 3);
+    for i in 0..=nx {
+        for j in 0..=ny {
+            let eta = j as f64 / ny as f64;
+            let xi = i as f64 / nx as f64;
+            nodes.push(x0 + 0.2 * eta + chord * (1.0 - 0.3 * eta) * xi);
+            nodes.push(span * eta);
+            nodes.push(z0 + 0.05 * eta * eta + 0.02 * xi * eta);
+        }
+    }
+    array(&nodes)
+}
+
+/// A mirrored wing with a symmetric flap inboard and an antisymmetric aileron
+/// outboard, and whatever else `extra` configures.
+fn flapped_configuration(
+    extra: &[(&str, serde_json::Value)],
+) -> HashMap<String, serde_json::Value> {
+    let controls = serde_json::json!([
+        {"surface": "Wing", "name": "flap", "span_start": 0, "span_end": 2,
+         "hinge": 2.0, "gain": 0.8},
+        {"surface": "Wing", "name": "aileron", "span_start": 2, "span_end": 4,
+         "hinge": [1.6, 1.7, 1.8, 1.9, 2.0], "duplicate_sign": -1.0}
+    ]);
+    let mut configuration = options(&[
+        ("surface_names", "Wing".into()),
+        ("surface_nx", "3".into()),
+        ("surface_ny", "4".into()),
+        ("surface_y_duplicated", "true".into()),
+        ("controls", controls),
+    ]);
+    configuration.extend(options(extra));
+    configuration
+}
+
+fn flapped_inputs(flap: f64, aileron: f64) -> ArrayMap {
+    let mut inputs: ArrayMap = HashMap::new();
+    inputs.insert("Wing".into(), cambered_nodes(3, 4, 0.0, 1.0, 3.0, 0.0));
+    for (name, value) in [
+        ("reference_area", 5.1),
+        ("reference_chord", 0.85),
+        ("reference_span", 6.0),
+        ("moment_ref_x", 0.3),
+        ("moment_ref_y", 0.0),
+        ("moment_ref_z", -0.02),
+        ("alpha", 0.07),
+        ("beta", 0.0),
+        ("mach", 0.3),
+        ("dynamic_pressure", 1500.0),
+        ("roll_rate", 0.0),
+        ("pitch_rate", 0.004),
+        ("yaw_rate", 0.0),
+        ("control_flap", flap),
+        ("control_aileron", aileron),
+    ] {
+        inputs.insert(name.into(), array(&[value]));
+    }
+    inputs
+}
+
+/// Every induced and far-field output, with the gradients of each with
+/// respect to `inputs`.
+fn far_field_gradients(inputs: &[&str]) -> serde_json::Value {
+    let mut gradients = serde_json::Map::new();
+    for output in ["CL", "Cm", "CDi_near", "CL_far", "CDi", "e"] {
+        gradients.insert(output.into(), serde_json::json!(inputs));
+    }
+    gradients.into()
+}
+
+#[tokio::test]
+async fn selective_analysis_takes_controls_as_inputs_with_exact_partials() {
+    let discipline = configured(&flapped_configuration(&[
+        (
+            "analysis_outputs",
+            "CL,Cl,Cm,CDi_near,CL_far,CY_far,CDi,e".into(),
+        ),
+        (
+            "analysis_gradients",
+            far_field_gradients(&[
+                "Wing",
+                "alpha",
+                "beta",
+                "mach",
+                "control_flap",
+                "control_aileron",
+            ]),
+        ),
+    ]));
+    let meta = discipline.registry().var_meta();
+    for name in ["control_flap", "control_aileron"] {
+        let variable = meta.iter().find(|m| m.name == name).unwrap();
+        assert_eq!(variable.units, "rad", "{name}");
+        assert_eq!(variable.shape, vec![1], "{name}");
+    }
+
+    let mut inputs = flapped_inputs(0.11, -0.06);
+    inputs.insert("beta".into(), array(&[0.02]));
+    inputs.insert("roll_rate".into(), array(&[0.01]));
+    let partials = discipline.compute_partials(&inputs).await.unwrap();
+    // Six outputs by six inputs, the node array among them.
+    assert_eq!(partials.len(), 36);
+    assert_eq!(partials[&("CDi".into(), "Wing".into())].len(), 4 * 5 * 3);
+    assert_partials_match(&discipline, &inputs, &partials, 1e-6, 2e-6).await;
+
+    // A deflection moves the outputs, and returning it restores them exactly.
+    let original = discipline.compute(&inputs).await.unwrap();
+    inputs.get_mut("control_flap").unwrap()[0] += 0.03;
+    assert_ne!(original, discipline.compute(&inputs).await.unwrap());
+    inputs.get_mut("control_flap").unwrap()[0] = 0.11;
+    assert_eq!(original, discipline.compute(&inputs).await.unwrap());
+}
+
+#[tokio::test]
+async fn half_wing_analysis_takes_symmetric_controls_and_refuses_antisymmetric_ones() {
+    let gradients = far_field_gradients(&["Wing", "alpha", "mach", "control_flap"]);
+    let half = configured(&flapped_configuration(&[
+        ("analysis_mode", "half_wing".into()),
+        ("analysis_outputs", "CL,Cm,CDi_near,CL_far,CDi,e".into()),
+        ("analysis_gradients", gradients.clone()),
+    ]));
+    let full = configured(&flapped_configuration(&[
+        ("analysis_outputs", "CL,Cm,CDi_near,CL_far,CDi,e".into()),
+        ("analysis_gradients", gradients),
+    ]));
+    // The aileron is declared and listed at zero; only the flap deflects.
+    let inputs = flapped_inputs(0.11, 0.0);
+    let partials = half.compute_partials(&inputs).await.unwrap();
+    assert_eq!(partials.len(), 24);
+    // Difference the declared inputs only: half-wing mode has no solution off
+    // the symmetric condition, nor with a root node moved off the plane.
+    let mut checked = 0usize;
+    for name in ["Wing", "alpha", "mach", "control_flap"] {
+        let values = &inputs[name];
+        for index in 0..values.len() {
+            if name == "Wing" && index % 3 == 1 && values[index] == 0.0 {
+                continue;
+            }
+            for (output, derivative) in difference(&half, &inputs, name, index, 1e-6).await {
+                let exact = partials[&(output.clone(), name.to_string())][index];
+                assert!(
+                    (exact - derivative[0]).abs() <= 2e-6 * derivative[0].abs() + NOISE_FLOOR,
+                    "d{output}/d{name}[{index}]: {exact} != {}",
+                    derivative[0]
+                );
+                checked += 1;
+            }
+        }
+    }
+    assert!(checked > 300, "{checked} partials were compared");
+
+    // The half-wing system agrees with the full one, values and partials.
+    let reference = full.compute(&inputs).await.unwrap();
+    for (name, values) in half.compute(&inputs).await.unwrap() {
+        assert_abs_diff_eq!(values[0], reference[&name][0], epsilon = 1e-10);
+    }
+    let reference = full.compute_partials(&inputs).await.unwrap();
+    for (key, values) in &partials {
+        for (a, b) in values.iter().zip(reference[key].iter()) {
+            assert!(
+                (a - b).abs() <= 1e-9 + 1e-8 * b.abs(),
+                "{key:?}: {a} != {b}"
+            );
+        }
+    }
+
+    // A deflected aileron has no half-wing solution, and its derivative none
+    // either; both are refused rather than answered with the symmetric part.
+    let deflected = flapped_inputs(0.11, 0.05);
+    let error = half.compute(&deflected).await.unwrap_err().to_string();
+    assert!(error.contains("symmetric control deflections"), "{error}");
+    let antisymmetric = configured(&flapped_configuration(&[
+        ("analysis_mode", "half_wing".into()),
+        ("analysis_outputs", "CL".into()),
+        (
+            "analysis_gradients",
+            serde_json::json!({"CL": ["control_aileron"]}),
+        ),
+    ]));
+    let error = antisymmetric
+        .compute_partials(&inputs)
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.contains("antisymmetric control derivative"),
+        "{error}"
+    );
+}
+
+#[test]
+fn analysis_gradients_resolve_at_setup_whatever_order_the_options_arrived_in() {
+    let mut discipline = VlmDiscipline::default();
+    discipline.initialize().unwrap();
+    // The gradient names a control that is declared only afterwards.
+    discipline
+        .set_options(&options(&[(
+            "analysis_gradients",
+            serde_json::json!({"CDi": ["control_flap", "Wing"]}),
+        )]))
+        .unwrap();
+    discipline
+        .set_options(&flapped_configuration(&[(
+            "analysis_outputs",
+            "CDi".into(),
+        )]))
+        .unwrap();
+    discipline.setup().unwrap();
+    discipline.setup_partials().unwrap();
+    let declared = discipline.get_partials_definitions().unwrap();
+    assert_eq!(declared.len(), 2);
+
+    // A name that never resolves is reported at setup.
+    let mut discipline = VlmDiscipline::default();
+    discipline.initialize().unwrap();
+    discipline
+        .set_options(&flapped_configuration(&[(
+            "analysis_gradients",
+            serde_json::json!({"CDi": ["control_rudder"]}),
+        )]))
+        .unwrap();
+    let error = discipline.setup().unwrap_err().to_string();
+    assert!(error.contains("control_rudder"), "{error}");
+}
+
+/// Two mirrored surfaces and a fin, five control commands of every kind the
+/// option accepts, and all eighteen ordinary-path outputs.
+fn every_output_configuration(
+    extra: &[(&str, serde_json::Value)],
+) -> HashMap<String, serde_json::Value> {
+    let controls = serde_json::json!([
+        {"surface": "Wing", "name": "flap", "span_start": 0, "span_end": 2, "hinge": 2.0},
+        {"surface": "Wing", "name": "aileron", "span_start": 2, "span_end": 4,
+         "hinge": [2.0, 2.1, 2.2, 2.3, 2.4], "duplicate_sign": -1.0, "gain": 0.8},
+        {"surface": "Wing", "name": "slat", "span_start": 1, "span_end": 4,
+         "hinge": 0.7, "leading_edge": true},
+        {"surface": "Tail", "name": "elevator", "span_start": 0, "span_end": 3, "hinge": 1.2},
+        {"surface": "Tail", "name": "flap", "span_start": 0, "span_end": 1,
+         "hinge": 1.0, "gain": -0.5},
+        {"surface": "Fin", "name": "rudder", "span_start": 0, "span_end": 2, "hinge": 1.0}
+    ]);
+    let mut configuration = options(&[
+        ("num_surfaces", 3.into()),
+        ("surface_names", serde_json::json!(["Wing", "Tail", "Fin"])),
+        ("surface_nx", serde_json::json!([3, 2, 2])),
+        ("surface_ny", serde_json::json!([4, 3, 2])),
+        (
+            "surface_y_duplicated",
+            serde_json::json!([true, true, false]),
+        ),
+        ("surface_component_index", serde_json::json!([0, 1, 2])),
+        (
+            "outputs",
+            "CL,CD,CY,Cl,Cm,Cn,Fx,Fy,Fz,Mx,My,Mz,CDi_near,CDv,CL_far,CY_far,CDi,e".into(),
+        ),
+        ("controls", controls),
+    ]);
+    configuration.extend(options(extra));
+    configuration
+}
+
+fn every_output_inputs() -> ArrayMap {
+    let mut inputs: ArrayMap = HashMap::new();
+    inputs.insert("Wing".into(), cambered_nodes(3, 4, 0.0, 1.0, 3.0, 0.0));
+    inputs.insert("Tail".into(), cambered_nodes(2, 3, 3.5, 0.6, 1.2, 0.3));
+    // A vertical fin: the half-wing shape stood on end.
+    let fin: Vec<f64> = cambered_nodes(2, 2, 3.4, 0.7, 1.0, 0.0)
+        .as_slice()
+        .unwrap()
+        .chunks_exact(3)
+        .flat_map(|node| [node[0], 0.1 * node[2], 0.3 + node[1]])
+        .collect();
+    inputs.insert("Fin".into(), array(&fin));
+    for (name, value) in [
+        ("reference_area", 6.0),
+        ("reference_chord", 1.0),
+        ("reference_span", 6.0),
+        ("moment_ref_x", 0.3),
+        ("moment_ref_y", 0.05),
+        ("moment_ref_z", -0.02),
+        ("alpha", 0.07),
+        ("beta", 0.03),
+        ("mach", 0.35),
+        ("dynamic_pressure", 1500.0),
+        ("roll_rate", 0.01),
+        ("pitch_rate", 0.004),
+        ("yaw_rate", -0.003),
+        ("control_flap", 0.12),
+        ("control_aileron", -0.06),
+        ("control_slat", 0.05),
+        ("control_elevator", -0.04),
+        ("control_rudder", 0.08),
+    ] {
+        inputs.insert(name.into(), array(&[value]));
+    }
+    inputs
+}
+
+/// Compare every partial against a centered difference, scaled by the larger
+/// of its Jacobian row and the output itself, so an exactly zero partial of a
+/// large dimensional load is held to that load's roundoff and not to zero.
+async fn assert_scaled_partials_match(
+    discipline: &VlmDiscipline,
+    inputs: &ArrayMap,
+    partials: &PartialMap,
+    tolerance: f64,
+) {
+    let base = discipline.compute(inputs).await.unwrap();
+    let mut checked = 0usize;
+    for (name, values) in inputs {
+        for index in 0..values.len() {
+            let step = 1e-6 * values.as_slice().unwrap()[index].abs().max(1.0);
+            let differences = difference(discipline, inputs, name, index, step).await;
+            for (output, derivative) in &differences {
+                let Some(block) = partials.get(&(output.clone(), name.clone())) else {
+                    continue;
+                };
+                let exact = block.as_slice().unwrap()[index];
+                let scale = block
+                    .iter()
+                    .fold(base[output][0].abs(), |largest, v| largest.max(v.abs()));
+                assert!(
+                    (exact - derivative[0]).abs() <= tolerance * scale,
+                    "d{output}/d{name}[{index}]: {exact} != {}",
+                    derivative[0]
+                );
+                checked += 1;
+            }
+        }
+    }
+    assert!(checked > 0, "no partials were compared");
+}
+
+#[tokio::test]
+async fn every_output_has_exact_partials_with_every_kind_of_control_deflected() {
+    let discipline = configured(&every_output_configuration(&[]));
+    let inputs = every_output_inputs();
+    let partials = discipline.compute_partials(&inputs).await.unwrap();
+    let outputs = discipline.compute(&inputs).await.unwrap();
+    assert_eq!(outputs.len(), 18);
+    // Every output against every input: three node arrays and eighteen scalars.
+    assert_eq!(partials.len(), 18 * 21);
+    assert_eq!(
+        partials,
+        discipline.compute_partials(&inputs).await.unwrap()
+    );
+    assert_scaled_partials_match(&discipline, &inputs, &partials, 1e-6).await;
+
+    let meta = discipline.registry().var_meta();
+    for name in ["CDi_near", "CDv", "CL_far", "CY_far", "CDi", "e"] {
+        assert_eq!(meta.iter().find(|m| m.name == name).unwrap().units, "");
+    }
+    // A direct mesh carries no section polars.
+    assert_eq!(outputs["CDv"][0], 0.0);
+    assert_abs_diff_eq!(outputs["CDi_near"][0], outputs["CD"][0], epsilon = 1e-14);
+
+    // The far-field outputs are the selective path's, to rounding.
+    let selective = configured(&{
+        let mut configuration = every_output_configuration(&[(
+            "analysis_outputs",
+            "CDi_near,CL_far,CY_far,CDi,e".into(),
+        )]);
+        configuration.remove("outputs");
+        configuration
+    });
+    for (name, values) in selective.compute(&inputs).await.unwrap() {
+        assert_abs_diff_eq!(values[0], outputs[&name][0], epsilon = 1e-12);
+    }
+}
+
+#[tokio::test]
+async fn far_field_outputs_alone_honor_fixed_inputs_and_panel_outputs() {
+    let discipline = configured(&flapped_configuration(&[
+        ("outputs", "CDi,e".into()),
+        ("fixed_inputs", "Wing,mach,control_aileron".into()),
+        ("panel_outputs", true.into()),
+    ]));
+    let inputs = flapped_inputs(0.11, -0.06);
+    let partials = discipline.compute_partials(&inputs).await.unwrap();
+    assert!(
+        partials
+            .keys()
+            .all(|(output, input)| ["CDi", "e"].contains(&output.as_str())
+                && !["Wing", "mach", "control_aileron"].contains(&input.as_str()))
+    );
+    // Two outputs by the thirteen inputs left active.
+    assert_eq!(partials.len(), 26);
+    assert_partials_match(&discipline, &inputs, &partials, 1e-6, 2e-6).await;
+    let outputs = discipline.compute(&inputs).await.unwrap();
+    // The two functions and the four panel arrays.
+    assert_eq!(outputs.len(), 6);
+    assert_eq!(outputs["Wing_circulation"].len(), 12);
+}
+
+#[tokio::test]
+async fn far_field_outputs_need_no_declared_control() {
+    // Without controls the solver keeps its undeflected factorization, the
+    // other state the far-field adjoints have to read.
+    let mut configuration = flapped_configuration(&[("outputs", "CL,CDi,e".into())]);
+    configuration.insert("controls".into(), serde_json::json!([]));
+    let discipline = configured(&configuration);
+    let mut inputs = flapped_inputs(0.0, 0.0);
+    inputs.retain(|name, _| !name.starts_with("control_"));
+    inputs.insert("beta".into(), array(&[0.02]));
+    let partials = discipline.compute_partials(&inputs).await.unwrap();
+    assert_eq!(partials.len(), 3 * 14);
+    assert_partials_match(&discipline, &inputs, &partials, 1e-6, 2e-6).await;
+}
+
+// ============================================================================
+// Option handling: incremental, strict, and all-or-nothing
+// ============================================================================
+
+fn layout(discipline: &VlmDiscipline) -> Vec<(String, usize, usize, bool, usize)> {
+    discipline
+        .surfaces()
+        .iter()
+        .map(|s| (s.name.clone(), s.nx, s.ny, s.y_duplicated, s.controls.len()))
+        .collect()
+}
+
+#[test]
+fn an_omitted_option_keeps_its_value() {
+    let mut discipline = VlmDiscipline::default();
+    discipline.initialize().unwrap();
+    discipline.set_options(&flapped_configuration(&[])).unwrap();
+    let configured = layout(&discipline);
+    assert_eq!(configured, vec![("Wing".to_string(), 3, 4, true, 2)]);
+
+    // One unrelated option, and an empty request, change nothing else.
+    discipline
+        .set_options(&options(&[("mirror_reuse", true.into())]))
+        .unwrap();
+    discipline.set_options(&HashMap::new()).unwrap();
+    assert_eq!(layout(&discipline), configured);
+
+    // One surface option changes that option only.
+    discipline
+        .set_options(&options(&[("surface_y_duplicated", "false".into())]))
+        .unwrap();
+    assert_eq!(
+        layout(&discipline),
+        vec![("Wing".to_string(), 3, 4, false, 2)]
+    );
+
+    // Renaming keeps the surface's settings and its controls.
+    discipline
+        .set_options(&options(&[("surface_names", "Main".into())]))
+        .unwrap();
+    assert_eq!(
+        layout(&discipline),
+        vec![("Main".to_string(), 3, 4, false, 2)]
+    );
+
+    // `controls` replaces the declared set, and an empty list clears it.
+    discipline
+        .set_options(&options(&[(
+            "controls",
+            serde_json::json!([{"surface": "Main", "name": "tab", "span_start": 0,
+                                "span_end": 1, "hinge": 2.5}]),
+        )]))
+        .unwrap();
+    assert_eq!(discipline.surfaces()[0].controls.len(), 1);
+    assert_eq!(discipline.surfaces()[0].controls[0].name, "tab");
+    discipline
+        .set_options(&options(&[("controls", serde_json::json!([]))]))
+        .unwrap();
+    assert!(discipline.surfaces()[0].controls.is_empty());
+}
+
+#[test]
+fn another_surface_count_starts_the_surface_configuration_over() {
+    let mut discipline = VlmDiscipline::default();
+    discipline.initialize().unwrap();
+    discipline.set_options(&flapped_configuration(&[])).unwrap();
+
+    // Names alone set the count.
+    discipline
         .set_options(&options(&[
-            ("surface_names", serde_json::json!(["Wing"])),
-            ("analysis_outputs", serde_json::json!(["CL"])),
-            ("panel_outputs", true.into()),
+            ("surface_names", serde_json::json!(["Wing", "Tail"])),
+            ("surface_nx", "5".into()),
         ]))
         .unwrap();
-    let error = selective.setup().unwrap_err();
-    assert!(error.to_string().contains("panel_outputs"), "{error}");
+    assert_eq!(
+        layout(&discipline),
+        vec![
+            ("Wing".to_string(), 5, 1, false, 0),
+            ("Tail".to_string(), 1, 1, false, 0)
+        ]
+    );
+    // A count alone names the surfaces by index.
+    discipline
+        .set_options(&options(&[("num_surfaces", 3.into())]))
+        .unwrap();
+    let names: Vec<_> = discipline.surfaces().iter().map(|s| &s.name).collect();
+    assert_eq!(names, ["surface_0", "surface_1", "surface_2"]);
+    // The same count keeps them.
+    discipline
+        .set_options(&options(&[("num_surfaces", 3.into())]))
+        .unwrap();
+    let names: Vec<_> = discipline.surfaces().iter().map(|s| &s.name).collect();
+    assert_eq!(names, ["surface_0", "surface_1", "surface_2"]);
+}
+
+#[test]
+fn a_built_discipline_keeps_its_surfaces_through_an_options_request() {
+    let mut discipline = VlmDiscipline::new(vec![SurfaceOption {
+        name: "Panel".into(),
+        nx: 2,
+        ny: 3,
+        ..SurfaceOption::default()
+    }]);
+    discipline.initialize().unwrap();
+    discipline
+        .set_options(&options(&[("symmetric_factorization", true.into())]))
+        .unwrap();
+    assert_eq!(
+        layout(&discipline),
+        vec![("Panel".to_string(), 2, 3, false, 0)]
+    );
+}
+
+#[test]
+fn malformed_options_are_rejected_and_leave_the_configuration_untouched() {
+    let mut discipline = VlmDiscipline::default();
+    discipline.initialize().unwrap();
+    discipline.set_options(&flapped_configuration(&[])).unwrap();
+    let configured = layout(&discipline);
+    let rejected: [(&str, serde_json::Value, &str); 11] = [
+        ("surface_nxx", "4".into(), "unknown option"),
+        ("surface_y_duplicated", "ture".into(), "bad value"),
+        ("surface_has_wake", "maybe".into(), "bad value"),
+        ("surface_affected_by_freestream", "2".into(), "bad value"),
+        ("surface_nx", "4,9".into(), "2 entries for 1 surfaces"),
+        ("surface_nx", "0".into(), "bad value"),
+        ("surface_ny", "2.5".into(), "bad value"),
+        ("surface_component_index", "-1".into(), "bad value"),
+        ("surface_y_duplicate_plane", "east".into(), "bad value"),
+        ("num_surfaces", 1.5.into(), "whole number"),
+        ("consistent_forces", "perhaps".into(), "true or false"),
+    ];
+    for (name, value, expected) in rejected {
+        // Each bad option rides with valid ones that must not be applied.
+        let error = discipline
+            .set_options(&options(&[
+                (name, value),
+                ("outputs", "CD".into()),
+                ("surface_names", "Renamed".into()),
+            ]))
+            .expect_err(name)
+            .to_string();
+        assert!(error.contains(expected), "{name}: {error}");
+        assert_eq!(layout(&discipline), configured, "{name}");
+    }
+    // `outputs` was never applied: all six coefficients are still declared.
+    discipline.setup().unwrap();
+    let outputs = discipline
+        .registry()
+        .var_meta()
+        .iter()
+        .filter(|m| m.r#type == philote_mdo::philote_info::VariableType::KOutput as i32)
+        .count();
+    assert_eq!(outputs, 6);
+
+    // Whole-valued floats are integers, as a JSON transport may deliver them.
+    let mut discipline = VlmDiscipline::default();
+    discipline.initialize().unwrap();
+    discipline
+        .set_options(&options(&[
+            ("num_surfaces", 1.0.into()),
+            ("surface_nx", serde_json::json!([4.0])),
+            ("surface_y_duplicated", serde_json::json!([1])),
+        ]))
+        .unwrap();
+    assert_eq!(discipline.surfaces()[0].nx, 4);
+    assert!(discipline.surfaces()[0].y_duplicated);
+}
+
+#[test]
+fn the_mesh_discipline_rejects_malformed_options_whole() {
+    let mut discipline = MeshDiscipline::default();
+    discipline.initialize().unwrap();
+    discipline
+        .set_options(&options(&[("nx", 3.into()), ("ny", 5.into())]))
+        .unwrap();
+    for (name, value, expected) in [
+        ("nz", serde_json::Value::from(4), "unknown option"),
+        ("y_duplicated", "ture".into(), "true or false"),
+        ("cosine_chordwise_spacing", 2.into(), "true or false"),
+        ("ny", 0.into(), "at least 1"),
+        ("nx", 2.5.into(), "whole number"),
+    ] {
+        // Each bad option rides with a valid one that must not be applied.
+        let rider = if name == "nx" { "ny" } else { "nx" };
+        let error = discipline
+            .set_options(&options(&[(name, value), (rider, 9.into())]))
+            .expect_err(name)
+            .to_string();
+        assert!(error.contains(expected), "{name}: {error}");
+    }
+    // Nothing above was applied, and an omitted option keeps its value.
+    discipline
+        .set_options(&options(&[("y_duplicated", true.into())]))
+        .unwrap();
+    discipline.setup().unwrap();
+    let mesh = discipline
+        .registry()
+        .var_meta()
+        .iter()
+        .find(|m| m.name == "mesh")
+        .unwrap();
+    assert_eq!(mesh.shape, vec![4 * 6 * 3]);
 }

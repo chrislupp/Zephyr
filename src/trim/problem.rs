@@ -33,10 +33,14 @@ use crate::solver::FlightCondition;
 
 use super::{AeroLinearization, AeroQuantity};
 
-/// One independently solved operating variable, in radians.
+/// One independently solved operating variable.
+///
+/// Angles and control commands are radians; body rates use the solver's
+/// normalized-rate convention, as [`FlightCondition`] does.
 #[derive(Clone, Debug)]
 pub struct TrimVariable {
-    /// `alpha`, `beta`, or `control_<name>` (a physical or mixer command).
+    /// `alpha`, `beta`, `roll_rate`, `pitch_rate`, `yaw_rate`, or
+    /// `control_<name>` (a physical or mixer command).
     pub name: String,
     /// Reproducible initial guess.
     pub initial_guess: f64,
@@ -47,7 +51,7 @@ pub struct TrimVariable {
 }
 
 impl TrimVariable {
-    /// An unbounded radian variable with unit scaling.
+    /// An unbounded variable with unit scaling.
     #[must_use]
     pub fn new(name: impl Into<String>, initial_guess: f64) -> Self {
         Self {
@@ -144,6 +148,9 @@ fn invalid(message: impl Into<String>) -> ZephyrError {
     ZephyrError::InvalidTrim(message.into())
 }
 
+/// Flight-condition fields a trim variable may solve for, besides controls.
+const OPERATING_STATES: [&str; 5] = ["alpha", "beta", "roll_rate", "pitch_rate", "yaw_rate"];
+
 impl MeshTrimProblem {
     /// Validate configuration, physical control ownership, and the square system.
     pub fn validate(&self, mesh: &MeshInput) -> Result<()> {
@@ -227,7 +234,7 @@ impl MeshTrimProblem {
                 .name
                 .strip_prefix("control_")
                 .is_some_and(|n| controls.contains(n));
-            if !matches!(v.name.as_str(), "alpha" | "beta")
+            if !OPERATING_STATES.contains(&v.name.as_str())
                 && !physical
                 && !commands.contains(v.name.as_str())
             {
@@ -339,6 +346,14 @@ impl MeshTrimProblem {
         Ok(())
     }
 
+    /// Whether any solved state is one that only the complete flight
+    /// linearization differentiates: sideslip or a body rate.
+    pub(crate) fn solves_beyond_alpha(&self) -> bool {
+        self.variables
+            .iter()
+            .any(|v| v.name != "alpha" && OPERATING_STATES.contains(&v.name.as_str()))
+    }
+
     /// Whether this variable is supplied by the internal solve or mixer.
     #[must_use]
     pub fn owns(&self, name: &str) -> bool {
@@ -362,6 +377,9 @@ impl MeshTrimProblem {
             match v.name.as_str() {
                 "alpha" => condition.alpha = value,
                 "beta" => condition.beta = value,
+                "roll_rate" => condition.roll_rate = value,
+                "pitch_rate" => condition.pitch_rate = value,
+                "yaw_rate" => condition.yaw_rate = value,
                 _ if self
                     .mixer
                     .as_ref()
