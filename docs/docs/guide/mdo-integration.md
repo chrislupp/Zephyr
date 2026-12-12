@@ -60,10 +60,11 @@ command. Its default outputs remain `CL,CD,CY,Cl,Cm,Cn`.
 
 The selective `analysis_outputs`, `analysis_gradients` and `analysis_mode`
 options described in [Selective Analysis](./selective-analysis.md) choose their
-own outputs and partials, so they cannot be combined with `trim`, `outputs`,
+own outputs and partials, so they cannot be combined with `outputs`,
 `fixed_inputs`, `declared_partials`, `strip_loads`, `stability_outputs`,
 `dynamic_modes` or image planes. They do take `controls`, hinge moments,
-control-geometry inputs and `panel_outputs`.
+control-geometry inputs, `panel_outputs` and `trim`; with `trim` the whole trim
+runs on the selective analysis, on one semispan in `half_wing` mode.
 
 The `outputs` option selects from four groups, in any mixture:
 
@@ -423,6 +424,21 @@ Derivative requests may precede function requests. Failed trim solves clear
 the valid cache and return an error rather than approximate derivatives.
 `VlmDiscipline::trim_diagnostics` gives native callers the cached convergence
 residuals, iteration count, and scaled singular-value ratio.
+
+### Trim on one semispan
+
+`trim` combines with the `analysis_*` options. The Newton iteration then runs on
+the selective analysis, and with `"analysis_mode": "half_wing"` on one semispan
+of a symmetric aircraft. The outputs are the ones `analysis_outputs` names plus
+the solved states, and the partials are the pairs `analysis_gradients` names,
+each a total through the trim; a solved state may be named there as an output,
+and `trim_target_<quantity>` and `external_<load>` as inputs.
+
+A half-wing trim is a longitudinal one: it solves for `alpha`, `pitch_rate` and
+symmetric controls, and balances `CL`, `CD`, `Cm`, `Fx`, `Fz` or `My`. Setup
+refuses a lateral state, an antisymmetric control or a lateral balance there.
+[Selective Analysis](./selective-analysis.md#trim-on-the-selective-path) has a
+complete configuration and the full list of restrictions.
 
 ## External coupling and examples
 

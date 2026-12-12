@@ -101,6 +101,11 @@ complete list.
 Neither mirror reuse nor symmetric factorization has any effect in half-wing
 mode; there are no mirror pairs left to exploit.
 
+A longitudinal trim can run in this mode too:
+`MeshTrimSolver::solve_selective`, or the Philote discipline's `trim` option
+with `analysis_mode` `half_wing`, keeps every Newton iteration and every
+sensitivity on the half system. See [Trim](./trim.md#trim-on-one-semispan).
+
 ## The `parallel` feature
 
 ```bash

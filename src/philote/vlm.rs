@@ -33,6 +33,7 @@
 mod profile;
 mod stability;
 mod strip;
+mod trimmed;
 
 use crate::analysis::{
     Analysis, AnalysisRequest, Details, GradientRequest, GradientValue, Input, Output, SolverMode,
@@ -379,9 +380,18 @@ struct ControlGeometryInput {
 /// and far-field quantities and `Ch_<control>`; `analysis_gradients` accepts
 /// every input name, node arrays, `control_<name>` commands and
 /// control-geometry inputs included. These options choose their own outputs
-/// and partials, so they cannot be combined with `trim`, `outputs`,
-/// `fixed_inputs`, `declared_partials`, `strip_loads`, `stability_outputs`,
-/// `dynamic_modes` or image planes.
+/// and partials, so they cannot be combined with `outputs`, `fixed_inputs`,
+/// `declared_partials`, `strip_loads`, `stability_outputs`, `dynamic_modes`
+/// or image planes.
+///
+/// They do combine with `trim`. The trim then iterates on the selective
+/// analysis in the selected mode, so `analysis_mode: "half_wing"` trims a
+/// symmetric aircraft on one semispan. The solved states are outputs beside
+/// the selected ones, `analysis_gradients` may name a solved state as an
+/// output and a balance target or external load as an input, and every
+/// declared partial is a total through the trim. A half-wing trim solves
+/// only for `alpha`, `pitch_rate` and symmetric controls and balances only
+/// `CL`, `CD`, `Cm`, `Fx`, `Fz` and `My`; setup refuses anything else.
 #[derive(Debug)]
 pub struct VlmDiscipline {
     registry: VariableRegistry,
@@ -394,6 +404,9 @@ pub struct VlmDiscipline {
     /// The selection resolved at setup.
     analysis_request: Option<AnalysisRequest>,
     analysis_cache: Mutex<Option<(MeshInput, Analysis)>>,
+    /// What `trim` with the `analysis_*` options reports, resolved at setup.
+    trimmed: Option<trimmed::Plan>,
+    trimmed_cache: Mutex<Option<trimmed::State>>,
     outputs: Vec<String>,
     fixed_inputs: Vec<String>,
     /// The only partial pairs to declare, output then input; `None` for every
@@ -421,6 +434,8 @@ impl Default for VlmDiscipline {
             analysis: None,
             analysis_request: None,
             analysis_cache: Mutex::new(None),
+            trimmed: None,
+            trimmed_cache: Mutex::new(None),
             outputs: OUTPUTS.iter().map(|s| (*s).into()).collect(),
             fixed_inputs: Vec::new(),
             declared_partials: None,
@@ -449,6 +464,8 @@ impl VlmDiscipline {
             analysis: None,
             analysis_request: None,
             analysis_cache: Mutex::new(None),
+            trimmed: None,
+            trimmed_cache: Mutex::new(None),
             outputs: OUTPUTS.iter().map(|s| (*s).into()).collect(),
             fixed_inputs: Vec::new(),
             declared_partials: None,
@@ -473,19 +490,7 @@ impl VlmDiscipline {
         if cache.as_ref().is_none_or(|state| state.inputs != *inputs) {
             *cache = None;
             if self.trim.is_some() {
-                let hinges = self.control_geometry();
-                for name in self.physical_inputs() {
-                    if self.surfaces.iter().any(|s| s.name == name)
-                        || hinges.iter().any(|input| input.hinge && input.name == name)
-                    {
-                        // Array inputs: the mesh validates their values.
-                        continue;
-                    }
-                    let value = sized_input(inputs, &name, 1)?[0];
-                    if !value.is_finite() {
-                        return Err(rejected("trim_input", format!("{name} must be finite")));
-                    }
-                }
+                self.require_finite_trim_inputs(inputs)?;
             }
             let mesh = self.build_mesh(inputs)?;
             let condition = self.build_condition(inputs)?;
@@ -523,6 +528,24 @@ impl VlmDiscipline {
             });
         }
         Ok(cache)
+    }
+
+    /// Refuse a nonfinite scalar input before a trim iterates on it.
+    fn require_finite_trim_inputs(&self, inputs: &ArrayMap) -> Result<()> {
+        let hinges = self.control_geometry();
+        for name in self.physical_inputs() {
+            if self.surfaces.iter().any(|s| s.name == name)
+                || hinges.iter().any(|input| input.hinge && input.name == name)
+            {
+                // Array inputs: the mesh validates their values.
+                continue;
+            }
+            let value = sized_input(inputs, &name, 1)?[0];
+            if !value.is_finite() {
+                return Err(rejected("trim_input", format!("{name} must be finite")));
+            }
+        }
+        Ok(())
     }
 
     /// An empty solver carrying the acceleration settings and image planes.
@@ -606,6 +629,15 @@ impl VlmDiscipline {
 
     /// Diagnostics from the cached successful trim, if trim is enabled and solved.
     pub fn trim_diagnostics(&self) -> Result<Option<crate::trim::TrimDiagnostics>> {
+        if self.trimmed.is_some() {
+            let cache = self
+                .trimmed_cache
+                .lock()
+                .map_err(|_| rejected("cache", "poisoned solution cache"))?;
+            return Ok(cache
+                .as_ref()
+                .map(|state| state.solution.diagnostics.clone()));
+        }
         let cache = self
             .cache
             .lock()
@@ -626,6 +658,15 @@ impl VlmDiscipline {
     /// mode). With trim, this describes the converged trim solve; with the
     /// `analysis_*` options, the cached selective analysis's last solve.
     pub fn symmetric_factorization_applies(&self) -> Result<Option<bool>> {
+        if self.trimmed.is_some() {
+            let cache = self
+                .trimmed_cache
+                .lock()
+                .map_err(|_| rejected("cache", "poisoned solution cache"))?;
+            return Ok(cache
+                .as_ref()
+                .map(|state| state.solution.analysis.symmetric_factorization_applies()));
+        }
         if self.analysis.is_some() {
             let cache = self
                 .analysis_cache
@@ -1315,6 +1356,10 @@ impl Discipline for VlmDiscipline {
                     .cache
                     .get_mut()
                     .map_err(|_| rejected("cache", "poisoned solution cache"))? = None;
+                *self
+                    .trimmed_cache
+                    .get_mut()
+                    .map_err(|_| rejected("cache", "poisoned solution cache"))? = None;
             }
             return Ok(());
         }
@@ -1397,6 +1442,10 @@ impl Discipline for VlmDiscipline {
             .analysis_cache
             .get_mut()
             .map_err(|_| invalid("analysis cache is poisoned"))? = None;
+        *self
+            .trimmed_cache
+            .get_mut()
+            .map_err(|_| rejected("cache", "poisoned solution cache"))? = None;
         Ok(())
     }
 
@@ -1427,8 +1476,7 @@ impl Discipline for VlmDiscipline {
                 .map_err(|e| invalid(e.to_string()))?;
         }
         if self.analysis.is_some()
-            && (self.trim.is_some()
-                || !self.fixed_inputs.is_empty()
+            && (!self.fixed_inputs.is_empty()
                 || self.declared_partials.is_some()
                 || self.outputs.iter().map(String::as_str).ne(OUTPUTS)
                 || self.strip_loads
@@ -1438,7 +1486,7 @@ impl Discipline for VlmDiscipline {
         {
             return Err(invalid(
                 "analysis_outputs, analysis_gradients and analysis_mode select their own outputs \
-                 and partials; they cannot be combined with trim, outputs, fixed_inputs, \
+                 and partials; they cannot be combined with outputs, fixed_inputs, \
                  declared_partials, strip_loads, stability_outputs, dynamic_modes or image \
                  planes",
             ));
@@ -1486,7 +1534,18 @@ impl Discipline for VlmDiscipline {
         }
         // Resolved here rather than when the option arrived, so the surfaces
         // and controls a name refers to may be configured in a later request.
+        self.trimmed = match (&self.analysis, &self.trim) {
+            (Some(selection), Some(problem)) => {
+                if selection.mode == SolverMode::HalfWing {
+                    crate::trim::validate_half(&layout, problem)
+                        .map_err(|e| invalid(e.to_string()))?;
+                }
+                Some(self.trimmed_plan(selection, problem)?)
+            }
+            _ => None,
+        };
         self.analysis_request = match &self.analysis {
+            Some(_) if self.trimmed.is_some() => None,
             Some(selection) => Some(AnalysisRequest {
                 mode: selection.mode,
                 outputs: selection
@@ -1521,6 +1580,9 @@ impl Discipline for VlmDiscipline {
         }
         let inputs = self.physical_inputs();
         let outputs = match &self.analysis_request {
+            None if self.trimmed.is_some() => {
+                self.trimmed.as_ref().expect("checked").output_names()
+            }
             Some(request) => {
                 let mut outputs = request.outputs.clone();
                 // A gradient output must exist in the discipline registry, even if
@@ -1625,10 +1687,11 @@ impl Discipline for VlmDiscipline {
             self.add_input(name, &[1], units)?;
         }
         for name in outputs {
-            let units = if self.analysis_request.is_some() {
-                ""
-            } else {
-                self.output_units(&name)
+            let units = match &self.trimmed {
+                Some(plan) if plan.is_state(&name) => self.output_units(&name),
+                Some(_) => "",
+                None if self.analysis_request.is_some() => "",
+                None => self.output_units(&name),
             };
             self.add_output(&name, &[1], units)?;
         }
@@ -1640,6 +1703,12 @@ impl Discipline for VlmDiscipline {
     }
 
     fn setup_partials(&mut self) -> Result<()> {
+        if let Some(plan) = &self.trimmed {
+            for (output, input) in plan.pairs().to_vec() {
+                self.declare_partials(&output, &input)?;
+            }
+            return Ok(());
+        }
         if let Some(request) = &self.analysis_request {
             let pairs: Vec<_> = request
                 .gradients
@@ -1679,6 +1748,9 @@ impl Discipline for VlmDiscipline {
 #[async_trait]
 impl ExplicitDiscipline for VlmDiscipline {
     async fn compute(&self, inputs: &ArrayMap) -> Result<ArrayMap> {
+        if let Some(plan) = &self.trimmed {
+            return self.compute_trimmed(plan, inputs);
+        }
         if let Some(request) = &self.analysis_request {
             let mut values_request = request.clone();
             values_request
@@ -1777,6 +1849,9 @@ impl ExplicitDiscipline for VlmDiscipline {
     }
 
     async fn compute_partials(&self, inputs: &ArrayMap) -> Result<PartialMap> {
+        if let Some(plan) = &self.trimmed {
+            return self.trimmed_partials(plan, inputs);
+        }
         if let Some(request) = &self.analysis_request {
             let mut derivative_request = request.clone();
             derivative_request.outputs.clear();
@@ -2328,6 +2403,17 @@ fn selective_name(name: &str) -> Result<()> {
     analysis_output(name).map(|_| ())
 }
 
+/// Whether `name` could be a state an internal trim solves for: an operating
+/// variable or a control command.
+fn trim_state_name(name: &str) -> bool {
+    matches!(
+        name,
+        "alpha" | "beta" | "roll_rate" | "pitch_rate" | "yaw_rate"
+    ) || name
+        .strip_prefix("control_")
+        .is_some_and(|rest| !rest.is_empty())
+}
+
 impl VlmDiscipline {
     /// The selective request after applying the `analysis_*` options present
     /// in `options`, or `None` when none is. Absent ones keep their value.
@@ -2361,7 +2447,11 @@ impl VlmDiscipline {
             })?;
             selection.gradients.clear();
             for (name, inputs) in entries {
-                selective_name(name)?;
+                // With `trim`, a solved state is an output too. Whether the
+                // name is one is known at setup, where it is checked.
+                if !trim_state_name(name) {
+                    selective_name(name)?;
+                }
                 for input in option_tokens(inputs, "analysis_gradients")? {
                     selection.gradients.push((name.clone(), input));
                 }

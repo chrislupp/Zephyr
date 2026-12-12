@@ -184,6 +184,13 @@ impl Analysis {
         *self = Self::from_mesh(input);
         self.settings = settings;
     }
+    /// The direct mesh this analysis was built from, if it was built from one.
+    pub(crate) fn mesh_input(&self) -> Option<&MeshInput> {
+        match &self.source {
+            Source::Mesh(input) => Some(input),
+            Source::Aircraft(_) => None,
+        }
+    }
     /// Aircraft counterpart of [`Self::set_mesh`].
     pub fn set_aircraft(&mut self, aircraft: &Aircraft) {
         let settings = self.settings;

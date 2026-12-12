@@ -243,6 +243,34 @@ differentiated.
 `compute_partials_adjoint` computes the same thing with transpose solves, which
 is the cheaper direction when there are many inputs and few functions.
 
+### Trim on one semispan
+
+A symmetric aircraft in symmetric flight can be trimmed on half its panels.
+`MeshTrimSolver::solve_selective` runs the same Newton iteration on the
+selective `Analysis`, and in `SolverMode::HalfWing` on one semispan:
+
+```rust
+use zephyr_vlm::analysis::{Analysis, SolverMode};
+
+let mut solution = MeshTrimSolver.solve_selective(
+    Analysis::from_mesh(&mesh),
+    SolverMode::HalfWing,
+    &condition,
+    &problem,
+    &targets,
+    &external,
+)?;
+let partials = solution.compute_partials(&[AeroQuantity::CD], true)?;
+```
+
+The states, values and sensitivities agree with the full trim. A half-wing trim
+is a longitudinal one: it solves for `alpha`, `pitch_rate` and symmetric
+controls, and balances `CL`, `CD`, `Cm`, `Fx`, `Fz` or `My`. A lateral state,
+an antisymmetric control or a lateral balance is refused with an error rather
+than answered with the symmetric part; use `SolverMode::Full` or `solve` for
+those. [Selective Analysis](./selective-analysis.md#trim-on-the-selective-path)
+covers the Philote options that select it.
+
 ### What this does not do
 
 The explicit mapping needs a nonsingular local trim Jacobian. Ineffective

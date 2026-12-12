@@ -24,7 +24,12 @@
 
 //! Analytical derivatives of the complete trimmed explicit mapping.
 
-use super::{AeroQuantity, MeshTrimSolution, linearize_aerodynamics};
+use super::evaluation::{linearize_selective, selective_inputs};
+use super::{
+    AeroLinearization, AeroQuantity, MeshTrimProblem, MeshTrimSolution, SelectiveTrimSolution,
+    linearize_aerodynamics,
+};
+use crate::analysis::Input;
 use crate::core::MatX;
 use crate::error::{Result, ZephyrError};
 use crate::geometry::MeshInput;
@@ -105,108 +110,177 @@ impl MeshTrimSolution {
             .copied()
             .chain(self.problem.balances.iter().map(|b| b.quantity))
             .collect();
-        let mut aero =
-            linearize_aerodynamics(mesh, &self.solver, &self.condition, &quantities, nodes)?;
-        let fz = self.problem.state_partials(&aero);
-        aero.partials.retain(|name, _| !self.problem.owns(name));
-        aero.partials.extend(blocks);
-        for balance in &self.problem.balances {
-            aero.partials
-                .insert(balance.target_input.clone(), MatX::zeros(12, 1));
-        }
-        if self
-            .problem
-            .balances
+        let aero = linearize_aerodynamics(mesh, &self.solver, &self.condition, &quantities, nodes)?;
+        trimmed_partials(
+            &self.problem,
+            &self.jacobian,
+            &self.factorization,
+            aero,
+            outputs,
+            adjoint,
+            blocks,
+        )
+    }
+}
+
+impl SelectiveTrimSolution {
+    /// Differentiate requested functions and all solved trim states, as
+    /// [`MeshTrimSolution::compute_partials`] does.
+    ///
+    /// The linearization comes from the selective analysis in the solution's
+    /// mode. In half-wing mode the blocks of antisymmetric inputs (`beta`,
+    /// `roll_rate`, `yaw_rate`, an antisymmetric control) are zero, which is
+    /// exact for the symmetric functions and the solved states.
+    pub fn compute_partials(
+        &mut self,
+        outputs: &[AeroQuantity],
+        nodes: bool,
+    ) -> Result<TrimPartials> {
+        self.compute_partials_with(outputs, nodes, &[])
+    }
+
+    /// [`Self::compute_partials`] with further inputs of the analysis, each
+    /// under the name its blocks are to carry: a control's gain or hinge line.
+    pub fn compute_partials_with(
+        &mut self,
+        outputs: &[AeroQuantity],
+        nodes: bool,
+        extra: &[(String, Input)],
+    ) -> Result<TrimPartials> {
+        let quantities: Vec<_> = outputs
             .iter()
-            .any(|b| b.quantity.load_index().is_some())
-        {
-            for q in &AeroQuantity::ALL[6..] {
-                aero.partials
-                    .insert(format!("external_{}", q.name()), MatX::zeros(12, 1));
+            .copied()
+            .chain(self.problem.balances.iter().map(|b| b.quantity))
+            .collect();
+        let mut inputs = selective_inputs(&self.mesh, nodes);
+        inputs.extend(extra.iter().cloned());
+        let aero = linearize_selective(
+            &mut self.analysis,
+            self.mode,
+            &self.mesh,
+            &self.condition,
+            &quantities,
+            &inputs,
+        )?;
+        trimmed_partials(
+            &self.problem,
+            &self.jacobian,
+            &self.factorization,
+            aero,
+            outputs,
+            outputs.len() <= self.problem.variables.len(),
+            BTreeMap::new(),
+        )
+    }
+}
+
+/// The trimmed totals of `outputs` and of every solved state, from a
+/// linearization at the converged condition and the factorized residual
+/// Jacobian.
+fn trimmed_partials(
+    problem: &MeshTrimProblem,
+    jacobian: &MatX,
+    factorization: &nalgebra::linalg::LU<f64, nalgebra::Dyn, nalgebra::Dyn>,
+    mut aero: AeroLinearization,
+    outputs: &[AeroQuantity],
+    adjoint: bool,
+    blocks: BTreeMap<String, MatX>,
+) -> Result<TrimPartials> {
+    let fz = problem.state_partials(&aero);
+    aero.partials.retain(|name, _| !problem.owns(name));
+    aero.partials.extend(blocks);
+    for balance in &problem.balances {
+        aero.partials
+            .insert(balance.target_input.clone(), MatX::zeros(12, 1));
+    }
+    if problem
+        .balances
+        .iter()
+        .any(|b| b.quantity.load_index().is_some())
+    {
+        for q in &AeroQuantity::ALL[6..] {
+            aero.partials
+                .insert(format!("external_{}", q.name()), MatX::zeros(12, 1));
+        }
+    }
+    let mut result = BTreeMap::new();
+    let lambdas = if adjoint {
+        let rhs = MatX::from_fn(problem.variables.len(), outputs.len(), |r, c| {
+            fz[(outputs[c] as usize, r)]
+        });
+        Some(
+            jacobian
+                .transpose()
+                .lu()
+                .solve(&rhs)
+                .ok_or_else(|| ZephyrError::TrimFailed("singular trim adjoint".into()))?,
+        )
+    } else {
+        None
+    };
+    // The small state solve is shared across every output in each input block.
+    for (name, fp) in aero.partials {
+        let mut rp = MatX::from_fn(problem.balances.len(), fp.ncols(), |r, c| {
+            fp[(problem.balances[r].quantity as usize, c)] / problem.balances[r].scale
+        });
+        for (row, balance) in problem.balances.iter().enumerate() {
+            if name == balance.target_input {
+                rp[(row, 0)] -= 1.0 / balance.scale;
+            }
+            if balance.quantity.load_index().is_some()
+                && name == format!("external_{}", balance.quantity.name())
+            {
+                rp[(row, 0)] += 1.0 / balance.scale;
             }
         }
-        let mut result = BTreeMap::new();
-        let lambdas = if adjoint {
-            let rhs = MatX::from_fn(self.problem.variables.len(), outputs.len(), |r, c| {
-                fz[(outputs[c] as usize, r)]
-            });
-            Some(
-                self.jacobian
-                    .transpose()
-                    .lu()
-                    .solve(&rhs)
-                    .ok_or_else(|| ZephyrError::TrimFailed("singular trim adjoint".into()))?,
-            )
-        } else {
-            None
-        };
-        // The small state solve is shared across every output in each input block.
-        for (name, fp) in aero.partials {
-            let mut rp = MatX::from_fn(self.problem.balances.len(), fp.ncols(), |r, c| {
-                fp[(self.problem.balances[r].quantity as usize, c)] / self.problem.balances[r].scale
-            });
-            for (row, balance) in self.problem.balances.iter().enumerate() {
-                if name == balance.target_input {
-                    rp[(row, 0)] -= 1.0 / balance.scale;
-                }
-                if balance.quantity.load_index().is_some()
-                    && name == format!("external_{}", balance.quantity.name())
-                {
-                    rp[(row, 0)] += 1.0 / balance.scale;
-                }
-            }
-            let zp = self
-                .factorization
-                .solve(&(-&rp))
-                .ok_or_else(|| ZephyrError::TrimFailed("singular sensitivity system".into()))?;
-            let total = &fp + &fz * &zp;
-            for (out_col, output) in outputs.iter().enumerate() {
+        let zp = factorization
+            .solve(&(-&rp))
+            .ok_or_else(|| ZephyrError::TrimFailed("singular sensitivity system".into()))?;
+        let total = &fp + &fz * &zp;
+        for (out_col, output) in outputs.iter().enumerate() {
+            result.insert(
+                (output.name().into(), name.clone()),
+                (0..total.ncols())
+                    .map(|c| {
+                        if let Some(lambda) = &lambdas {
+                            fp[(*output as usize, c)] - lambda.column(out_col).dot(&rp.column(c))
+                        } else {
+                            total[(*output as usize, c)]
+                        }
+                    })
+                    .collect(),
+            );
+        }
+        for (row, variable) in problem.variables.iter().enumerate() {
+            result.insert(
+                (variable.name.clone(), name.clone()),
+                (0..zp.ncols()).map(|c| zp[(row, c)]).collect(),
+            );
+        }
+        if let Some(mixer) = &problem.mixer {
+            for (row, surface) in mixer.surfaces.iter().enumerate() {
                 result.insert(
-                    (output.name().into(), name.clone()),
-                    (0..total.ncols())
+                    (format!("control_{surface}"), name.clone()),
+                    (0..zp.ncols())
                         .map(|c| {
-                            if let Some(lambda) = &lambdas {
-                                fp[(*output as usize, c)]
-                                    - lambda.column(out_col).dot(&rp.column(c))
-                            } else {
-                                total[(*output as usize, c)]
-                            }
+                            mixer
+                                .commands
+                                .iter()
+                                .enumerate()
+                                .map(|(col, command)| {
+                                    let state = problem
+                                        .variables
+                                        .iter()
+                                        .position(|v| v.name == *command)
+                                        .expect("validated command");
+                                    mixer.matrix[row][col] * zp[(state, c)]
+                                })
+                                .sum()
                         })
                         .collect(),
                 );
             }
-            for (row, variable) in self.problem.variables.iter().enumerate() {
-                result.insert(
-                    (variable.name.clone(), name.clone()),
-                    (0..zp.ncols()).map(|c| zp[(row, c)]).collect(),
-                );
-            }
-            if let Some(mixer) = &self.problem.mixer {
-                for (row, surface) in mixer.surfaces.iter().enumerate() {
-                    result.insert(
-                        (format!("control_{surface}"), name.clone()),
-                        (0..zp.ncols())
-                            .map(|c| {
-                                mixer
-                                    .commands
-                                    .iter()
-                                    .enumerate()
-                                    .map(|(col, command)| {
-                                        let state = self
-                                            .problem
-                                            .variables
-                                            .iter()
-                                            .position(|v| v.name == *command)
-                                            .expect("validated command");
-                                        mixer.matrix[row][col] * zp[(state, c)]
-                                    })
-                                    .sum()
-                            })
-                            .collect(),
-                    );
-                }
-            }
         }
-        Ok(result)
     }
+    Ok(result)
 }

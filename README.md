@@ -374,6 +374,8 @@ force calculations, Trefftz interactions, detailed arrays, and derivative stages
 are skipped. An optional `SolverMode::HalfWing` solves only the original half's
 unknowns while accounting for reflected influences. Full geometry is the default;
 existing APIs keep their current behavior.
+`MeshTrimSolver::solve_selective` trims on the same analysis, so a longitudinal
+trim of a symmetric aircraft can run on one semispan as well.
 
 See [the selective analysis guide](docs/docs/guide/selective-analysis.md) for the request API,
 symmetry restrictions, reference conventions, caching, and Philote options. Run

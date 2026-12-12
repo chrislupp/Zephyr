@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Trim runs in half-wing mode. `MeshTrimSolver::solve_selective` converges
+  the same Newton iteration on the selective `Analysis` in a `SolverMode`, so
+  `SolverMode::HalfWing` trims a symmetric aircraft on one semispan, and
+  returns a `SelectiveTrimSolution` whose `compute_partials` gives the same
+  trimmed totals as `MeshTrimSolution`. A half-wing trim solves for `alpha`,
+  `pitch_rate` and symmetric controls and balances `CL`, `CD`, `Cm`, `Fx`,
+  `Fz` or `My`; a lateral state, an antisymmetric control or a lateral
+  balance is an `InvalidTrim` error.
+- The VLM Philote discipline's `trim` option combines with the `analysis_*`
+  options, which setup used to refuse. The trim then runs on the selective
+  analysis, on one semispan with `analysis_mode` `half_wing`. The solved
+  states are outputs beside the selected ones, `analysis_gradients` may name
+  a solved state as an output and a balance target or external load as an
+  input, and each declared partial is a total through the trim.
+  `panel_outputs`, hinge moments and control-geometry inputs work there too.
 - `Analysis` differentiates with respect to mesh nodes and section variables
   with controls deflected, in full and half-wing mode. The request was
   previously rejected whenever the flight condition listed a control, even at

@@ -226,14 +226,12 @@ only selected partial pairs. Because Philote partials refer to registered output
 variables, outputs named by `analysis_gradients` are also registered and returned
 by the discipline's `compute`; the core Rust API allows gradient-only results.
 
-The analysis options cannot be combined with the discipline's `trim`, `outputs`,
+The analysis options cannot be combined with the discipline's `outputs`,
 `fixed_inputs`, `declared_partials`, `strip_loads`, `stability_outputs` or
 `dynamic_modes` options, or with image planes; setup rejects that combination.
 `panel_outputs` does combine with them: the panel arrays come from the
-selective solve, and in half-wing mode they describe the whole lattice. For
-named partial pairs together with trim, use `declared_partials` on the ordinary
-path; for the half-size factorization together with trim, `mirror_reuse` and
-`symmetric_factorization`.
+selective solve, and in half-wing mode they describe the whole lattice. `trim`
+combines with them too, as [described below](#trim-on-the-selective-path).
 Without analysis options, the discipline keeps its ordinary full-partials
 behavior, including those options. The induced and far-field outputs are not
 exclusive to this interface: the ordinary `outputs` option accepts
@@ -248,6 +246,90 @@ The boolean `mirror_reuse` and `symmetric_factorization` options (both default
 settings to the discipline's ordinary and trim solves. They may be combined with
 the analysis options and with every other option; changing either discards the
 cached `Analysis`. In `half_wing` mode they have no effect, bit for bit.
+
+### Trim on the selective path
+
+Add the discipline's `trim` option to the analysis options and the trim runs on
+the selective analysis in the selected mode. With `analysis_mode` `half_wing`
+every Newton iteration, every output and every derivative is taken on one
+semispan:
+
+```json
+{
+  "num_surfaces": 2,
+  "surface_names": ["Wing", "Tail"],
+  "surface_nx": [2, 2],
+  "surface_ny": [3, 3],
+  "surface_y_duplicated": [true, true],
+  "controls": [
+    {"surface": "Tail", "name": "elevator", "span_start": 0,
+     "span_end": 3, "hinge": 1.2}
+  ],
+  "analysis_mode": "half_wing",
+  "analysis_outputs": ["CD", "CDi", "e"],
+  "analysis_gradients": {
+    "CDi": ["Wing", "Tail", "trim_target_Fz"],
+    "alpha": ["Wing", "dynamic_pressure"],
+    "control_elevator": ["trim_target_My"]
+  },
+  "trim": {
+    "enabled": true,
+    "variables": ["alpha", "control_elevator"],
+    "balances": [
+      {"quantity": "Fz", "scale": 1000.0},
+      {"quantity": "My", "scale": 1000.0}
+    ]
+  }
+}
+```
+
+The solved states (`alpha` and `control_elevator` here, and the surfaces a
+mixer drives) are outputs beside the selected ones, and stop being inputs, as
+on the ordinary path. `analysis_gradients` may name a solved state as an
+output, and a balance target or an `external_<load>` as an input. Every declared
+partial is a total through the converged trim: the direct partial plus the
+output's sensitivity to each solved state times that state's trim response.
+Naming a solved state as an *input* is refused, because it is no longer one.
+
+A half-wing trim holds only the symmetric solution, so it is restricted
+further, and setup says so rather than returning the symmetric part:
+
+- it solves only for `alpha`, `pitch_rate` and controls whose `duplicate_sign`
+  is `+1`, directly or through a mixer;
+- it balances only `CL`, `CD`, `Cm`, `Fx`, `Fz` and `My`, the quantities that
+  are not identically zero there;
+- `analysis_gradients` cannot name `beta`, `roll_rate`, `yaw_rate` or an
+  antisymmetric control as an input;
+- `beta`, `roll_rate`, `yaw_rate` and every antisymmetric control must be
+  supplied as zero, as for any half-wing solve.
+
+A lateral trim (sideslip against a side-force target, an aileron against a
+rolling moment) needs `analysis_mode` `full`, which takes the same options
+without those restrictions, or the ordinary path. The results agree with the
+ordinary trim to the solver tolerance; what the selective path changes is the
+size of the system and the work spent on outputs and partials nobody named.
+
+In Rust the same trim is `MeshTrimSolver::solve_selective`, which takes an
+`Analysis` built from the mesh and a `SolverMode`:
+
+```rust
+use zephyr_vlm::analysis::{Analysis, SolverMode};
+use zephyr_vlm::trim::{AeroQuantity, MeshTrimSolver};
+
+let mut solution = MeshTrimSolver.solve_selective(
+    Analysis::from_mesh(&mesh),
+    SolverMode::HalfWing,
+    &condition,
+    &problem,
+    &targets,
+    &external,
+)?;
+let partials = solution.compute_partials(&[AeroQuantity::CD], true)?;
+```
+
+The returned `SelectiveTrimSolution` carries the `Analysis`, already solved at
+the trimmed condition, so a further `evaluate` there in the same mode reuses
+the solve. [MeshTrimSolver](../api/mesh-trim-solver.md) lists its fields.
 
 ## Validation
 

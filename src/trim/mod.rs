@@ -37,7 +37,9 @@ pub use constraints::{
 #[cfg(feature = "philote")]
 pub(crate) use evaluation::dimensional_rows;
 pub use evaluation::{AeroLinearization, AeroQuantity, aerodynamic_values, linearize_aerodynamics};
-pub use mesh_solver::{MeshTrimSolution, MeshTrimSolver, TrimDiagnostics};
+#[cfg(feature = "philote")]
+pub(crate) use mesh_solver::validate_half;
+pub use mesh_solver::{MeshTrimSolution, MeshTrimSolver, SelectiveTrimSolution, TrimDiagnostics};
 pub use problem::{ControlMixer, MeshTrimOptions, MeshTrimProblem, TrimBalance, TrimVariable};
 pub use sensitivity::TrimPartials;
 pub use solver::{TrimOptions, TrimResult, TrimSolver, TrimStatus};

@@ -913,15 +913,8 @@ fn vlm_rejects_unknown_output_and_fixed_input_names() {
 
 #[test]
 fn selective_analysis_rejects_options_it_would_otherwise_ignore() {
-    let trim = serde_json::json!({
-        "enabled": true, "variables": ["alpha"],
-        "balances": [{"quantity": "Fz", "scale": 1000.0}]
-    });
-    let conflicting: [(&str, serde_json::Value); 3] = [
-        ("fixed_inputs", "mach".into()),
-        ("outputs", "CL,CD".into()),
-        ("trim", trim),
-    ];
+    let conflicting: [(&str, serde_json::Value); 2] =
+        [("fixed_inputs", "mach".into()), ("outputs", "CL,CD".into())];
     for (name, value) in conflicting {
         let mut discipline = VlmDiscipline::default();
         discipline.initialize().unwrap();
@@ -943,6 +936,37 @@ fn selective_analysis_rejects_options_it_would_otherwise_ignore() {
             "{name}: {error}"
         );
     }
+
+    // Trim is not among them: it runs on the selective analysis, and its
+    // solved state joins the selected output.
+    let mut discipline = VlmDiscipline::default();
+    discipline.initialize().unwrap();
+    discipline
+        .set_options(&options(&[
+            ("surface_names", serde_json::json!(["Wing"])),
+            ("surface_nx", serde_json::json!([2])),
+            ("surface_ny", serde_json::json!([3])),
+            ("surface_y_duplicated", serde_json::json!([true])),
+            ("analysis_outputs", serde_json::json!(["CL"])),
+            (
+                "trim",
+                serde_json::json!({
+                    "enabled": true, "variables": ["alpha"],
+                    "balances": [{"quantity": "Fz", "scale": 1000.0}]
+                }),
+            ),
+        ]))
+        .unwrap();
+    discipline.setup().unwrap();
+    let outputs: Vec<String> = discipline
+        .get_variable_definitions()
+        .unwrap()
+        .into_iter()
+        .filter(|v| v.r#type == philote_mdo::philote_info::VariableType::KOutput as i32)
+        .map(|v| v.name)
+        .collect();
+    assert_eq!(outputs.len(), 2);
+    assert!(outputs.contains(&"CL".to_owned()) && outputs.contains(&"alpha".to_owned()));
 }
 
 #[tokio::test]
