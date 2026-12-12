@@ -170,6 +170,13 @@ multiplication for you and reports mathematical right-hand moments in body
 axes, without the conventional `Cl`/`Cn` sign flips. External loads supplied to
 the trim solver must match that convention and reference point.
 
+## Hinge moments
+
+`AerodynamicResults` carries no hinge moments. They are an output of the
+selective analysis, `analysis::Output::HingeMoment`, one coefficient of
+$q\,S\,c$ per control command, with derivatives. See
+[Control Surfaces](./control-surfaces.md#hinge-moments).
+
 ## Lower-level access
 
 `ForceCalculator::trefftz_plane` runs the far-field integration alone and
@@ -177,3 +184,19 @@ returns `(lift, side, induced_drag, efficiency)`, which is useful when the
 near-field pass is not wanted. For distributed loads differentiated against an
 arbitrary functional — the aeroelastic case — see
 [Coupled Interfaces](./coupled-interfaces.md).
+
+## Through Philote
+
+The VLM discipline returns these loads as named outputs, each with analytical
+partials unless noted:
+
+| Loads | Discipline option and names |
+| --- | --- |
+| The six coefficients | `outputs`: `CL`, `CD`, `CY`, `Cl`, `Cm`, `Cn` |
+| Dimensional resultants | `outputs`: `Fx`, `Fy`, `Fz`, `Mx`, `My`, `Mz` |
+| Near-field induced, viscous and far-field values | `outputs`: `CDi_near`, `CDv`, `CL_far`, `CY_far`, `CDi`, `e` |
+| Hinge moments | `outputs`: `Ch_<control>`, `hinge_moment_<control>` |
+| Force and quarter-chord moment of every strip | `strip_loads`: `<surface>_strip_force`, `<surface>_strip_moment` |
+| Span loading, panel circulation, induced velocity and per-surface coefficients | `panel_outputs`, without partials |
+
+[MDO Integration](./mdo-integration.md) describes each.

@@ -287,8 +287,9 @@ struct ControlGeometryInput {
 /// additionally makes each declared control's own definition an input:
 /// `<surface>_<control>_hinge`, its hinge line as `ny + 1` chordwise node
 /// positions, and `<surface>_<control>_gain`. Both have analytical partials
-/// on every path; the hinge derivative is one-sided where a hinge sits exactly
-/// on a node row.
+/// on every path; where a hinge sits exactly on a node row the hinge
+/// derivative is one-sided, for the hinge moving aft on a trailing-edge
+/// control and forward on a leading-edge one.
 ///
 /// `trim` optionally configures an internal square root solve. Selected operating
 /// variables (`alpha`, `beta`, the normalized `roll_rate`, `pitch_rate` and

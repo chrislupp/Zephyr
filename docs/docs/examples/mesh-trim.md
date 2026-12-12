@@ -313,6 +313,25 @@ discipline then neither declares nor computes their partials. In Rust, pass
 `compute_partials_adjoint` computes the same thing with transpose solves — the
 cheaper direction when there are many inputs and few functions.
 
+## Variations
+
+- **A trimmed induced drag**: add `CDi` or `e` to `outputs`. The far-field
+  values are evaluated on the trimmed state and their partials carry the trim
+  response, so a trimmed Trefftz-plane drag can be an objective.
+- **A rate as the unknown**: `roll_rate`, `pitch_rate` and `yaw_rate` are trim
+  variables like the angles. A `roll_rate` variable against a `Cl` balance
+  finds the steady roll rate an aileron deflection produces.
+- **Hinge moments and strip loads at trim**: `Ch_elevator` in `outputs` is the
+  elevator's hinge moment at the trimmed deflection, and
+  `"strip_loads": True` adds the trimmed strip forces and moments. Both have
+  partials through the trim.
+- **Half the unknowns**: this case is symmetric, so it can be trimmed on one
+  semispan. Replace `outputs` with `analysis_outputs` and `analysis_gradients`,
+  set `"analysis_mode": "half_wing"`, and the Newton iteration runs on the
+  half-size system. In Rust that is `MeshTrimSolver::solve_selective` with
+  `SolverMode::HalfWing`. See
+  [Trim](../guide/trim.md#trim-on-one-semispan).
+
 ## Next
 
 - [Trim](../guide/trim.md) for control mixers, the numerics, and what makes the

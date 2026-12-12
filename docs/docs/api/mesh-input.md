@@ -103,9 +103,11 @@ let flap = MeshControlSurface::trailing_edge("flap", 1..6, vec![3.0; 7]);
 | `gain` | rotation per radian, right-hand rule about the hinge from station `j` to `j + 1` |
 | `duplicate_sign` | `+1` symmetric, `-1` antisymmetric on the mirrored copy |
 
-Mesh derivatives hold the material hinge coordinates and the active span
-interval fixed; there are no derivatives with respect to them. Partial coverage
-uses the mean overlap at the panel's two span stations.
+Mesh-node derivatives hold the material hinge coordinates and the active span
+interval fixed. The hinge line and the gain are differentiable on their own,
+through `analysis::Input::ControlHinge` and `Input::ControlGain`; the span
+interval is not. Partial coverage uses the mean overlap at the panel's two span
+stations.
 
 See [Control Surfaces](../guide/control-surfaces.md) for the deflected-or-deformed
 rule, which is the one that produces wrong answers quietly if you get it

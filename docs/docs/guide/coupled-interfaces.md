@@ -183,6 +183,7 @@ through the native API.
 ## Example
 
 `cargo run --example control_surfaces` builds a deformed mesh with a flap,
-reports coefficients and control gradients, and then takes a strip-load adjoint
-against a summed-force functional. See
+reports coefficients, control gradients and the flap's hinge moment, and then
+takes a strip-load adjoint against a summed-force functional.
+`examples/control_surfaces.py` solves the same case through the discipline. See
 [Control Surfaces (example)](../examples/control-surfaces.md).

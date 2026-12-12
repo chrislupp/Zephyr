@@ -100,7 +100,7 @@ appears in the flight condition's deflection list:
 | `gain` | linkage gain; unity when unconfigured |
 | `coefficients` | coefficient derivatives per radian |
 | `body_force` | body-axis force derivative |
-| `hinge_moment` | **not computed**; always zero |
+| `hinge_moment` | **not computed** here; always zero. Use `analysis::Output::HingeMoment`, described in [Control Surfaces](./control-surfaces.md#hinge-moments) |
 
 Each command's derivative comes from an analytical circulation derivative
 (`VortexLatticeSolver::control_circulation_derivative`) through the same force
@@ -130,5 +130,17 @@ flight-condition inputs `StabilityDerivatives` reports. It also respects an
 before you do that — in particular the note on how the rate derivatives are
 scaled into the dimensional system.
 
-The runnable example is `cargo run --example stability_analysis`; see
+## Through Philote
+
+The VLM discipline's `stability_outputs` option returns this same report from a
+Python or OpenMDAO model: one array of six per angle, rate and control, plus
+`neutral_point_x` and `static_margin`, at the evaluated condition or, with trim
+configured, at the trimmed one. The names are listed in
+[MDO Integration](./mdo-integration.md#stability-derivatives-and-dynamic-modes).
+The arrays are outputs without partials. Where a gradient-based driver consumes
+a stability derivative, take the discipline's own partial instead, which is the
+exact derivative of the coefficient it returns.
+
+The runnable example is `cargo run --example stability_analysis`, with
+`examples/stability_analysis.py` as its Python counterpart; see
 [Stability Modes](../examples/stability-modes.md).

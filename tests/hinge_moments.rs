@@ -533,6 +533,75 @@ fn every_output_has_exact_derivatives_with_respect_to_control_gains_and_hinge_li
     }
 }
 
+/// A hinge on a node row is where a panel's coverage has a corner, and it is
+/// also the usual place for one. The derivative there is one-sided, toward
+/// the panels the control deflects: the hinge moving aft for a trailing-edge
+/// control and forward for a leading-edge one.
+#[test]
+fn a_hinge_on_a_node_row_has_the_one_sided_derivative_toward_the_deflecting_side() {
+    let mut m = mesh();
+    // The flap's hinge on node row 2 and the slat's on node row 1, at every
+    // station, and the aileron's on a row at one station only.
+    m.surfaces[0].controls[0].hinge = vec![2.0; NY + 1];
+    m.surfaces[0].controls[1].hinge[3] = 2.0;
+    m.surfaces[0].controls[2].hinge = vec![1.0; NY + 1];
+    let all = [
+        Output::Lift,
+        Output::Drag,
+        Output::Pitch,
+        Output::Roll,
+        Output::FarFieldInducedDrag,
+        Output::HingeMoment(AILERON),
+        Output::HingeMoment(FLAP),
+        Output::HingeMoment(SLAT),
+    ];
+    let step = 1e-5;
+    for (mode, c) in [
+        (SolverMode::Full, lateral()),
+        (SolverMode::HalfWing, symmetric()),
+    ] {
+        for (control, toward) in [(0, 1.0), (1, 1.0), (2, -1.0)] {
+            let request = AnalysisRequest {
+                mode,
+                gradients: all
+                    .iter()
+                    .map(|output| GradientRequest {
+                        output: *output,
+                        input: Input::ControlHinge {
+                            surface: 0,
+                            control,
+                        },
+                    })
+                    .collect(),
+                ..AnalysisRequest::default()
+            };
+            let result = Analysis::from_mesh(&m).evaluate(&c, &request).unwrap();
+            let base = outputs(&m, &c, mode, &all);
+            let span = m.surfaces[0].controls[control].span.clone();
+            for j in span.start..=span.end {
+                let stepped = |count: f64| {
+                    let mut moved = m.clone();
+                    moved.surfaces[0].controls[control].hinge[j] += toward * count * step;
+                    outputs(&moved, &c, mode, &all)
+                };
+                let (one, two) = (stepped(1.0), stepped(2.0));
+                for (k, output) in all.iter().enumerate() {
+                    // Second-order one-sided difference, on the side named.
+                    let fd = toward * (-3.0 * base[k] + 4.0 * one[k] - two[k]) / (2.0 * step);
+                    let GradientValue::Values(analytic) = &result.gradients[k].value else {
+                        panic!("expected one value per hinge station")
+                    };
+                    assert!(
+                        (fd - analytic[j]).abs() < 2e-8 + 2e-6 * fd.abs(),
+                        "{mode:?} {output:?} / hinge {control}[{j}]: analytic {}, fd {fd}",
+                        analytic[j]
+                    );
+                }
+            }
+        }
+    }
+}
+
 #[test]
 fn control_geometry_derivatives_need_a_mesh_control_with_a_gain() {
     let mut m = mesh();

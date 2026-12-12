@@ -26,7 +26,8 @@
 Controls are declared as a discipline option and deflected through a
 `control_<name>` input in radians. The discipline's partials then include the
 control derivative and the derivative of every output with respect to every
-mesh-node coordinate, the dimensional vertical force Fz among them. Start a
+mesh-node coordinate, the dimensional vertical force Fz among them. The flap's
+hinge moment is one more output, `Ch_flap`, with the same partials. Start a
 fresh VLM discipline server, then run this script:
 
     cargo run --release --features philote --example philote_vlm_server
@@ -68,8 +69,9 @@ def main():
             "surface_nx": str(NX),
             "surface_ny": str(NY),
             "surface_y_duplicated": "true",
-            # Two coefficients and the dimensional vertical force.
-            "outputs": "CL,CD,Fz",
+            # Two coefficients, the dimensional vertical force and the flap's
+            # hinge-moment coefficient.
+            "outputs": "CL,CD,Fz,Ch_flap",
             # Strips 1 to 5, hinged three chordwise panels back: the aft quarter.
             "controls": [
                 {
@@ -109,6 +111,12 @@ def main():
     d = vlm.run_compute_partials(inputs)
     print(f"CL = {out['CL'].item():.6f}, CD = {out['CD'].item():.6f}")
     print(f"dCL/dflap = {d['CL', 'control_flap'].item():.6f} per radian")
+
+    # The hinge moment is the load on the flap about its hinge line, as a
+    # coefficient of q S c. It is negative: the air resists the deflection.
+    print(f"Ch = {out['Ch_flap'].item():.6f}")
+    print(f"dCh/dflap = {d['Ch_flap', 'control_flap'].item():.6f} per radian")
+    print(f"dCh/dalpha = {d['Ch_flap', 'alpha'].item():.6f} per radian")
 
     # Fz is the summed body-z force on the panels, at unit dynamic pressure
     # here. Its node partials come from one adjoint solve for all 35 nodes.

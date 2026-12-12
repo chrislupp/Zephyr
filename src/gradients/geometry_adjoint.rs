@@ -929,8 +929,10 @@ pub(crate) fn scatter_mesh_node_cotangents(
 /// The hinge places the axis and the hinge point through the same two-node
 /// blend [`scatter_mesh_node_cotangents`] uses, and sets each panel's share of
 /// the rotation through its coverage; the gain scales that share. Coverage is
-/// piecewise linear in the hinge coordinate, so the result is the derivative
-/// on the side the coordinate currently sits.
+/// piecewise linear in the hinge coordinate, with a corner where a hinge
+/// station sits exactly on a node row. There the result is the one-sided
+/// derivative toward the panels the control deflects: for the hinge moving
+/// aft on a trailing-edge control, and forward on a leading-edge one.
 pub(crate) fn scatter_mesh_control_cotangents(
     input: &MeshInput,
     lattice: &VortexLattice,
@@ -973,11 +975,20 @@ pub(crate) fn scatter_mesh_control_cotangents(
         None
     };
     let node = |i: usize, j: usize| *surface.node(i, j).expect("validated mesh index");
-    // The node-row segment a hinge station slides along.
-    let slide = |j: usize| {
-        let row = (control.hinge[j].floor() as usize).min(surface.nx - 1);
-        node(row + 1, j) - node(row, j)
+    // The chordwise panel a hinge station sits in. On a node row it is the
+    // panel on the deflecting side, the only one of the two whose rotation
+    // the lattice holds: its coverage is what a step to that side changes.
+    let row = |j: usize| {
+        let hinge = control.hinge[j];
+        let row = if control.leading_edge {
+            (hinge.ceil() as usize).saturating_sub(1)
+        } else {
+            hinge.floor() as usize
+        };
+        row.min(surface.nx - 1)
     };
+    // The node-row segment a hinge station slides along.
+    let slide = |j: usize| node(row(j) + 1, j) - node(row(j), j);
     let mut by_gain = 0.0;
     let mut by_hinge = vec![0.0; surface.ny + 1];
     for strip_offset in control.span.clone() {
@@ -1006,8 +1017,7 @@ pub(crate) fn scatter_mesh_control_cotangents(
             let axis = normalized_direction(&control.hinge_vector(surface, strip_offset), &axis);
             for (j, sign) in [(strip_offset, -1.0), (strip_offset + 1, 1.0)] {
                 by_hinge[j] += (sign * axis + 0.5 * point).dot(&slide(j));
-                let covered = chord_offset as Scalar + 1.0 - control.hinge[j];
-                if covered > 0.0 && covered < 1.0 {
+                if chord_offset == row(j) {
                     let direction = if control.leading_edge { 1.0 } else { -1.0 };
                     by_hinge[j] += gain * control.gain * 0.5 * direction;
                 }

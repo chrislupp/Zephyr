@@ -9,8 +9,9 @@ import { ControlMeshFigure, ControlLoadingFigure, ControlAdjointFigure } from "@
 
 # Control Surfaces
 
-A flap on an externally deformed mesh, with the control derivative and the
-derivative of the wing's vertical force with respect to every mesh node. This is
+A flap on an externally deformed mesh, with the control derivative, the flap's
+hinge moment, and the derivative of the wing's vertical force with respect to
+every mesh node. This is
 the coupled-simulation shape of the problem: a mesh comes in from somewhere
 else, a command is applied as a boundary condition, and derivatives come back
 for a functional of the loads.
@@ -79,8 +80,9 @@ def main():
             "surface_nx": str(NX),
             "surface_ny": str(NY),
             "surface_y_duplicated": "true",
-            # Two coefficients and the dimensional vertical force.
-            "outputs": "CL,CD,Fz",
+            # Two coefficients, the dimensional vertical force and the flap's
+            # hinge-moment coefficient.
+            "outputs": "CL,CD,Fz,Ch_flap",
             # Strips 1 to 5, hinged three chordwise panels back: the aft quarter.
             "controls": [
                 {
@@ -121,6 +123,12 @@ def main():
     print(f"CL = {out['CL'].item():.6f}, CD = {out['CD'].item():.6f}")
     print(f"dCL/dflap = {d['CL', 'control_flap'].item():.6f} per radian")
 
+    # The hinge moment is the load on the flap about its hinge line, as a
+    # coefficient of q S c. It is negative: the air resists the deflection.
+    print(f"Ch = {out['Ch_flap'].item():.6f}")
+    print(f"dCh/dflap = {d['Ch_flap', 'control_flap'].item():.6f} per radian")
+    print(f"dCh/dalpha = {d['Ch_flap', 'alpha'].item():.6f} per radian")
+
     # Fz is the summed body-z force on the panels, at unit dynamic pressure
     # here. Its node partials come from one adjoint solve for all 35 nodes.
     print(f"dFz/dflap = {d['Fz', 'control_flap'].item():.6f} N per radian")
@@ -138,6 +146,9 @@ It prints:
 ```text
 CL = 0.424965, CD = 0.009355
 dCL/dflap = 2.042258 per radian
+Ch = -0.005137
+dCh/dflap = -0.049003 per radian
+dCh/dalpha = -0.015416 per radian
 dFz/dflap = 12.264608 N per radian
 Mesh gradient has 35 input nodes
 dFz/dz at the trailing-edge tip = -3.693287 N per metre
@@ -148,6 +159,9 @@ dFz/dz at the trailing-edge tip = -3.693287 N per metre
 
 ```rust title="examples/control_surfaces.rs"
 use zephyr_vlm::aero::ForceCalculator;
+use zephyr_vlm::analysis::{
+    Analysis, AnalysisRequest, GradientRequest, GradientValue, Input, Output,
+};
 use zephyr_vlm::core::Vec3;
 use zephyr_vlm::geometry::{MeshControlSurface, MeshInput, SurfaceMesh};
 use zephyr_vlm::gradients::{GradientCalculator, StripLoadAdjoint, StripLoadCotangent};
@@ -203,6 +217,33 @@ fn main() -> zephyr_vlm::Result<()> {
             "dCL/d{} = {:.6} per radian",
             control.name, control.by_deflection.coefficients.lift
         );
+    }
+
+    // The flap's hinge moment, a coefficient of q S c, with two derivatives.
+    // Hinge moments are indexed by the control's place among the sorted names.
+    let mut analysis = Analysis::from_mesh(&mesh);
+    let flap = analysis
+        .control_names()
+        .iter()
+        .position(|name| name == "flap")
+        .map(Output::HingeMoment)
+        .expect("the mesh declares a flap");
+    let request = AnalysisRequest {
+        outputs: vec![flap],
+        gradients: [Input::Control("flap".into()), Input::Alpha]
+            .map(|input| GradientRequest {
+                output: flap,
+                input,
+            })
+            .to_vec(),
+        ..AnalysisRequest::default()
+    };
+    let result = analysis.evaluate(&condition, &request)?;
+    println!("Ch = {:.6}", result.outputs[&flap]);
+    for (name, gradient) in ["flap", "alpha"].iter().zip(&result.gradients) {
+        if let GradientValue::Scalar(value) = gradient.value {
+            println!("dCh/d{name} = {value:.6} per radian");
+        }
     }
 
     // An external coupled solver supplies arbitrary strip-force/moment seeds.
@@ -266,6 +307,25 @@ every declared control gets a `control_<name>` input and partials with respect t
 it. In Rust, `GradientCalculator::compute_control_gradients` returns the same
 derivative for every declared command. Nothing is finite differenced.
 
+## The hinge moment
+
+`Ch_flap` is the moment the air puts on the flap about its hinge line, as a
+coefficient of $q\,S\,c$. Naming it in `outputs` is all it takes; every
+declared control has a `Ch_<name>`, and a `hinge_moment_<name>` in N m. In Rust
+it is `Output::HingeMoment` of the selective `Analysis`, indexed by the
+control's place in `Analysis::control_names()`.
+
+The value is negative, $-0.0051$: with the flap down and the wing lifting, the
+load on the flap pushes it back up, against the positive command. Both printed
+derivatives are negative for the same reason. More flap and more angle of
+attack each load the flap further, $-0.049$ and $-0.015$ per radian.
+
+Those two numbers are what an actuator is sized with, and as partials they can
+be constrained in an optimization like any other output. The moment is summed
+over both halves of the mirrored wing, which is what the one command works
+against. [Control Surfaces](../guide/control-surfaces.md#hinge-moments) has the
+definition and the antisymmetric case.
+
 ## The vertical-force adjoint
 
 This is the part that matters for aeroelasticity. A structural adjoint does not
@@ -281,9 +341,13 @@ vertical force on the panels, $q\,S$ times the body-axis force coefficient, so
 coefficients'. `d["Fz", "Wing"]` is the derivative with respect to every node
 coordinate, from one adjoint solve. Figure 3 is its z component.
 
-The discipline offers the six total forces and moments, `Fx` to `Mz`. A
-functional of the individual strip loads — what a load-transfer operator
-produces — needs the Rust `StripLoadAdjoint`.
+The discipline offers the six total forces and moments, `Fx` to `Mz`. For the
+individual strip loads — what a load-transfer operator consumes — add
+`"strip_loads": True`. The outputs `Wing_strip_force` and `Wing_strip_moment`
+then hold each strip's force and its moment about the strip's quarter chord,
+with `Wing_mirror_strip_force` and `Wing_mirror_strip_moment` for the mirrored
+half, and each has partials with respect to the nodes, the flap and everything
+else. Summed over both halves, the z components of the strip forces are `Fz`.
 
 </TabItem>
 <TabItem value="rust" label="Rust">
@@ -333,6 +397,22 @@ commands.
 
 Both routes give the same numbers: 12.264608 for the flap, and node for node
 the values in Figure 3.
+
+## Variations
+
+- **The hinge line as a design variable**: add
+  `"control_geometry_inputs": True`. The flap's hinge line and gain become the
+  inputs `Wing_flap_hinge`, seven chordwise node positions, and
+  `Wing_flap_gain`, and every output gains partials with respect to them. Here
+  the hinge sits exactly on node row 3, where the response has a corner; the
+  partial is the one for the hinge moving aft. In Rust these are
+  `Input::ControlHinge` and `Input::ControlGain`.
+- **An aileron**: give the control `"duplicate_sign": -1`. Its command then
+  deflects the two halves in opposite directions, and `Cl` responds instead of
+  `CL`.
+- **Trim with the flap**: name `control_flap` among the variables of a `trim`
+  option, and the deflection becomes an output. See
+  [Mesh Trim](./mesh-trim.md).
 
 ## Restrictions
 

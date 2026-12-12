@@ -84,8 +84,9 @@ direct-mesh surface, `ControlGain { surface, control }` and
 `ControlGain` returns a scalar and needs a nonzero gain. `ControlHinge` returns
 `GradientValue::Values`, one entry per spanwise node of the hinge line. Moving
 a hinge across a panel changes the fraction of it that deflects, so that
-gradient is piecewise smooth, and one-sided where a hinge sits exactly on a
-node row.
+gradient is piecewise smooth. Where a hinge sits exactly on a node row it is
+the one-sided derivative toward the panels the control deflects: the hinge
+moving aft for a trailing-edge control, forward for a leading-edge one.
 
 Angles and controls are radians; section twist is degrees. `MeshNodes` and
 `Section` derivatives hold with controls deflected, and include the hinge axes

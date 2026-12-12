@@ -59,8 +59,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A mesh control's own definition is differentiable. `Input::ControlGain` and
   `Input::ControlHinge` are the gain and the hinge line of one control of a
   direct-mesh surface; the hinge gradient arrives as the new
-  `GradientValue::Values`, one entry per spanwise node, and is one-sided where
-  a hinge sits exactly on a node row. The discipline's
+  `GradientValue::Values`, one entry per spanwise node. Where a hinge sits
+  exactly on a node row it is the one-sided derivative toward the panels the
+  control deflects: the hinge moving aft for a trailing-edge control and
+  forward for a leading-edge one. The discipline's
   `control_geometry_inputs` option makes them the inputs
   `<surface>_<control>_gain` and `<surface>_<control>_hinge`, with analytical
   partials of every output on every path.
@@ -150,6 +152,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   examples now use uniform panel spacing, so that the Rust programs and the
   Python scripts solve the same lattice and print the same numbers. Their
   results, and the documentation figures drawn from them, change accordingly.
+- The control surfaces example reports the flap's hinge moment and its
+  derivatives with respect to the flap and the angle of attack, in both
+  languages. `examples/stability_analysis.py` requests `stability_outputs` and
+  `dynamic_modes`, and prints the linearized derivatives and the longitudinal
+  eigenvalues the Rust program prints; it now sets the dynamic pressure of
+  50 m/s at sea level, which leaves its coefficients unchanged.
+- The guides follow what the discipline exposes. MDO Integration has a table
+  of every option of both disciplines, the fields of a control, the node
+  layout, and a section on the mesh discipline. Control Surfaces documents
+  hinge moments and the derivatives with respect to a control's hinge line and
+  gain, and Loads, Stability and Control Derivatives and Dynamic Modes each
+  say how to get their results through Philote. The Control Surfaces, Stability
+  Modes, Mesh Trim and Selective Analysis example pages cover hinge moments,
+  strip loads, mode eigenvalues and half-wing trim.
 
 - The documentation start page loads the same composition at every screen
   size. The uCRM render is now placed and sized from the content column
@@ -182,6 +198,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The VTK Visualization page no longer suggests colouring the surface mesh by
   its `Cp` array, which is currently always zero; it says so, and its figure
   uses `Circulation`.
+- The Dynamic Modes guide quotes the short-period eigenvalue the stability
+  example prints, −0.721 ± 1.115i, instead of a value from an earlier lattice.
 - The Stability Modes example page says that its moment reference sits just
   behind the neutral point, so the wing it analyses is slightly unstable in
   pitch, rather than implying a positive static margin.

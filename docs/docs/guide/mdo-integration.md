@@ -26,14 +26,72 @@ cargo run --features philote --example philote_vlm_server
 ```
 
 The two chain: the mesh discipline turns a section parameterization into the
-node mesh the VLM discipline takes. The rest of this page is about the VLM
-discipline.
+node mesh the VLM discipline takes. [The mesh discipline](#the-mesh-discipline)
+is described at the end of this page; the rest is about the VLM discipline.
+
+Every example under `examples/` drives the VLM discipline from Python. The
+[Examples](../examples/basic-analysis.md) section walks through them.
+
+## Options at a glance
+
+Every option of the VLM discipline, by what it configures. Set them before
+`setup`. The sections below say where a later change is accepted.
+
+| Option | Default | Sets |
+| --- | --- | --- |
+| `num_surfaces` | `1` | the number of surfaces |
+| `surface_names` | `Wing` | each surface's name, which is also the name of its node input |
+| `surface_nx`, `surface_ny` | `1` | chordwise and spanwise panel counts |
+| `surface_y_duplicated` | `false` | mirror the surface, as a second set of panels |
+| `surface_y_duplicate_plane` | `0` | the `y` position of that mirror plane |
+| `surface_component_index` | `0` | the component a surface belongs to; surfaces sharing an index are one body for the vortex-core regularization |
+| `surface_affected_by_freestream` | `true` | `false` removes the freestream from the surface's boundary condition |
+| `surface_has_wake` | `true` | recorded, and not acted on by the solver |
+| `controls` | none | the control surfaces, [described below](#surfaces-and-controls) |
+| `control_geometry_inputs` | `false` | [hinge lines and gains as inputs](#hinge-moments-and-control-geometry) |
+| `outputs` | the six coefficients | [the scalar outputs](#outputs-and-partials) |
+| `fixed_inputs` | none | inputs whose partials are not declared |
+| `declared_partials` | every pair | the only output/input pairs declared |
+| `panel_outputs` | `false` | [panel and strip arrays](#panel-outputs), without partials |
+| `strip_loads` | `false` | [strip forces and moments](#strip-loads), with partials |
+| `profile_drag` | off | [Bora profile drag](#profile-drag) on the strips |
+| `stability_outputs` | `false` | [stability derivatives](#stability-derivatives-and-dynamic-modes) |
+| `dynamic_modes` | `false` | [mode eigenvalues](#stability-derivatives-and-dynamic-modes) |
+| `y_symmetry`, `z_symmetry` | `none` | [image planes](#image-planes) |
+| `y_symmetry_plane`, `z_symmetry_plane` | `0` | their positions |
+| `analysis_outputs`, `analysis_gradients`, `analysis_mode` | unset | the [selective analysis](./selective-analysis.md) and half-wing mode |
+| `trim` | off | [an internal trim](#internal-trim-configuration) |
+| `mirror_reuse`, `symmetric_factorization` | `false` | the [solver accelerations](#solver-accelerations) |
+| `consistent_forces` | `true` | nothing; kept for older clients, and only `true` is accepted |
+
+## Surfaces and controls
 
 Configure surface names, dimensions, duplication, and controls before setup.
 Per-surface lists accept JSON arrays or comma-separated strings. Controls use
 material chordwise hinge coordinates, active span strips, and scalar radian
 commands named `control_<name>`. The incoming mesh includes structural
 deformation before the control normal rotations are applied.
+
+Each surface takes its nodes as one input named after the surface, of length
+`3 * (nx + 1) * (ny + 1)`: the `x`, `y`, `z` of node `(i, j)` start at
+`3 * (i * (ny + 1) + j)`, with `i` running from the leading edge to the
+trailing edge and `j` along the span. In NumPy that is an array of shape
+`(nx + 1, ny + 1, 3)`, flattened.
+
+`controls` is a list of objects, one per control on one surface:
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `surface` | yes | the name of the surface carrying it |
+| `name` | yes | the command. The input is `control_<name>`, and controls sharing a name share the command |
+| `span_start`, `span_end` | yes | the spanwise strips it covers, start inclusive and end exclusive |
+| `hinge` | yes | the hinge line as a chordwise node position, `0` at the leading edge and `nx` at the trailing edge: one number, or a list of `ny + 1`, one per spanwise node |
+| `gain` | no, `1` | rotation per unit command |
+| `duplicate_sign` | no, `1` | the command's sign on the mirrored half: `-1` makes an aileron |
+| `leading_edge` | no, `false` | deflect the panels ahead of the hinge instead of behind it |
+
+[Control Surfaces](./control-surfaces.md) explains the model behind these
+fields.
 
 Options are incremental. One omitted from a request keeps the value it had, so
 a later request can change a single setting without repeating the rest. Three
@@ -51,10 +109,14 @@ rules complete the picture:
   `surface_names` list of the current length renames the surfaces in place.
   Without names, a new count names the surfaces `surface_0`, `surface_1`, ….
 
+## Outputs and partials
+
 Without trim, the VLM inputs are surface nodes, `reference_area`,
 `reference_chord`, `reference_span`, `moment_ref_x/y/z`, `alpha`, `beta`, `mach`,
 `dynamic_pressure`, normalized `roll_rate/pitch_rate/yaw_rate`, and each control
-command. Its default outputs remain `CL,CD,CY,Cl,Cm,Cn`.
+command. Its default outputs remain `CL,CD,CY,Cl,Cm,Cn`. Angles and commands
+are radians, lengths metres and the dynamic pressure pascals; every one of them
+is supplied on every evaluation, zeros included.
 
 The selective `analysis_outputs`, `analysis_gradients` and `analysis_mode`
 options described in [Selective Analysis](./selective-analysis.md) choose their
@@ -113,8 +175,11 @@ each declared control's own definition an input:
 They replace the `hinge` and `gain` given in `controls`, and every output has
 analytical partials with respect to them, on the ordinary path, through trim
 and on the selective path. A hinge moved across a panel changes which fraction
-of that panel deflects, so the hinge derivative is piecewise smooth: where a
-hinge sits exactly on a node row it is one-sided.
+of that panel deflects, so the hinge derivative is piecewise smooth. Where a
+hinge sits exactly on a node row it is the one-sided derivative toward the
+panels the control deflects: the hinge moving aft for a trailing-edge control,
+forward for a leading-edge one. A finite difference across such a hinge
+straddles the corner and matches neither side.
 
 ## Panel outputs
 
@@ -437,6 +502,41 @@ symmetric controls, and balances `CL`, `CD`, `Cm`, `Fx`, `Fz` or `My`. Setup
 refuses a lateral state, an antisymmetric control or a lateral balance there.
 [Selective Analysis](./selective-analysis.md#trim-on-the-selective-path) has a
 complete configuration and the full list of restrictions.
+
+## The mesh discipline
+
+`MeshDiscipline` builds the node mesh of one surface from values at its
+spanwise stations, and the reference quantities that go with it. Its `mesh`
+output has the layout of the VLM discipline's node input, so the two connect
+directly.
+
+| Option | Default | Sets |
+| --- | --- | --- |
+| `nx`, `ny` | `1` | chordwise and spanwise panel counts |
+| `cosine_chordwise_spacing` | `false` | cluster the chordwise nodes toward the leading and trailing edges instead of spacing them uniformly |
+| `y_duplicated` | `false` | the stations describe one half of a mirrored surface, so the reference area and span are doubled |
+
+| Input | Length | Contents |
+| --- | --- | --- |
+| `chord` | `ny + 1` | chord at each station, m |
+| `twist` | `ny + 1` | twist about the leading edge, rad, positive nose up |
+| `xle`, `zle` | `ny + 1` | leading-edge `x` and `z`, m |
+| `eta` | `ny + 1` | spanwise position as a fraction of `halfspan` |
+| `halfspan` | 1 | the span the fractions scale, m |
+
+| Output | Length | Contents |
+| --- | --- | --- |
+| `mesh` | `3 * (nx + 1) * (ny + 1)` | the node coordinates, m |
+| `reference_area` | 1 | the planform area, m², measured along the surface so that dihedral lengthens a panel |
+| `reference_span` | 1 | the span the stations cover, m |
+| `reference_chord` | 1 | the mean aerodynamic chord, m |
+
+Every output has analytical partials with respect to every input it depends
+on. The reference quantities do not depend on `xle` or `twist`. Set
+`y_duplicated` here together with `surface_y_duplicated` on the VLM
+discipline, so that the reference quantities describe the whole wing.
+[Chord Optimization](../examples/chord-optimization.mdx) chains the two under
+OpenMDAO.
 
 ## External coupling and examples
 

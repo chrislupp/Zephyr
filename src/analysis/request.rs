@@ -130,14 +130,20 @@ pub enum Input {
     /// [`controls`](crate::geometry::SurfaceMesh::controls). The gain must be
     /// nonzero.
     ControlGain {
+        /// Index of the surface in the mesh input.
         surface: usize,
+        /// Index of the control among that surface's controls.
         control: usize,
     },
     /// The hinge coordinates of one control of a direct-mesh surface, one
     /// value per spanwise node station. The response is piecewise smooth:
-    /// where a hinge sits exactly on a node row the derivative is one-sided.
+    /// where a hinge sits exactly on a node row the derivative is one-sided,
+    /// toward the panels the control deflects. That is the hinge moving aft
+    /// for a trailing-edge control and forward for a leading-edge one.
     ControlHinge {
+        /// Index of the surface in the mesh input.
         surface: usize,
+        /// Index of the control among that surface's controls.
         control: usize,
     },
 }
