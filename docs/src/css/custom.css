@@ -669,6 +669,10 @@ code {
     overflow-x: auto;
 }
 
+.zm-figure__frame--overlay {
+    overflow: visible;
+}
+
 .zm-figure figcaption {
     max-width: var(--z-measure);
     padding-top: 0.625rem;

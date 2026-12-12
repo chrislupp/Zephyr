@@ -64,7 +64,7 @@ export const docs: Section[] = [
                 to: "/docs/examples/chord-optimization",
             },
             {
-                label: "Philote Optimization",
+                label: "Trimmed Sizing",
                 to: "/docs/examples/philote-optimization",
             },
         ],
