@@ -96,13 +96,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The discipline has a `declared_partials` option naming the only
   output/input pairs to declare and return on the ordinary path, trim
   included. An input no pair names is treated as fixed.
-- `AircraftDiscipline`, a third Philote discipline, over a section-based
-  aircraft read from an AVL file (`avl_file`) or its text (`avl_geometry`).
-  Each surface's section chords, twists and leading edges are inputs beside
-  the flight condition, the reference quantities and the controls, and every
-  selected output, hinge moments included, has analytical partials with
-  respect to all of them, in full or half-wing mode.
-  `examples/philote_aircraft_server.rs` serves it.
 - The VLM Philote discipline has a `panel_outputs` option. When set, it adds
   four arrays per surface to the outputs: `<surface>_circulation`, the panel
   circulation in the order of the surface's nodes;

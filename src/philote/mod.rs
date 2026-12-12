@@ -24,22 +24,20 @@
 
 //! Philote-MDO gRPC disciplines exposing the solver to an MDO framework.
 //!
-//! Enabled by the non-default `philote` feature. Three explicit disciplines
-//! are provided. [`MeshDiscipline`] turns a section-based parameterization
-//! into a node mesh plus reference quantities, and [`VlmDiscipline`] takes
-//! that mesh and returns the six force and moment coefficients and, by
-//! option, dimensional loads, induced and far-field quantities, hinge
-//! moments, strip loads, panel arrays, stability derivatives, dynamic modes
-//! and solved trim variables; the two chain. [`AircraftDiscipline`] instead
-//! takes a whole section-based aircraft, as an AVL file describes one, with
-//! each section's chord, twist and leading edge as inputs.
+//! Enabled by the non-default `philote` feature. Two explicit disciplines are
+//! provided, and they chain: [`MeshDiscipline`] turns a section-based
+//! parameterization into a node mesh plus reference quantities, and
+//! [`VlmDiscipline`] takes that mesh and returns the six force and moment
+//! coefficients and, by option, dimensional loads, induced and far-field
+//! quantities, hinge moments, strip loads, panel arrays, stability
+//! derivatives, dynamic modes and solved trim variables.
 //!
 //! Control surfaces are scalar `control_<name>` inputs with analytical
 //! partials on every path, and a mesh control's hinge line and gain can be
 //! inputs too. Internal trim keeps the service explicit, with analytical
 //! derivatives through the converged operating condition.
 //!
-//! All three supply analytical partials. The node and section partials come
+//! Both supply analytical partials. The VLM discipline's node partials come
 //! from the adjoint, so a gradient-based optimizer pays one transposed solve
 //! per output rather than one primal solve per design variable.
 //!
@@ -65,19 +63,17 @@
 //! # }
 //! ```
 //!
-//! See `examples/philote_vlm_server.rs`, `examples/philote_mesh_server.rs` and
-//! `examples/philote_aircraft_server.rs` for runnable servers.
+//! See `examples/philote_vlm_server.rs` and `examples/philote_mesh_server.rs`
+//! for runnable servers.
 
 use ndarray::{ArrayD, IxDyn};
 use philote_mdo::{PhiloteError, Result};
 
 mod aero_evaluation;
-mod aircraft;
 mod mesh;
 mod trim;
 mod vlm;
 
-pub use aircraft::AircraftDiscipline;
 pub use mesh::MeshDiscipline;
 pub use vlm::{SurfaceOption, VlmDiscipline};
 

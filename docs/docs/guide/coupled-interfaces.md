@@ -171,9 +171,8 @@ solver:
 ## Over a wire
 
 For frameworks that talk gRPC, the `philote` feature exposes the same thing as
-Philote-MDO disciplines — a mesh discipline, a VLM discipline and a section-based
-aircraft discipline, all explicit, with analytical partials and optional
-internal trim. See [MDO Integration](./mdo-integration.md).
+Philote-MDO disciplines — a mesh discipline and a VLM discipline, both
+explicit, with analytical partials and optional internal trim. See [MDO Integration](./mdo-integration.md).
 
 The VLM discipline's `strip_loads` option transports the distributed loads:
 each strip's force and its moment about the strip's quarter chord, with

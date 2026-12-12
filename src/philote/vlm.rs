@@ -2357,7 +2357,7 @@ fn require_consistent_forces(value: &serde_json::Value) -> Result<()> {
     ))
 }
 
-pub(super) fn analysis_output(name: &str) -> Result<Output> {
+fn analysis_output(name: &str) -> Result<Output> {
     match name {
         "CL" => Ok(Output::Lift),
         "CD" => Ok(Output::Drag),
@@ -2374,7 +2374,7 @@ pub(super) fn analysis_output(name: &str) -> Result<Output> {
         _ => Err(invalid(format!("unknown analysis output '{name}'"))),
     }
 }
-pub(super) fn output_name(output: Output) -> &'static str {
+fn output_name(output: Output) -> &'static str {
     match output {
         Output::Lift => "CL",
         Output::Drag => "CD",

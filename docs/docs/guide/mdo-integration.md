@@ -23,13 +23,11 @@ explicit interface.
 ```bash
 cargo run --features philote --example philote_mesh_server
 cargo run --features philote --example philote_vlm_server
-cargo run --features philote --example philote_aircraft_server
 ```
 
-The first two chain: the mesh discipline turns a section parameterization into
-the node mesh the VLM discipline takes. The third, described under
-[Section-based aircraft](#section-based-aircraft), takes a whole AVL aircraft
-instead. Everything up to that section is about the VLM discipline.
+The two chain: the mesh discipline turns a section parameterization into the
+node mesh the VLM discipline takes. The rest of this page is about the VLM
+discipline.
 
 Configure surface names, dimensions, duplication, and controls before setup.
 Per-surface lists accept JSON arrays or comma-separated strings. Controls use
@@ -457,42 +455,6 @@ for post-processing, without derivatives. Distributed loads with derivatives, as
 a load-transfer operator needs them, are the [`strip_loads`](#strip-loads)
 outputs; the native strip-load APIs behind them are described in [Coupled
 Interfaces](./coupled-interfaces.md).
-
-## Section-based aircraft
-
-`AircraftDiscipline`, served by `philote_aircraft_server`, evaluates a whole
-section-based aircraft. Its geometry comes from an AVL file, either a path the
-server reads or the text itself:
-
-```json
-{"avl_file": "aircraft.avl", "outputs": "CL,CD,Cm,CDi,Ch_elevator"}
-```
-```json
-{"avl_geometry": "<contents of an AVL file>", "analysis_mode": "half_wing"}
-```
-
-The paneling, controls, airfoils and mirroring are the file's own. Its inputs
-are, for each surface, one value per section:
-
-| Input | Units | Contents |
-| --- | --- | --- |
-| `<surface>_chord` | m | section chords |
-| `<surface>_twist` | deg | section twists, in degrees like all geometry incidence |
-| `<surface>_x_le`, `<surface>_y_le`, `<surface>_z_le` | m | section leading edges |
-
-beside `alpha`, `beta`, `mach`, the normalized rates, `reference_area`,
-`reference_chord`, `reference_span`, `moment_ref_x/y/z` and a `control_<name>`
-command per control. `<surface>` is the surface's name with every character
-other than a letter, a digit or an underscore replaced by an underscore. The
-section inputs replace the file's values, so start a design from those.
-
-`outputs` selects from the coefficients, the induced and far-field quantities
-and `Ch_<control>`; the default is the six coefficients. Every output has an
-analytical partial with respect to every input not listed in `fixed_inputs`,
-from one adjoint solve per output. `analysis_mode`, `mirror_reuse` and
-`symmetric_factorization` are those of [Selective
-Analysis](./selective-analysis.md). An aircraft that declares an image plane
-(`iYsym` or `iZsym`) is refused: mirror its surfaces with `YDUPLICATE`.
 
 Run the native example without transport:
 

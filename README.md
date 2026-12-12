@@ -213,9 +213,8 @@ library: dimensional loads, induced and far-field drag, hinge moments
 (`strip_loads`, with Bora profile drag under the `bora` feature), panel arrays
 (`panel_outputs`), image planes (`y_symmetry`, `z_symmetry`), stability
 derivatives and dynamic modes (`stability_outputs`, `dynamic_modes`), and named
-partial pairs (`declared_partials`). A third discipline, `AircraftDiscipline`,
-takes an AVL aircraft with each section's chord, twist and leading edge as
-inputs. See [the MDO integration guide](docs/docs/guide/mdo-integration.md).
+partial pairs (`declared_partials`). See
+[the MDO integration guide](docs/docs/guide/mdo-integration.md).
 
 ## Optional trim in the explicit Philote discipline
 

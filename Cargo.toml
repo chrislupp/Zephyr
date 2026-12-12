@@ -100,10 +100,6 @@ name = "philote_mesh_server"
 required-features = ["philote"]
 
 [[example]]
-name = "philote_aircraft_server"
-required-features = ["philote"]
-
-[[example]]
 name = "philote_trim_client"
 required-features = ["philote"]
 
