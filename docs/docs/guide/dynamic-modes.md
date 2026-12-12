@@ -141,7 +141,7 @@ Classification is heuristic and deliberately simple:
 - **Lateral.** Any oscillatory mode is `DutchRoll`. A real mode with damping
   below $-0.5$ is `RollSubsidence`; any other real mode is `Spiral`.
 
-<Figure number={1} caption={<>Where each name falls in the complex plane, for the longitudinal and the lateral system. Frequency here is |Im <i>λ</i>|. The dots are the <code>stability_analysis</code> example's longitudinal eigenvalues: a short-period pair at −0.675 ± 1.013i and two real modes, labelled other.</>}>
+<Figure number={1} caption={<>Where each name falls in the complex plane, for the longitudinal and the lateral system. Frequency here is |Im <i>λ</i>|. The dots are the <code>stability_analysis</code> example's longitudinal eigenvalues: a short-period pair at −0.721 ± 1.115i and two real modes, labelled other.</>}>
     <ModeRegionsFigure />
 </Figure>
 
@@ -155,5 +155,31 @@ the same order. `EigenmodeResults` offers `short_period()`, `phugoid()`,
 `dutch_roll()`, `modes_of_type(..)`, and `is_stable()`, the last being true only
 when every mode is stable.
 
-Runnable: `cargo run --example stability_analysis`. See
+## Through Philote
+
+The VLM discipline's `dynamic_modes` option runs the longitudinal and the
+lateral analysis on the solved state, trimmed when trim is configured, and
+returns their eigenvalues as `longitudinal_eigenvalues_real`,
+`longitudinal_eigenvalues_imag`, `lateral_eigenvalues_real` and
+`lateral_eigenvalues_imag`: four values each, in 1/s, most damped first, both
+members of a conjugate pair present and adjacent.
+
+It takes the rest of the model as seven inputs:
+
+| Input | Becomes |
+| --- | --- |
+| `mass`, `inertia_xx`, `inertia_yy`, `inertia_zz` | the `MassProperties`, with zero products of inertia |
+| `air_density`, `gravity` | the `FlightState` values of the same names |
+| `pitch_attitude` | `FlightState::theta`, in radians |
+
+The centre of gravity is the moment reference point, and the airspeed is
+$\sqrt{2q/\rho}$ from the `dynamic_pressure` input and the density. The
+flight state's angles and rates are the evaluated condition's.
+
+The discipline returns eigenvalues only. Mode names, damping ratios, the
+system matrix and the full twelve-state system are in the Rust API. The
+eigenvalues have no partials.
+
+Runnable: `python examples/stability_analysis.py` against a VLM discipline
+server, or `cargo run --example stability_analysis`. See
 [Stability Modes](../examples/stability-modes.md).

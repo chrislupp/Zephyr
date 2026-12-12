@@ -171,17 +171,19 @@ solver:
 ## Over a wire
 
 For frameworks that talk gRPC, the `philote` feature exposes the same thing as
-Philote-MDO disciplines — a mesh discipline and a VLM discipline, both explicit,
-with analytical partials and optional internal trim. See
-[MDO Integration](./mdo-integration.md).
+Philote-MDO disciplines — a mesh discipline and a VLM discipline, both
+explicit, with analytical partials and optional internal trim. See [MDO Integration](./mdo-integration.md).
 
-Distributed loads are **not** currently transported through the Philote
-discipline; its outputs are integrated coefficients and resultants. Strip-level
-coupling goes through the native API above.
+The VLM discipline's `strip_loads` option transports the distributed loads:
+each strip's force and its moment about the strip's quarter chord, with
+analytical partials from the strip-load adjoint above, and Bora profile drag
+on request. Loads resolved to other points, or other functionals of them, go
+through the native API.
 
 ## Example
 
 `cargo run --example control_surfaces` builds a deformed mesh with a flap,
-reports coefficients and control gradients, and then takes a strip-load adjoint
-against a summed-force functional. See
+reports coefficients, control gradients and the flap's hinge moment, and then
+takes a strip-load adjoint against a summed-force functional.
+`examples/control_surfaces.py` solves the same case through the discipline. See
 [Control Surfaces (example)](../examples/control-surfaces.md).

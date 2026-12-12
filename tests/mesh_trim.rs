@@ -27,7 +27,7 @@
 mod fixture;
 use std::collections::BTreeMap;
 use zephyr_vlm::core::VecX;
-use zephyr_vlm::solver::VortexLatticeSolver;
+use zephyr_vlm::solver::{FlightCondition, VortexLatticeSolver};
 use zephyr_vlm::trim::{
     AeroQuantity, ControlMixer, MeshTrimSolver, TrimVariable, linearize_aerodynamics,
 };
@@ -480,6 +480,93 @@ fn a_supplied_solver_keeps_its_settings_through_the_trim() {
         }
         for (a, b) in fast[key].iter().zip(block.iter()) {
             assert!((a - b).abs() <= 1e-12 * scale, "{key:?}: {a} vs {b}");
+        }
+    }
+}
+
+#[test]
+fn body_rates_are_trim_variables_with_analytical_state_sensitivities() {
+    use zephyr_vlm::trim::{MeshTrimProblem, TrimBalance};
+    let mesh = fixture::mesh();
+    let c = fixture::condition();
+    // The pitch rate that holds a pitching moment and the roll rate that holds
+    // a rolling moment, both through their damping derivatives.
+    let problem = MeshTrimProblem {
+        variables: vec![
+            TrimVariable::new("pitch_rate", 0.0),
+            TrimVariable::new("roll_rate", 0.0),
+        ],
+        balances: vec![
+            TrimBalance::new(AeroQuantity::Cm, 1.0),
+            TrimBalance::new(AeroQuantity::Mx, 100.0),
+        ],
+        ..MeshTrimProblem::default()
+    };
+    assert!(problem.owns("pitch_rate") && problem.owns("roll_rate"));
+    assert!(!problem.owns("yaw_rate"));
+    let external = [0.0; 6];
+    let target = fixture::targets(&mesh, &c, &problem, &external);
+    // The base condition's own rates are replaced by the solved ones.
+    let base = FlightCondition {
+        pitch_rate: 0.4,
+        roll_rate: -0.3,
+        ..c.clone()
+    };
+    let solve = |base: &FlightCondition, target: &[f64]| {
+        MeshTrimSolver
+            .solve(&mesh, base, &problem, target, &external)
+            .unwrap()
+    };
+    let s = solve(&base, &target);
+    fixture::close(s.states[0], c.pitch_rate);
+    fixture::close(s.states[1], c.roll_rate);
+    fixture::close(s.condition.pitch_rate, c.pitch_rate);
+    fixture::close(s.condition.yaw_rate, c.yaw_rate);
+
+    let outputs = [AeroQuantity::CL, AeroQuantity::CD, AeroQuantity::Cn];
+    let exact = s.compute_partials(&mesh, &outputs, true).unwrap();
+    assert!(
+        !exact
+            .keys()
+            .any(|(_, input)| input == "pitch_rate" || input == "roll_rate")
+    );
+    let h = 1e-6;
+    let perturbed = |input: &str, step: f64| match input {
+        "trim_target_Cm" => solve(&base, &[target[0] + step, target[1]]),
+        "trim_target_Mx" => solve(&base, &[target[0], target[1] + 100.0 * step]),
+        "alpha" => {
+            let moved = FlightCondition {
+                alpha: base.alpha + step,
+                ..base.clone()
+            };
+            solve(&moved, &target)
+        }
+        _ => {
+            let moved = FlightCondition {
+                yaw_rate: base.yaw_rate + step,
+                ..base.clone()
+            };
+            solve(&moved, &target)
+        }
+    };
+    for input in ["trim_target_Cm", "trim_target_Mx", "alpha", "yaw_rate"] {
+        let scale = if input == "trim_target_Mx" {
+            100.0
+        } else {
+            1.0
+        };
+        let (p, m) = (perturbed(input, h), perturbed(input, -h));
+        for (row, state) in ["pitch_rate", "roll_rate"].into_iter().enumerate() {
+            fixture::close(
+                exact[&(state.into(), input.into())][0],
+                (p.states[row] - m.states[row]) / (2.0 * h * scale),
+            );
+        }
+        for output in outputs {
+            fixture::close(
+                exact[&(output.name().into(), input.into())][0],
+                (p.values[output as usize] - m.values[output as usize]) / (2.0 * h * scale),
+            );
         }
     }
 }

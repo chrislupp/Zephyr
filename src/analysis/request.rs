@@ -52,6 +52,19 @@ pub enum Output {
     FarFieldSide,
     FarFieldInducedDrag,
     SpanEfficiency,
+    /// Hinge-moment coefficient of one named control, selected by its index
+    /// in the sorted list of distinct control names
+    /// ([`Analysis::control_names`](super::Analysis::control_names)).
+    ///
+    /// It is the generalized force conjugate to the command: the sum over
+    /// every panel the control rotates of that panel's gain times the moment
+    /// of its Kutta–Joukowski force about the hinge line, divided by
+    /// `q * reference area * reference chord`. With unit gain that is the
+    /// moment of the load behind the hinge about the hinge, positive in the
+    /// direction of positive deflection; mirrored copies contribute with
+    /// their own sign, so an antisymmetric control in symmetric flow reports
+    /// zero. Profile drag does not enter.
+    HingeMoment(usize),
 }
 
 impl Output {
@@ -82,6 +95,10 @@ impl Output {
     pub(crate) fn moment(self) -> bool {
         matches!(self, Self::Roll | Self::Pitch | Self::Yaw)
     }
+    /// Whether the reference chord normalizes this output.
+    pub(crate) fn chord_normalized(self) -> bool {
+        self.moment() || matches!(self, Self::HingeMoment(_))
+    }
 }
 
 /// Independent input of a requested derivative. Angles and rates use the
@@ -107,18 +124,46 @@ pub enum Input {
         section: usize,
         variable: GeometryVariable,
     },
+    /// The gain of one control of a direct-mesh surface: `surface` indexes
+    /// [`MeshInput::surfaces`](crate::geometry::MeshInput::surfaces) and
+    /// `control` that surface's
+    /// [`controls`](crate::geometry::SurfaceMesh::controls). The gain must be
+    /// nonzero.
+    ControlGain {
+        /// Index of the surface in the mesh input.
+        surface: usize,
+        /// Index of the control among that surface's controls.
+        control: usize,
+    },
+    /// The hinge coordinates of one control of a direct-mesh surface, one
+    /// value per spanwise node station. The response is piecewise smooth:
+    /// where a hinge sits exactly on a node row the derivative is one-sided,
+    /// toward the panels the control deflects. That is the hinge moving aft
+    /// for a trailing-edge control and forward for a leading-edge one.
+    ControlHinge {
+        /// Index of the surface in the mesh input.
+        surface: usize,
+        /// Index of the control among that surface's controls.
+        control: usize,
+    },
 }
 
 impl Input {
     pub(crate) fn known_zero(&self, output: Output) -> bool {
         matches!(self, Self::DynamicPressure)
             || matches!(self, Self::ReferenceArea) && output == Output::SpanEfficiency
-            || matches!(self, Self::ReferenceChord) && !output.moment()
+            || matches!(self, Self::ReferenceChord) && !output.chord_normalized()
             || matches!(self, Self::ReferenceSpan) && output != Output::SpanEfficiency
     }
 
     pub(crate) fn geometry(&self) -> bool {
-        matches!(self, Self::MeshNodes(_) | Self::Section { .. })
+        matches!(
+            self,
+            Self::MeshNodes(_)
+                | Self::Section { .. }
+                | Self::ControlGain { .. }
+                | Self::ControlHinge { .. }
+        )
     }
 }
 
@@ -225,6 +270,9 @@ pub enum GradientValue {
     Scalar(Scalar),
     /// Node-major x/y/z cotangents in the input surface's original node order.
     MeshNodes(Vec<crate::core::Vec3>),
+    /// One value per entry of an array input, such as the hinge coordinates
+    /// of [`Input::ControlHinge`].
+    Values(Vec<Scalar>),
 }
 
 #[derive(Clone, Debug)]

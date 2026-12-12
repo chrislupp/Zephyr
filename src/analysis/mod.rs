@@ -91,7 +91,18 @@ impl Source {
         solver.set_mirror_reuse(settings.mirror_reuse);
         solver.set_symmetric_factorization(settings.symmetric_factorization);
         match self {
-            Self::Aircraft(a) => solver.set_aircraft(a)?,
+            Self::Aircraft(a) => {
+                // The selective operators hold the lattice and its mirrored
+                // copies only. Solving on would silently drop the image.
+                if a.y_symmetry() != SymmetryType::None || a.z_symmetry() != SymmetryType::None {
+                    return Err(ZephyrError::InvalidGeometry(
+                        "the selective analysis does not assemble image planes; mirror the \
+                         surfaces explicitly instead"
+                            .into(),
+                    ));
+                }
+                solver.set_aircraft(a)?;
+            }
             Self::Mesh(m) => solver.set_mesh(m)?,
         }
         let reference = solver.reference_quantities();
@@ -173,11 +184,38 @@ impl Analysis {
         *self = Self::from_mesh(input);
         self.settings = settings;
     }
+    /// The direct mesh this analysis was built from, if it was built from one.
+    pub(crate) fn mesh_input(&self) -> Option<&MeshInput> {
+        match &self.source {
+            Source::Mesh(input) => Some(input),
+            Source::Aircraft(_) => None,
+        }
+    }
     /// Aircraft counterpart of [`Self::set_mesh`].
     pub fn set_aircraft(&mut self, aircraft: &Aircraft) {
         let settings = self.settings;
         *self = Self::from_aircraft(aircraft);
         self.settings = settings;
+    }
+
+    /// The distinct control names of the geometry, sorted. A name's position
+    /// here is the index [`Output::HingeMoment`] takes.
+    #[must_use]
+    pub fn control_names(&self) -> Vec<String> {
+        let names: std::collections::BTreeSet<String> = match &self.source {
+            Source::Mesh(input) => input
+                .surfaces
+                .iter()
+                .flat_map(|surface| surface.controls.iter().map(|c| c.name.clone()))
+                .collect(),
+            Source::Aircraft(aircraft) => aircraft
+                .surfaces()
+                .iter()
+                .flat_map(|surface| surface.sections())
+                .flat_map(|section| section.control_surfaces().iter().map(|c| c.name.clone()))
+                .collect(),
+        };
+        names.into_iter().collect()
     }
 
     /// Lets full-mode operator assembly derive the mirrored half of a
@@ -306,7 +344,8 @@ impl Analysis {
         if half {
             validate_half(solver, condition)?;
         }
-        derivatives::validate(self.active.as_ref().unwrap(), solver, condition, request)?;
+        validate_hinges(solver, request)?;
+        derivatives::validate(self.active.as_ref().unwrap(), solver, request)?;
         let reuse = self.condition.as_ref() == Some(condition);
         if !reuse {
             self.cached_outputs.clear();
@@ -396,6 +435,102 @@ impl Analysis {
         self.condition = Some(condition.clone());
         Ok(result)
     }
+}
+
+/// Evaluate a full-mode request against a mesh solver that is already solved
+/// at `condition`, without assembling or factorizing anything.
+///
+/// [`VortexLatticeSolver::solve`] leaves the operators, factorization and
+/// rotated normals the selective loads and adjoints read, so a caller holding
+/// such a solver (the trim solution, the Philote discipline's cached state)
+/// obtains the far-field outputs and any requested derivative for the cost of
+/// the adjoint solves alone. Nothing is cached between calls.
+#[cfg_attr(not(feature = "philote"), allow(dead_code))]
+pub(crate) fn evaluate_at_solution(
+    mesh: &MeshInput,
+    solver: &VortexLatticeSolver,
+    condition: &FlightCondition,
+    request: &AnalysisRequest,
+) -> Result<AnalysisResult> {
+    if request.mode != SolverMode::Full {
+        return Err(unsupported(
+            "an existing solution can only be evaluated in full mode",
+        ));
+    }
+    solver.check_solved_condition(condition)?;
+    if solver.mesh().mesh_input() != Some(mesh) {
+        return Err(ZephyrError::InvalidMesh(
+            "the mesh must match the solved aerodynamic mesh".into(),
+        ));
+    }
+    // The geometry sweep knows the lattice and its mirrored copies, not an
+    // image system, so with one it would return a derivative missing a path.
+    if (solver.symmetry().y_symmetry != SymmetryType::None
+        || solver.symmetry().z_symmetry != SymmetryType::None)
+        && request.gradients.iter().any(|g| g.input.geometry())
+    {
+        return Err(ZephyrError::InvalidGeometry(
+            "geometry derivatives require explicit mirrored lattice geometry, not an image plane"
+                .into(),
+        ));
+    }
+    let source = Source::Mesh(mesh.clone());
+    validate_hinges(solver, request)?;
+    derivatives::validate(&source, solver, request)?;
+    let mut result = AnalysisResult::default();
+    result.work.unknowns = solver.mesh().vortex_count();
+    if !request.outputs.is_empty() {
+        let output_request = AnalysisRequest {
+            outputs: request.outputs.clone(),
+            ..AnalysisRequest::default()
+        };
+        result.outputs = loads::evaluate(
+            solver,
+            condition,
+            false,
+            source.profile_drag(),
+            &output_request,
+            &mut result.work,
+        )?
+        .0;
+    }
+    let mut gradients = Vec::new();
+    for gradient in &request.gradients {
+        if !gradients.contains(gradient) {
+            gradients.push(gradient.clone());
+        }
+    }
+    if !gradients.is_empty() {
+        result.gradients = derivatives::evaluate(
+            &source,
+            solver,
+            condition,
+            false,
+            &gradients,
+            &mut result.work,
+            &mut BTreeMap::new(),
+        )?;
+    }
+    Ok(result)
+}
+
+/// Every requested hinge moment must name a control of the lattice.
+fn validate_hinges(solver: &VortexLatticeSolver, request: &AnalysisRequest) -> Result<()> {
+    let count = solver.mesh().control_surface_names().len();
+    let outputs = request
+        .outputs
+        .iter()
+        .chain(request.gradients.iter().map(|g| &g.output));
+    for output in outputs {
+        if let Output::HingeMoment(control) = output
+            && *control >= count
+        {
+            return Err(ZephyrError::InvalidGeometry(format!(
+                "hinge moment {control} is out of range for {count} controls"
+            )));
+        }
+    }
+    Ok(())
 }
 
 fn validate_condition(c: &FlightCondition) -> Result<()> {

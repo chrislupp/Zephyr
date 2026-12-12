@@ -442,6 +442,10 @@ fn write_interval(
                     result.control_gains[vortex_index][influence] =
                         base_gain * d_fraction / dx * if hinge >= 0.0 { -1.0 } else { 1.0 };
                 }
+                // The hinge point rides the strip's leading edge, set back by
+                // the hinge's chordwise distance.
+                result.control_points[vortex_index][influence] =
+                    le_center_direction + Vec3::new(hinge.signum() * d_hinge, 0.0, 0.0);
                 let axis = (1.0 - fc) * control_left.hinge_vector + fc * control_right.hinge_vector;
                 if axis.norm() <= EPSILON {
                     result.control_axes[vortex_index][influence] = normalized_direction(
@@ -522,6 +526,11 @@ fn mirror_directions(
             result.bound_center[mirrored] = reflected_direction(result.bound_center[original]);
             result.normal[mirrored] = reflected_direction(result.normal[original]);
             result.control_axes[mirrored] = result.control_axes[original]
+                .iter()
+                .copied()
+                .map(reflected_direction)
+                .collect();
+            result.control_points[mirrored] = result.control_points[original]
                 .iter()
                 .copied()
                 .map(reflected_direction)

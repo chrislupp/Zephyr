@@ -59,7 +59,9 @@ Both are left at zero when $|C_{L\alpha}|$ is below the comparison epsilon.
 
 `name`, the `deflection` it was evaluated at (summed over repeated entries),
 `gain` (unity when unconfigured), `coefficients`, `body_force`, and
-`hinge_moment` — which is **not computed** and is always zero.
+`hinge_moment` — which this calculator does **not compute** and leaves at
+zero. Hinge moments come from the selective analysis instead, as
+[`Output::HingeMoment`](./analysis.md#output), with derivatives.
 
 Every command the lattice knows about is reported, whether or not it appears in
 the flight condition's deflection list.

@@ -28,9 +28,14 @@
 //! provided, and they chain: [`MeshDiscipline`] turns a section-based
 //! parameterization into a node mesh plus reference quantities, and
 //! [`VlmDiscipline`] takes that mesh and returns the six force and moment
-//! coefficients, optionally dimensional loads and solved trim variables.
-//! Internal trim keeps the service explicit, with analytical derivatives through
-//! the converged operating condition.
+//! coefficients and, by option, dimensional loads, induced and far-field
+//! quantities, hinge moments, strip loads, panel arrays, stability
+//! derivatives, dynamic modes and solved trim variables.
+//!
+//! Control surfaces are scalar `control_<name>` inputs with analytical
+//! partials on every path, and a mesh control's hinge line and gain can be
+//! inputs too. Internal trim keeps the service explicit, with analytical
+//! derivatives through the converged operating condition.
 //!
 //! Both supply analytical partials. The VLM discipline's node partials come
 //! from the adjoint, so a gradient-based optimizer pays one transposed solve
@@ -42,6 +47,10 @@
 //! array — `"surface_nx": [8, 4]` — or the comma-separated string the v0.2.0
 //! C++ used, `"surface_nx": "8,4"`. Both are accepted so a client written
 //! against either implementation works unchanged.
+//!
+//! Options are incremental: one omitted from a request keeps its value. A
+//! request is applied whole or not at all, and an unknown option name or a
+//! value that is not clearly of its type is rejected.
 //!
 //! # Example
 //!
@@ -151,12 +160,24 @@ pub(crate) fn option_tokens(value: &serde_json::Value, name: &str) -> Result<Vec
     }
 }
 
-/// Parse a token as a boolean, accepting the spellings AVL-style inputs use.
-pub(crate) fn parse_bool(token: &str) -> bool {
-    matches!(
-        token.trim().to_ascii_lowercase().as_str(),
-        "true" | "1" | "yes" | "y"
-    )
+/// Parse one list token as a boolean, or `None` when it is not clearly one.
+///
+/// Accepts `true`/`false`, `1`/`0`, `yes`/`no` and `y`/`n`, ignoring case and
+/// surrounding whitespace, so a misspelling is rejected rather than read as
+/// `false`.
+pub(crate) fn token_flag(token: &str) -> Option<bool> {
+    match token.trim().to_ascii_lowercase().as_str() {
+        "true" | "1" | "yes" | "y" => Some(true),
+        "false" | "0" | "no" | "n" => Some(false),
+        _ => None,
+    }
+}
+
+/// Parse one list token as a non-negative whole number. Whole-valued floats
+/// (`4.0`) are accepted, since a JSON transport may deliver integers that way.
+pub(crate) fn token_usize(token: &str) -> Option<usize> {
+    let parsed = token.trim().parse::<f64>().ok()?;
+    (parsed.is_finite() && parsed >= 0.0 && parsed.fract() == 0.0).then_some(parsed as usize)
 }
 
 /// Read a scalar option as an integer.
@@ -167,9 +188,9 @@ pub(crate) fn option_usize(value: &serde_json::Value, name: &str) -> Result<usiz
         _ => None,
     };
     let parsed = parsed.ok_or_else(|| invalid(format!("option `{name}` must be a number")))?;
-    if !parsed.is_finite() || parsed < 0.0 {
+    if !parsed.is_finite() || parsed < 0.0 || parsed.fract() != 0.0 {
         return Err(invalid(format!(
-            "option `{name}` must be a non-negative number, got {parsed}"
+            "option `{name}` must be a non-negative whole number, got {parsed}"
         )));
     }
     Ok(parsed as usize)
@@ -179,8 +200,7 @@ pub(crate) fn option_usize(value: &serde_json::Value, name: &str) -> Result<usiz
 /// one.
 ///
 /// Accepts a JSON boolean, the numbers `0` and `1`, and the strings
-/// [`parse_bool`] reads as true together with their false counterparts
-/// (`false`, `0`, `no`, `n`), ignoring case and surrounding whitespace.
+/// [`token_flag`] reads, ignoring case and surrounding whitespace.
 pub(crate) fn option_flag(value: &serde_json::Value, name: &str) -> Result<bool> {
     let parsed = match value {
         serde_json::Value::Bool(flag) => Some(*flag),
@@ -189,11 +209,7 @@ pub(crate) fn option_flag(value: &serde_json::Value, name: &str) -> Result<bool>
             Some(1.0) => Some(true),
             _ => None,
         },
-        serde_json::Value::String(text) => match text.trim().to_ascii_lowercase().as_str() {
-            "true" | "1" | "yes" | "y" => Some(true),
-            "false" | "0" | "no" | "n" => Some(false),
-            _ => None,
-        },
+        serde_json::Value::String(text) => token_flag(text),
         _ => None,
     };
     parsed.ok_or_else(|| {
@@ -201,14 +217,4 @@ pub(crate) fn option_flag(value: &serde_json::Value, name: &str) -> Result<bool>
             "option `{name}` must be true or false, got {value}"
         ))
     })
-}
-
-/// Read a scalar option as a boolean.
-pub(crate) fn option_bool(value: &serde_json::Value) -> bool {
-    match value {
-        serde_json::Value::Bool(flag) => *flag,
-        serde_json::Value::String(text) => parse_bool(text),
-        serde_json::Value::Number(number) => number.as_f64().is_some_and(|value| value != 0.0),
-        _ => false,
-    }
 }

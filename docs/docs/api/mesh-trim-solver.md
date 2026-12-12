@@ -45,8 +45,9 @@ problem solves a given variable.
 
 ## `TrimVariable`
 
-`name` is `alpha`, `beta`, or `control_<name>` — a physical control or a mixer
-command. Plus a reproducible `initial_guess`, inclusive `bounds`, and a positive
+`name` is `alpha`, `beta`, `roll_rate`, `pitch_rate`, `yaw_rate`, or
+`control_<name>` — a physical control or a mixer command. Angles and commands
+are radians; rates are normalized as in `FlightCondition`. Plus a reproducible `initial_guess`, inclusive `bounds`, and a positive
 `scale` used by the Newton solve and the rank check.
 
 Solved variables must not also be supplied as prescribed operating values.
@@ -97,10 +98,24 @@ step alone is never accepted as convergence.
 | --- | --- |
 | `solve(mesh, condition, problem, targets, external)` | converge the system |
 | `solve_with_solver(..., solver)` | the same, starting from a preconfigured `VortexLatticeSolver` |
+| `solve_selective(analysis, mode, condition, problem, targets, external)` | the same, on the selective `Analysis` in a `SolverMode` |
 
 `solve_with_solver` is how `set_mirror_reuse` and
 `set_symmetric_factorization` reach every iteration of the Newton solve and the
 returned solution's cached factorization.
+
+`solve_selective` runs every solve of the iteration, and the linearization its
+steps and sensitivities use, through an `analysis::Analysis` built from the
+mesh with `Analysis::from_mesh`. In `SolverMode::HalfWing` that is one semispan
+of a symmetric aircraft. It returns a `SelectiveTrimSolution`. An analysis
+built from a section-based aircraft is refused.
+
+Half-wing mode holds only the symmetric solution, so there the problem may
+solve only for `alpha`, `pitch_rate` and symmetric controls, and may balance
+only `CL`, `CD`, `Cm`, `Fx`, `Fz` and `My`. Anything else is an `InvalidTrim`
+error before the first solve. The base condition must also meet what
+[half-wing mode](../guide/selective-analysis.md) asks of any solve: zero
+sideslip, roll rate and yaw rate, and no deflected antisymmetric control.
 
 A failure is an **error**, reporting the operating states and the unscaled
 physical residuals. It never returns an approximate derivative.
@@ -120,6 +135,25 @@ physical residuals. It never returns an approximate derivative.
 
 A very small `singular_value_ratio` means the controls are nearly redundant for
 these balances.
+
+## `SelectiveTrimSolution`
+
+What `solve_selective` returns. It has the fields of `MeshTrimSolution` with
+two differences: `analysis` holds the `Analysis`, solved at `condition`, in
+place of `solver`, and `mode` records the `SolverMode` every solve ran in. A
+further `analysis.evaluate` at `condition` in that mode reuses the solve, which
+is how to read outputs the trim does not report, such as the Trefftz-plane
+induced drag or a hinge moment. In half-wing mode the lateral entries of
+`values` are those of the symmetric solution.
+
+| Method | Effect |
+| --- | --- |
+| `compute_partials(quantities, nodes)` | the same `TrimPartials` as `MeshTrimSolution::compute_partials` |
+| `compute_partials_with(quantities, nodes, extra)` | the same, with further `analysis::Input`s, each under the name its blocks are to carry: a control's gain or hinge line |
+
+In half-wing mode the blocks of `beta`, `roll_rate`, `yaw_rate` and
+antisymmetric controls are zero. That is exact for the symmetric quantities
+and the solved states, which are even in every antisymmetric disturbance.
 
 ## Sensitivities
 

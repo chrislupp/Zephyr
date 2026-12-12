@@ -121,9 +121,10 @@ the structure deflects.
 Coverage of a partial panel uses the mean overlap at the panel's two span
 stations, the same smearing as the section interface.
 
-Mesh derivatives hold the material hinge coordinates and the active span
-interval fixed. Hinge placement and span extent are configuration, not design
-variables; there are no derivatives with respect to them.
+Mesh-node derivatives hold the material hinge coordinates and the active span
+interval fixed. The hinge line and the gain can be differentiated on their own,
+as [Derivatives](#derivatives) describes. The span interval is configuration,
+and has no derivative.
 
 ## Mixing and linking commands
 
@@ -163,12 +164,114 @@ everything else. Nothing is finite-differenced.
 | `StabilityDerivativeCalculator::compute` | per-command `ControlDerivatives` alongside the angle and rate derivatives |
 | `StripLoadAdjoint::control_cotangents` | derivatives of an arbitrary functional of the distributed strip forces and moments |
 | `analysis::Input::Control(name)` | one requested `(output, command)` pair, in a selective request |
+| `analysis::Input::ControlGain`, `analysis::Input::ControlHinge` | any output's derivative with respect to a mesh control's gain and its hinge line |
+| `StripLoadAdjoint::mesh_control_cotangents` | the gain and hinge-line derivatives of a functional of the strip loads |
 
 Mesh-node and section-geometry gradients also work at nonzero deflection, and
 the mesh gradients include the hinge axis moving with the mesh.
 
-Hinge moments are not computed: `ControlDerivatives::hinge_moment` is present in
-the struct and is reported as zero.
+### The control's own geometry
 
-The native example is `cargo run --example control_surfaces`; see
+A mesh control's gain and hinge line are inputs of the selective analysis.
+`ControlGain` and `ControlHinge` name a surface of the `MeshInput` and a
+control in that surface's `controls`, both by index:
+
+```rust
+use zephyr_vlm::analysis::{
+    Analysis, AnalysisRequest, GradientRequest, GradientValue, Input, Output,
+};
+
+let request = AnalysisRequest {
+    gradients: vec![GradientRequest {
+        output: Output::Lift,
+        input: Input::ControlHinge { surface: 0, control: 0 },
+    }],
+    ..AnalysisRequest::default()
+};
+let result = Analysis::from_mesh(&mesh).evaluate(&condition, &request)?;
+if let GradientValue::Values(by_station) = &result.gradients[0].value {
+    // One derivative per spanwise node station of the hinge line.
+}
+```
+
+The gain derivative is a scalar and needs a nonzero gain. The hinge derivative
+is `GradientValue::Values`, one entry per spanwise node station, zero at
+stations outside the control's span.
+
+Moving a hinge across a panel changes the fraction of that panel which
+deflects, so the response is piecewise smooth, with a corner where a hinge
+sits exactly on a node row. The derivative there is one-sided, toward the
+panels the control deflects: the hinge moving aft for a trailing-edge control,
+forward for a leading-edge one. A central finite difference across a node row
+straddles the corner and agrees with neither side, so check such a hinge with
+a one-sided difference.
+
+## Hinge moments
+
+`analysis::Output::HingeMoment(k)` is the hinge-moment coefficient of one
+command. `k` is the command's position in `Analysis::control_names()`, which
+lists the distinct control names sorted.
+
+```rust
+use zephyr_vlm::analysis::{Analysis, AnalysisRequest, GradientRequest, Input, Output};
+
+let mut analysis = Analysis::from_mesh(&mesh);
+let flap = analysis
+    .control_names()
+    .iter()
+    .position(|name| name == "flap")
+    .expect("the mesh declares a flap");
+let request = AnalysisRequest {
+    outputs: vec![Output::HingeMoment(flap)],
+    gradients: vec![GradientRequest {
+        output: Output::HingeMoment(flap),
+        input: Input::Control("flap".into()),
+    }],
+    ..AnalysisRequest::default()
+};
+let result = analysis.evaluate(&condition, &request)?;
+println!("Ch = {:.6}", result.outputs[&Output::HingeMoment(flap)]);
+```
+
+The coefficient is the moment of the loads on the control's panels about its
+hinge line, each panel weighted by its gain, divided by $q\,S\,c$ with the
+reference area and chord. It is positive in the direction of a positive
+command, so a loaded trailing-edge flap deflected down reports a negative
+value: the air resists it. Multiply by $q\,S\,c$ for a moment in N m.
+
+It is the generalized force conjugate to the command, which settles the cases
+that a moment about one physical hinge leaves open:
+
+- A name shared by several surfaces reports their sum, and so does a mirrored
+  surface, each copy with its own sign.
+- An antisymmetric control in symmetric flow therefore reports zero. The two
+  halves carry equal moments, and the command moves them in opposite
+  directions.
+- A gain other than one scales the moment as it scales the rotation.
+
+A hinge moment has analytical derivatives with respect to every input of the
+selective analysis, in full and half-wing mode, for direct meshes and
+section-based aircraft. Profile drag does not enter it.
+
+`ControlDerivatives::hinge_moment`, in the report of
+`StabilityDerivativeCalculator`, is a different field and is still always
+zero.
+
+## Through Philote
+
+The VLM discipline carries all of this over gRPC, so a Python or OpenMDAO
+model has it without Rust:
+
+| Discipline name | What it is |
+| --- | --- |
+| `control_<name>` input | the command, in radians |
+| partials with respect to `control_<name>` | the control derivative of every output |
+| `Ch_<name>`, `hinge_moment_<name>` outputs | the hinge moment as a coefficient and in N m |
+| `<surface>_<name>_hinge`, `<surface>_<name>_gain` inputs | the hinge line and the gain, with the `control_geometry_inputs` option |
+
+Every one has analytical partials, with trim configured as well. See
+[MDO Integration](./mdo-integration.md#hinge-moments-and-control-geometry).
+
+The runnable example is `examples/control_surfaces.py`, with
+`cargo run --example control_surfaces` as its Rust counterpart; see
 [Control Surfaces (example)](../examples/control-surfaces.md).

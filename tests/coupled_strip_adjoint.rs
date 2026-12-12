@@ -398,3 +398,222 @@ fn threaded_geometry_gradients_are_reproducible_and_match_resolves() {
         assert!((analytic - (p - m) / (2.0 * h)).abs() < 1e-6);
     }
 }
+
+/// A duplicated mesh carrying a symmetric flap, an antisymmetric aileron and
+/// a leading-edge device that shares panels with the flap.
+fn controlled_input() -> MeshInput {
+    use zephyr_vlm::geometry::MeshControlSurface;
+    let mut input = mesh_input(true);
+    let line = |root: f64, tip: f64| -> Vec<f64> {
+        (0..=NY)
+            .map(|j| root + (tip - root) * j as f64 / NY as f64)
+            .collect()
+    };
+    let mut flap = MeshControlSurface::trailing_edge("flap", 0..2, line(1.3, 1.45));
+    flap.gain = 0.8;
+    let mut aileron = MeshControlSurface::trailing_edge("aileron", 2..NY, line(1.6, 1.4));
+    aileron.duplicate_sign = -1.0;
+    let mut slat = MeshControlSurface::trailing_edge("slat", 1..3, line(0.6, 0.7));
+    slat.leading_edge = true;
+    slat.gain = -0.6;
+    input.surfaces[0].controls = vec![flap, aileron, slat];
+    input
+}
+
+fn controlled_condition() -> FlightCondition {
+    FlightCondition {
+        mach: 0.3,
+        control_deflections: vec![
+            ("aileron".into(), -0.06),
+            ("flap".into(), 0.11),
+            ("slat".into(), 0.04),
+        ],
+        ..condition()
+    }
+}
+
+#[test]
+fn strip_loads_are_the_resultants_the_cotangents_contract() {
+    let input = controlled_input();
+    let condition = controlled_condition();
+    let mut solver = VortexLatticeSolver::new();
+    solver.set_mesh(&input).unwrap();
+    solver.solve(&condition).unwrap();
+    let strip_count = solver.mesh().strip_count();
+    let points = moment_points(strip_count);
+    let columns = cotangents(strip_count);
+    let adjoint = StripLoadAdjoint::new(&solver, &condition, &points).unwrap();
+    let (forces, moments) = adjoint.strip_loads();
+    assert_eq!(forces.len(), strip_count);
+    let expected = functionals_at(&input, &points, &columns, &condition);
+    for (column, expected) in columns.iter().zip(expected) {
+        let value: f64 = (0..strip_count)
+            .map(|s| column.force[s].dot(&forces[s]) + column.moment[s].dot(&moments[s]))
+            .sum();
+        assert!(
+            (value - expected).abs() < 1e-12 * (1.0 + expected.abs()),
+            "{value} != {expected}"
+        );
+    }
+}
+
+#[test]
+fn operating_cotangents_match_finite_differences_for_every_scalar() {
+    let input = controlled_input();
+    let condition = controlled_condition();
+    let mut solver = VortexLatticeSolver::new();
+    solver.set_mesh(&input).unwrap();
+    solver.solve(&condition).unwrap();
+    let strip_count = solver.mesh().strip_count();
+    let points = moment_points(strip_count);
+    let columns = cotangents(strip_count);
+    let adjoint = StripLoadAdjoint::new(&solver, &condition, &points).unwrap();
+    let analytic = adjoint.operating_cotangents(&columns).unwrap();
+    assert!(adjoint.operating_cotangents(&[]).unwrap().is_empty());
+
+    // The same batched solve must reproduce the two narrower entry points.
+    let flight = adjoint.flight_condition_cotangents(&columns).unwrap();
+    let controls = adjoint.control_cotangents(&columns).unwrap();
+    for ((all, flight), controls) in analytic.iter().zip(&flight).zip(&controls) {
+        assert_eq!(all.by_alpha, flight.by_alpha);
+        assert_eq!(all.by_beta, flight.by_beta);
+        assert_eq!(&all.by_controls, controls);
+    }
+
+    let step = 1e-6;
+    let difference = |change: &dyn Fn(&mut MeshInput, &mut FlightCondition, f64)| -> Vec<f64> {
+        let evaluate = |sign: f64| {
+            let (mut input, mut condition) = (input.clone(), condition.clone());
+            change(&mut input, &mut condition, sign * step);
+            functionals_at(&input, &points, &columns, &condition)
+        };
+        evaluate(1.0)
+            .iter()
+            .zip(evaluate(-1.0))
+            .map(|(plus, minus)| (plus - minus) / (2.0 * step))
+            .collect()
+    };
+    let check = |name: &str, analytic: Vec<f64>, numeric: Vec<f64>| {
+        for (a, n) in analytic.iter().zip(&numeric) {
+            assert!(
+                (a - n).abs() < 2e-7 + 2e-6 * n.abs(),
+                "{name}: analytic {a}, finite difference {n}"
+            );
+        }
+    };
+    let pick = |f: &dyn Fn(&zephyr_vlm::gradients::StripLoadOperatingDerivatives) -> f64| {
+        analytic.iter().map(f).collect::<Vec<_>>()
+    };
+    check(
+        "mach",
+        pick(&|d| d.by_mach),
+        difference(&|_, c, h| c.mach += h),
+    );
+    check(
+        "roll rate",
+        pick(&|d| d.by_roll_rate),
+        difference(&|_, c, h| c.roll_rate += h),
+    );
+    check(
+        "pitch rate",
+        pick(&|d| d.by_pitch_rate),
+        difference(&|_, c, h| c.pitch_rate += h),
+    );
+    check(
+        "yaw rate",
+        pick(&|d| d.by_yaw_rate),
+        difference(&|_, c, h| c.yaw_rate += h),
+    );
+    for axis in 0..3 {
+        check(
+            "reference point",
+            pick(&|d| d.by_reference_point[axis]),
+            difference(&|m, _, h| m.reference.moment_reference_point[axis] += h),
+        );
+    }
+    for (slot, name) in ["aileron", "flap", "slat"].into_iter().enumerate() {
+        assert_eq!(analytic[0].by_controls[slot].0, name);
+        check(
+            name,
+            pick(&|d| d.by_controls[slot].1),
+            difference(&|_, c, h| {
+                c.control_deflections
+                    .iter_mut()
+                    .find(|(n, _)| n == name)
+                    .unwrap()
+                    .1 += h;
+            }),
+        );
+    }
+}
+
+#[test]
+fn mesh_control_cotangents_match_finite_differences_in_gain_and_hinge() {
+    let input = controlled_input();
+    let condition = controlled_condition();
+    let mut solver = VortexLatticeSolver::new();
+    solver.set_mesh(&input).unwrap();
+    solver.solve(&condition).unwrap();
+    let strip_count = solver.mesh().strip_count();
+    let points = moment_points(strip_count);
+    let columns = cotangents(strip_count);
+    let adjoint = StripLoadAdjoint::new(&solver, &condition, &points).unwrap();
+    let analytic = adjoint.mesh_control_cotangents(&input, &columns).unwrap();
+    assert!(
+        adjoint
+            .mesh_control_cotangents(&input, &[])
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        adjoint
+            .mesh_control_cotangents(&mesh_input(true), &columns)
+            .is_err()
+    );
+    let step = 1e-6;
+    let difference = |change: &dyn Fn(&mut MeshInput, f64)| -> Vec<f64> {
+        let evaluate = |sign: f64| {
+            let mut input = input.clone();
+            change(&mut input, sign * step);
+            functionals_at(&input, &points, &columns, &condition)
+        };
+        evaluate(1.0)
+            .iter()
+            .zip(evaluate(-1.0))
+            .map(|(plus, minus)| (plus - minus) / (2.0 * step))
+            .collect()
+    };
+    for control in [0, 1, 2] {
+        let by_gain = difference(&|m, h| m.surfaces[0].controls[control].gain += h);
+        for (column, numeric) in by_gain.iter().enumerate() {
+            let entry = &analytic[column][control];
+            assert_eq!((entry.surface, entry.control), (0, control));
+            assert!(
+                (entry.by_gain - numeric).abs() < 2e-7 + 2e-6 * numeric.abs(),
+                "gain {control}: analytic {}, finite difference {numeric}",
+                entry.by_gain
+            );
+        }
+        for station in 0..=NY {
+            let by_hinge = difference(&|m, h| m.surfaces[0].controls[control].hinge[station] += h);
+            for (column, numeric) in by_hinge.iter().enumerate() {
+                let value = analytic[column][control].by_hinge[station];
+                assert!(
+                    (value - numeric).abs() < 2e-7 + 2e-6 * numeric.abs(),
+                    "hinge {control}[{station}]: analytic {value}, finite difference {numeric}"
+                );
+            }
+        }
+    }
+
+    // A control with no gain rotates nothing and reports zeros.
+    let mut idle = input.clone();
+    idle.surfaces[0].controls[2].gain = 0.0;
+    let mut solver = VortexLatticeSolver::new();
+    solver.set_mesh(&idle).unwrap();
+    solver.solve(&condition).unwrap();
+    let adjoint = StripLoadAdjoint::new(&solver, &condition, &points).unwrap();
+    let result = adjoint.mesh_control_cotangents(&idle, &columns).unwrap();
+    assert_eq!(result[0][2].by_gain, 0.0);
+    assert!(result[0][2].by_hinge.iter().all(|value| *value == 0.0));
+}

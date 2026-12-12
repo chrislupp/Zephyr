@@ -152,9 +152,11 @@ nodes on `y = 0` when parameterizing a joined wing; reported coordinate cotangen
 are in the ambient input coordinates, and the caller applies its geometric
 constraints. Symmetry-breaking shape perturbations require full mode.
 
-Geometry adjoints retain the existing restrictions on deflected control normals
-and section drag polars. Flight-condition and symmetric-control derivatives
-support viscous section polars. Unsupported requests return an error; half-wing
+Geometry adjoints hold with controls deflected: the normal cotangents are
+pulled back through each control rotation onto the panel normal, the hinge axes
+that move with the geometry, and the gains, in full and half-wing mode alike.
+They retain the existing restriction on section drag polars. Flight-condition
+and symmetric-control derivatives support viscous section polars. Unsupported requests return an error; half-wing
 mode never silently falls back to a full solve. The unrestricted full solver
 remains available through `VortexLatticeSolver` and `GradientCalculator`.
 
@@ -190,7 +192,32 @@ With the `philote` feature, `VlmDiscipline` accepts the options below. See
 Use the configured surface variable name (here `Wing`) for its mesh-node
 partials. `analysis_mode` is `full` or `half_wing`. Ordinary output names are
 `CL`, `CD`, `CY`, `Cl`, `Cm`, `Cn`, `CDi_near`, `CDv`, `CL_far`, `CY_far`, `CDi`,
-and `e`. Scalar partial names are the existing flight/reference input names.
+`e`, and the hinge-moment coefficient `Ch_<control>` of each declared control.
+Scalar partial names are the existing flight/reference input names and
+`control_<name>` for each declared control; with `control_geometry_inputs`,
+`<surface>_<control>_hinge` and `<surface>_<control>_gain` are accepted too.
+
+Controls declared with the `controls` option are inputs here as on the ordinary
+path: one scalar `control_<name>` in radians per distinct name, supplied on
+every evaluation. Mesh-node partials are exact with the controls deflected.
+
+```json
+{
+  "surface_y_duplicated": [true],
+  "controls": [
+    {"surface": "Wing", "name": "flap", "span_start": 0, "span_end": 3, "hinge": 2.0}
+  ],
+  "analysis_outputs": ["CL", "CDi", "e"],
+  "analysis_gradients": {"CDi": ["Wing", "alpha", "control_flap"]}
+}
+```
+
+In `half_wing` mode a control whose `duplicate_sign` is `-1` must stay at zero
+deflection, and its derivative cannot be requested; both are rejected at
+evaluation rather than answered with the symmetric part.
+
+The names in `analysis_gradients` are resolved at setup, so the option may be
+sent before the surfaces and controls it refers to.
 
 Supplying any analysis option enables the selective interface. Its default
 output list is the existing six coefficients; its default partial list is empty.
@@ -199,11 +226,19 @@ only selected partial pairs. Because Philote partials refer to registered output
 variables, outputs named by `analysis_gradients` are also registered and returned
 by the discipline's `compute`; the core Rust API allows gradient-only results.
 
-The analysis options cannot be combined with the discipline's `trim`, `outputs`,
-`fixed_inputs` or `controls` options; setup rejects that combination. Without analysis
-options, the discipline keeps its ordinary six-output/full-partials behavior,
-including those options. The selective discipline caches its `Analysis` across `compute` and
-`compute_partials` calls on identical inputs.
+The analysis options cannot be combined with the discipline's `outputs`,
+`fixed_inputs`, `declared_partials`, `strip_loads`, `stability_outputs` or
+`dynamic_modes` options, or with image planes; setup rejects that combination.
+`panel_outputs` does combine with them: the panel arrays come from the
+selective solve, and in half-wing mode they describe the whole lattice. `trim`
+combines with them too, as [described below](#trim-on-the-selective-path).
+Without analysis options, the discipline keeps its ordinary full-partials
+behavior, including those options. The induced and far-field outputs are not
+exclusive to this interface: the ordinary `outputs` option accepts
+`CDi_near`, `CDv`, `CL_far`, `CY_far`, `CDi` and `e` as well, with trim. What
+the analysis options add is the half-wing system and the declaration of only
+the partial pairs you name. The selective discipline caches its `Analysis`
+across `compute` and `compute_partials` calls on identical inputs.
 
 The boolean `mirror_reuse` and `symmetric_factorization` options (both default
 `false`) call `Analysis::set_mirror_reuse` and
@@ -211,6 +246,90 @@ The boolean `mirror_reuse` and `symmetric_factorization` options (both default
 settings to the discipline's ordinary and trim solves. They may be combined with
 the analysis options and with every other option; changing either discards the
 cached `Analysis`. In `half_wing` mode they have no effect, bit for bit.
+
+### Trim on the selective path
+
+Add the discipline's `trim` option to the analysis options and the trim runs on
+the selective analysis in the selected mode. With `analysis_mode` `half_wing`
+every Newton iteration, every output and every derivative is taken on one
+semispan:
+
+```json
+{
+  "num_surfaces": 2,
+  "surface_names": ["Wing", "Tail"],
+  "surface_nx": [2, 2],
+  "surface_ny": [3, 3],
+  "surface_y_duplicated": [true, true],
+  "controls": [
+    {"surface": "Tail", "name": "elevator", "span_start": 0,
+     "span_end": 3, "hinge": 1.2}
+  ],
+  "analysis_mode": "half_wing",
+  "analysis_outputs": ["CD", "CDi", "e"],
+  "analysis_gradients": {
+    "CDi": ["Wing", "Tail", "trim_target_Fz"],
+    "alpha": ["Wing", "dynamic_pressure"],
+    "control_elevator": ["trim_target_My"]
+  },
+  "trim": {
+    "enabled": true,
+    "variables": ["alpha", "control_elevator"],
+    "balances": [
+      {"quantity": "Fz", "scale": 1000.0},
+      {"quantity": "My", "scale": 1000.0}
+    ]
+  }
+}
+```
+
+The solved states (`alpha` and `control_elevator` here, and the surfaces a
+mixer drives) are outputs beside the selected ones, and stop being inputs, as
+on the ordinary path. `analysis_gradients` may name a solved state as an
+output, and a balance target or an `external_<load>` as an input. Every declared
+partial is a total through the converged trim: the direct partial plus the
+output's sensitivity to each solved state times that state's trim response.
+Naming a solved state as an *input* is refused, because it is no longer one.
+
+A half-wing trim holds only the symmetric solution, so it is restricted
+further, and setup says so rather than returning the symmetric part:
+
+- it solves only for `alpha`, `pitch_rate` and controls whose `duplicate_sign`
+  is `+1`, directly or through a mixer;
+- it balances only `CL`, `CD`, `Cm`, `Fx`, `Fz` and `My`, the quantities that
+  are not identically zero there;
+- `analysis_gradients` cannot name `beta`, `roll_rate`, `yaw_rate` or an
+  antisymmetric control as an input;
+- `beta`, `roll_rate`, `yaw_rate` and every antisymmetric control must be
+  supplied as zero, as for any half-wing solve.
+
+A lateral trim (sideslip against a side-force target, an aileron against a
+rolling moment) needs `analysis_mode` `full`, which takes the same options
+without those restrictions, or the ordinary path. The results agree with the
+ordinary trim to the solver tolerance; what the selective path changes is the
+size of the system and the work spent on outputs and partials nobody named.
+
+In Rust the same trim is `MeshTrimSolver::solve_selective`, which takes an
+`Analysis` built from the mesh and a `SolverMode`:
+
+```rust
+use zephyr_vlm::analysis::{Analysis, SolverMode};
+use zephyr_vlm::trim::{AeroQuantity, MeshTrimSolver};
+
+let mut solution = MeshTrimSolver.solve_selective(
+    Analysis::from_mesh(&mesh),
+    SolverMode::HalfWing,
+    &condition,
+    &problem,
+    &targets,
+    &external,
+)?;
+let partials = solution.compute_partials(&[AeroQuantity::CD], true)?;
+```
+
+The returned `SelectiveTrimSolution` carries the `Analysis`, already solved at
+the trimmed condition, so a further `evaluate` there in the same mode reuses
+the solve. [MeshTrimSolver](../api/mesh-trim-solver.md) lists its fields.
 
 ## Validation
 

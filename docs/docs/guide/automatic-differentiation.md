@@ -213,8 +213,12 @@ silent approximations:
 Flight-condition and control derivatives carry the viscous chain and have
 neither restriction.
 
-Hinge placement and control span extent are configuration, not design
-variables. There are no derivatives with respect to them.
+Mesh-node and section derivatives hold with controls deflected, and hold each
+control's hinge coordinates, gain and span extent fixed. A mesh control's hinge
+line and gain are inputs of their own in the selective analysis,
+`Input::ControlHinge` and `Input::ControlGain`, described in
+[Control Surfaces](./control-surfaces.md#derivatives). The span extent is
+configuration and has no derivative.
 
 ## Lower-level kernels
 

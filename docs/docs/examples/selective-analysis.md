@@ -264,5 +264,18 @@ falling back to a full solve. The complete list is in
   `Cn`, `CDi_near`, `CDv`, `CL_far`, `CY_far`, `CDi` and `e`. In Rust,
   `AnalysisRequest::all_outputs()` requests all twelve, with no gradients and no
   detail arrays.
-- **Detail arrays** (Rust): set `details.surface_loads = true` to get the
-  complete load records, expanded to the full span even in half-wing mode.
+- **Controls and hinge moments**: declare `controls` as on the ordinary path.
+  Each becomes a `control_<name>` input that `analysis_gradients` can name, and
+  `Ch_<name>` is its hinge-moment coefficient, an output like the others. In
+  Rust these are `Input::Control` and `Output::HingeMoment`. In half-wing mode
+  an antisymmetric control must stay at zero.
+- **Trim on the half wing**: add a `trim` option, and the trim runs on this
+  same selective analysis, on one semispan. The solved states join the
+  outputs, and each requested partial is a total through the trim. In Rust
+  that is `MeshTrimSolver::solve_selective`. See
+  [Selective Analysis](../guide/selective-analysis.md#trim-on-the-selective-path).
+- **Detail arrays**: add `"panel_outputs": True` for each surface's
+  circulation, induced velocity, span loading and coefficients, which describe
+  the whole lattice even in half-wing mode. In Rust, set
+  `details.surface_loads = true` to get the complete load records, expanded to
+  the full span the same way.
