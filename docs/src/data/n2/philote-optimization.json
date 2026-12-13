@@ -1,0 +1,171 @@
+{
+  "disciplines": [
+    {
+      "id": "opt",
+      "name": "SLSQP",
+      "type": "driver",
+      "inputs": [
+        "objective"
+      ],
+      "outputs": [
+        "halfspan",
+        "tail_chord"
+      ]
+    },
+    {
+      "id": "geometry",
+      "name": "geometry",
+      "type": "explicit",
+      "inputs": [
+        "halfspan",
+        "tail_chord"
+      ],
+      "outputs": [
+        "Wing",
+        "Tail",
+        "reference_area",
+        "reference_span"
+      ]
+    },
+    {
+      "id": "weight",
+      "name": "weight",
+      "type": "explicit",
+      "inputs": [
+        "halfspan",
+        "tail_chord"
+      ],
+      "outputs": [
+        "external_Fz"
+      ]
+    },
+    {
+      "id": "vlm",
+      "name": "VlmDiscipline",
+      "type": "group",
+      "tabAnchor": "left",
+      "disciplines": [
+        {
+          "id": "trim",
+          "name": "trim",
+          "type": "solver",
+          "inputs": [
+            "external_Fz",
+            "Fz",
+            "My",
+            "external_My",
+            "trim_target_Fz",
+            "trim_target_My"
+          ],
+          "outputs": [
+            "alpha",
+            "control_elevator"
+          ]
+        },
+        {
+          "id": "aero",
+          "name": "VLM",
+          "type": "explicit",
+          "inputs": [
+            "Wing",
+            "Tail",
+            "reference_area",
+            "reference_span",
+            "alpha",
+            "control_elevator",
+            "reference_chord",
+            "moment_ref_x",
+            "moment_ref_y",
+            "moment_ref_z",
+            "beta",
+            "mach",
+            "dynamic_pressure",
+            "roll_rate",
+            "pitch_rate",
+            "yaw_rate"
+          ],
+          "outputs": [
+            "Fz",
+            "My",
+            "CD"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "objective",
+      "name": "objective",
+      "type": "explicit",
+      "inputs": [
+        "halfspan",
+        "tail_chord",
+        "CD"
+      ],
+      "outputs": [
+        "objective"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "source": "opt.halfspan",
+      "sink": [
+        "geometry.halfspan",
+        "weight.halfspan",
+        "objective.halfspan"
+      ]
+    },
+    {
+      "source": "opt.tail_chord",
+      "sink": [
+        "geometry.tail_chord",
+        "weight.tail_chord",
+        "objective.tail_chord"
+      ]
+    },
+    {
+      "source": "geometry.Wing",
+      "sink": "aero.Wing"
+    },
+    {
+      "source": "geometry.Tail",
+      "sink": "aero.Tail"
+    },
+    {
+      "source": "geometry.reference_area",
+      "sink": "aero.reference_area"
+    },
+    {
+      "source": "geometry.reference_span",
+      "sink": "aero.reference_span"
+    },
+    {
+      "source": "weight.external_Fz",
+      "sink": "trim.external_Fz"
+    },
+    {
+      "source": "trim.alpha",
+      "sink": "aero.alpha"
+    },
+    {
+      "source": "trim.control_elevator",
+      "sink": "aero.control_elevator"
+    },
+    {
+      "source": "aero.Fz",
+      "sink": "trim.Fz"
+    },
+    {
+      "source": "aero.My",
+      "sink": "trim.My"
+    },
+    {
+      "source": "aero.CD",
+      "sink": "objective.CD"
+    },
+    {
+      "source": "objective.objective",
+      "sink": "opt.objective"
+    }
+  ]
+}

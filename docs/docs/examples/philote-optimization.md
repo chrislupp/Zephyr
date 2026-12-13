@@ -3,9 +3,10 @@ sidebar_position: 9
 ---
 
 import Figure from "@site/src/components/figures/Figure";
-import { PhiloteSystemFigure, PhilotePlanformFigure, PhiloteHistoryFigure } from "@site/src/components/figures/PhiloteOptimization";
+import { PhilotePlanformFigure, PhiloteHistoryFigure } from "@site/src/components/figures/PhiloteOptimization";
+import N2 from "@site/src/components/N2";
 
-# Philote Optimization
+# Trimmed Sizing
 
 A SciPy SLSQP optimizer sizing a wing and tail through the explicit Philote
 gRPC discipline, with trim solved inside each aerodynamic evaluation.
@@ -31,8 +32,8 @@ Sources: `examples/trim_optimization.py` (the driver) and
 `examples/philote_vlm_server.rs` (the server). Start a **fresh** server: the
 discipline's registry and trim settings are fixed after setup.
 
-<Figure number={1} caption={<>The two processes, <code>trim_optimization.py</code> and <code>philote_vlm_server</code>, and what crosses between them. The optimizer sees only the design variables and a trimmed objective; the trim is solved inside the server at every evaluation.</>}>
-  <PhiloteSystemFigure />
+<Figure number={1} overlay caption={<>The problem as an N2 diagram. The steps of one evaluation run down the diagonal, and a circle marks data passing from the element in its row to the element in its column: hover over or tap one to list its variables. The dashed boundary is the VLM discipline in <code>philote_vlm_server</code>, where the trim solver and the VLM solve iterate on <code>alpha</code> and the elevator at every evaluation; everything outside it is <code>trim_optimization.py</code>, and SLSQP sees only the design variables and a trimmed objective.</>}>
+  <N2 name="philote-optimization" alt="N2 diagram: SLSQP drives geometry, weight, the VLM discipline with its internal trim solver, and the objective." />
 </Figure>
 
 ## The discipline it configures

@@ -337,5 +337,5 @@ cheaper direction when there are many inputs and few functions.
 - [Trim](../guide/trim.md) for control mixers, the numerics, and what makes the
   mapping differentiable.
 - [MDO Integration](../guide/mdo-integration.md) for every discipline option.
-- [Philote Optimization](./philote-optimization.md) for an optimizer driving
+- [Trimmed Sizing](./philote-optimization.md) for an optimizer driving
   this trim.

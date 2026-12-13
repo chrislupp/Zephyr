@@ -563,7 +563,7 @@ cargo run --example mesh_trim
 ```
 
 See [Mesh Trim](../examples/mesh-trim.md) for a walk-through, and
-[Philote Optimization](../examples/philote-optimization.md) for the SciPy
+[Trimmed Sizing](../examples/philote-optimization.md) for the SciPy
 driver.
 
 For the explicit wire example, start a fresh VLM server and run this in another

@@ -48,6 +48,14 @@ case with the library and rewrites those files
 (`cd docs/figure-data && cargo run --release`). When an example or a
 documented case changes, change its case there and re-run it.
 
+The model diagrams on the optimization example pages are N2 diagrams, not
+box-and-arrow flow figures. Each is a [Prelude](https://chrislupp.github.io/Prelude/)
+file in `docs/src/data/n2/`, edited in Prelude or by hand. `npm run n2` in
+`docs/` renders them all with `mdo-n2` into `docs/src/data/n2/rendered.json`,
+which is committed, and `<N2 name="…" alt="…" />` draws one inline with the
+variables of each coupling on hover, focus or tap. Keep a diagram in step with
+its script in `examples/`, and re-render after any edit.
+
 The documentation leads with Python: every example under `examples/` is a
 Python script driving the Philote VLM discipline, with a Rust program that
 solves the same case and prints the same numbers. The section-based Rust

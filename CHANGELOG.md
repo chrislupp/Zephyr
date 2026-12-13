@@ -192,6 +192,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   comes from the solver through `docs/figure-data`, a small program outside
   the published crate that rebuilds each page's case and exports its data.
 - The Performance guide page is now titled Tuning Performance.
+- The Philote Optimization example page is now titled Trimmed Sizing, after
+  the problem it solves. Its address is unchanged.
+- The Chord Optimization and Trimmed Sizing example pages show their
+  models as N2 diagrams in place of the box-and-arrow flow figures. Hovering
+  over, focusing or tapping a coupling lists the variables it carries. The
+  diagrams are [Prelude](https://chrislupp.github.io/Prelude/) files in
+  `docs/src/data/n2/`, drawn with `mdo-n2`; `npm run n2` in `docs/` renders
+  them.
 
 ### Fixed
 
