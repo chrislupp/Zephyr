@@ -49,14 +49,14 @@ import numpy as np
 import philote_mdo.general as pm
 
 
-def surface_nodes(nx, ny, x_le, y_left, y_right, chord_left, chord_right):
-    """A flat surface between two leading-edge points, nodes in (i, j) order."""
-    eta = np.linspace(0.0, 1.0, ny + 1)
+def surface_nodes(nx, ny, x_le, halfspan, root_chord, tip_chord):
+    """A flat surface with an unswept leading edge, tapered linearly from the
+    root chord at y = 0 to the tip chord at each tip, nodes in (i, j) order."""
+    y = np.linspace(-halfspan, halfspan, ny + 1)
     xi = np.linspace(0.0, 1.0, nx + 1)
-    chord = chord_left + (chord_right - chord_left) * eta
+    chord = root_chord + (tip_chord - root_chord) * np.abs(y) / halfspan
     x = x_le + np.outer(xi, chord)
-    y = np.broadcast_to(y_left + (y_right - y_left) * eta, x.shape)
-    return np.stack([x, y, np.zeros_like(x)], axis=-1).ravel()
+    return np.stack([x, np.broadcast_to(y, x.shape), np.zeros_like(x)], axis=-1).ravel()
 
 
 def scalars(**values):
@@ -83,8 +83,8 @@ def main():
     vlm.get_variable_definitions()
 
     inputs = {
-        "Wing": surface_nodes(5, 16, 0.0, -5.0, 5.0, 1.5, 1.5),
-        "Tail": surface_nodes(3, 8, 4.0, -1.5, 1.5, 0.6, 0.4),
+        "Wing": surface_nodes(5, 16, 0.0, 5.0, 1.5, 1.5),
+        "Tail": surface_nodes(3, 8, 4.0, 1.5, 0.6, 0.4),
         **scalars(
             reference_area=15.0,
             reference_chord=1.5,
@@ -140,7 +140,8 @@ fn main() -> zephyr_vlm::Result<()> {
     tail.set_spanwise_panel_count(8);
     tail.set_chordwise_spacing(SpacingType::Uniform);
     tail.set_spanwise_spacing(SpacingType::Uniform);
-    tail.add_section(Section::new(Vec3::new(4.0, -1.5, 0.0), 0.6, 0.0));
+    tail.add_section(Section::new(Vec3::new(4.0, -1.5, 0.0), 0.4, 0.0));
+    tail.add_section(Section::new(Vec3::new(4.0, 0.0, 0.0), 0.6, 0.0));
     tail.add_section(Section::new(Vec3::new(4.0, 1.5, 0.0), 0.4, 0.0));
 
     let mut aircraft = Aircraft::new("Wing-tail trim example");
@@ -174,15 +175,15 @@ of `solve` is an optional initial guess; `None` starts from zero.
 </TabItem>
 </Tabs>
 
-<Figure number={1} caption={<>Wing–tail configuration. The tail chord tapers linearly from 0.6 m at <i>y</i> = −1.5 m to 0.4 m at <i>y</i> = +1.5 m, so the tail is asymmetric about the centreline.</>}>
+<Figure number={1} caption={<>Wing–tail configuration: a rectangular 10 m × 1.5 m wing and, 4 m aft, a 3 m tail tapering from a 0.6 m root chord to 0.4 m tips. Moment reference at <i>x</i> = 0.375 m.</>}>
   <TrimAircraftFigure />
 </Figure>
 
 This is a one-equation trim: alpha for $C_L = 0.5$. The tail is present
 aerodynamically — it carries load and downwashes the wing — but nothing is being
-solved for it. Both versions print an alpha of 5.9582°.
+solved for it. Both versions print an alpha of 5.9525°.
 
-<Figure number={2} caption={<>One-equation trim for <i>C</i><sub>L</sub> = 0.5. Left: <i>C</i><sub>L</sub>(<i>α</i>) crosses the target at <i>α</i> = 5.96°. Right: <i>C</i><sub>m</sub>(<i>α</i>), which is −0.068 at that angle. Pitch is not a trim equation here; balancing it needs the elevator as a second unknown.</>}>
+<Figure number={2} caption={<>One-equation trim for <i>C</i><sub>L</sub> = 0.5. Left: <i>C</i><sub>L</sub>(<i>α</i>) crosses the target at <i>α</i> = 5.95°. Right: <i>C</i><sub>m</sub>(<i>α</i>), which is −0.069 at that angle. Pitch is not a trim equation here; balancing it needs the elevator as a second unknown.</>}>
   <TrimSolutionFigure />
 </Figure>
 
@@ -216,7 +217,7 @@ of an analysis rather than its own output.
 </TabItem>
 </Tabs>
 
-<Figure number={3} caption={<>Span loading at the trimmed state. The wing carries nearly all the lift, and the tail's loading is skewed toward its wider port side.</>}>
+<Figure number={3} caption={<>Span loading at the trimmed state. The wing carries nearly all the lift; the undeflected tail's loading peaks at the root at about a fifth of the wing's.</>}>
   <TrimLoadingFigure />
 </Figure>
 
@@ -254,14 +255,15 @@ vlm.send_options(
 ```
 
 and add `trim_target_Cm=0.0` to the inputs. The discipline then returns
-`control_elevator` as well: an alpha of 6.3285° with the elevator at −6.2680°.
+`control_elevator` as well: an alpha of 6.3284° with the elevator at −6.3112°.
 
 </TabItem>
 <TabItem value="rust" label="Rust">
 
 ```rust
-let mut inboard = Section::new(Vec3::new(4.0, -1.5, 0.0), 0.6, 0.0);
-let mut outboard = Section::new(Vec3::new(4.0, 1.5, 0.0), 0.4, 0.0);
+let mut port_tip = Section::new(Vec3::new(4.0, -1.5, 0.0), 0.4, 0.0);
+let mut root = Section::new(Vec3::new(4.0, 0.0, 0.0), 0.6, 0.0);
+let mut starboard_tip = Section::new(Vec3::new(4.0, 1.5, 0.0), 0.4, 0.0);
 
 let elevator = ControlSurfaceDefinition {
     name: "elevator".into(),
@@ -270,15 +272,16 @@ let elevator = ControlSurfaceDefinition {
     sign: 1.0,
     gain: 1.0,
 };
-// Both bounding sections need the definition.
-inboard.add_control_surface(elevator.clone());
-outboard.add_control_surface(elevator);
+// Every section bounding a deflected interval needs the definition.
+port_tip.add_control_surface(elevator.clone());
+root.add_control_surface(elevator.clone());
+starboard_tip.add_control_surface(elevator);
 
 let constraints = TrimPresets::level_trimmed_flight(0.5, "elevator");
 ```
 
-The "both sections" requirement is not a formality — a definition on one section
-alone is silently inert for that interval. See
+The definition on every bounding section is not a formality — a definition on
+one section alone is silently inert for that interval. See
 [Control Surfaces](../guide/control-surfaces.md).
 
 </TabItem>
