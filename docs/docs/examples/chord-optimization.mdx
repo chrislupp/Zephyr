@@ -59,20 +59,18 @@ without this constraint the scale of the planform would be undetermined.
 
 ## Model
 
-<Figure number={1} overlay caption={<>The model IPOPT drives, as an N2 diagram. The subsystems run down the diagonal in the order they execute, and a circle marks data passing from the element in its row to the element in its column: hover over or tap one to list its variables. <code>geometry</code> and <code>aerodynamics</code> are the two Zephyr disciplines, each in its own server over Philote gRPC.</>}>
+<Figure number={1} overlay caption={<>Chord optimization model. <code>chord_spline</code> maps six B-spline control points to the 21 station chords, <code>quarter_chord</code> holds the quarter-chord line straight and unswept, and <code>geometry</code> and <code>aerodynamics</code> are Zephyr's mesh and VLM disciplines, each a separate Philote server. IPOPT sets <code>chord_cp</code> and <i>α</i> and receives <i>C</i><sub>Di</sub> as the objective, with <i>C</i><sub>L</sub> and the reference area as constraints.</>}>
   <N2 name="chord-optimization" alt="N2 diagram: IPOPT drives chord_spline, quarter_chord, geometry and aerodynamics, with the fixed planform parameters supplied by design." />
 </Figure>
 
-IPOPT sets `chord_cp` and `alpha`, so the diagram draws them leaving the driver;
-the other outputs of `design` are the planform parameters held fixed. `CL`,
-`CDi` and `reference_area` return to the driver below the diagonal. OpenMDAO
-chains the analytical partials of the two Zephyr disciplines with those of the
-spline and the quarter-chord component along the same couplings, into the total
-derivatives IPOPT uses.
+`design` supplies the planform parameters held fixed. OpenMDAO chains the
+analytical partials of the two Zephyr disciplines with those of the spline and
+the quarter-chord component into the total derivatives of `CDi`, `CL` and
+`reference_area` with respect to `chord_cp` and `alpha`, in reverse mode.
 
 | Subsystem | Inputs | Outputs |
 | --- | --- | --- |
-| `design` | — | `chord_cp`, `twist`, `zle`, `eta`, `halfspan`, `alpha` |
+| `design` | — | `twist`, `zle`, `eta`, `halfspan` |
 | `chord_spline` | `chord_cp` | `chord` at all 21 stations |
 | `quarter_chord` | `chord` | `xle` |
 | `geometry` — Zephyr's `MeshDiscipline` | `chord`, `twist`, `xle`, `zle`, `eta`, `halfspan` | `mesh`, `reference_area`, `reference_chord`, `reference_span` |

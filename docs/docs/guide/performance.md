@@ -31,7 +31,7 @@ in `GradientCalculator` skips whole adjoint solves; the request interface in
 All three require surfaces explicitly duplicated about a plane, and they are
 independent of one another.
 
-<Figure number={1} caption={<>Work counters for lift and far-field induced drag on an 8 × 32 half-wing mesh mirrored about <i>y</i> = 0, each bar relative to the full solve. Mirror reuse halves the kernel evaluations and changes nothing else; half-wing mode also halves the unknowns and the Trefftz interactions and cuts operator storage to a quarter.</>}>
+<Figure number={1} caption={<>Work counters for <i>C</i><sub>L</sub> and Trefftz <i>C</i><sub>Di</sub> on an 8 × 32 half-wing mesh mirrored about <i>y</i> = 0, relative to the full solve. Mirror reuse halves the kernel evaluations and nothing else. Half-wing mode also halves the unknowns and the Trefftz interactions and cuts operator storage to a quarter.</>}>
     <SymmetryWorkFigure />
 </Figure>
 
@@ -69,7 +69,7 @@ costs a quarter of the full factorization, and neither half is worse conditioned
 than the full matrix. The transpose has the same structure, so adjoint solves
 benefit too.
 
-<Figure number={2} caption={<>The full system of a mirrored lattice, the two uncoupled half-size systems the symmetric factorization solves instead, and the single one half-wing mode keeps. LU cost grows as the cube of the size.</>}>
+<Figure number={2} caption={<>The mirror-symmetric system [<i>P</i> <i>Q</i>; <i>Q</i> <i>P</i>], its decoupling into <i>P</i> + <i>Q</i> and <i>P</i> − <i>Q</i> under the symmetric factorization, and the single symmetric block <i>P</i> + <i>Q</i> that half-wing mode keeps. The two half-size factorizations cost a quarter of the full one, and half-wing mode's single factorization costs an eighth.</>}>
     <SymmetricBlocksFigure />
 </Figure>
 

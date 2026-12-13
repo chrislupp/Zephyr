@@ -13,7 +13,7 @@ An analysis has four parts: geometry, a flight condition, a solve, and a force
 integration. This page builds the smallest useful case — a rectangular wing at a
 fixed angle of attack — and then shows what to reuse when you sweep it.
 
-<Figure number={1} caption="The four parts of an analysis. The lattice, the influence matrices and their factorization are kept between flight conditions, so a new condition only re-solves and re-integrates.">
+<Figure number={1} caption={<>The four stages of an analysis: geometry, flight condition, solve and force integration. The lattice, influence matrices and LU factors persist across flight conditions, so a new condition costs one back-substitution and one integration.</>}>
   <QuickstartFlowFigure />
 </Figure>
 
@@ -176,7 +176,7 @@ force and induced drag, span efficiency, and per-surface and per-strip records.
 </TabItem>
 </Tabs>
 
-<Figure number={2} caption="Top: the lattice this page builds, each panel coloured by its solved circulation at 5°, which is largest near the root leading edge and falls toward the tips and the trailing edge. Bottom: three strips enlarged, with each panel's bound vortex and control point; one horseshoe is highlighted with its trailing legs.">
+<Figure number={2} caption={<>Top: the quick-start lattice, coloured by the solved circulation at <i>α</i> = 5°. Γ peaks near the root leading edge and decays toward the tips and the trailing edge. Bottom: three strips enlarged, showing each panel's bound vortex on its quarter chord and its control point at three-quarter chord, with one horseshoe highlighted.</>}>
   <QuickstartLatticeFigure />
 </Figure>
 

@@ -71,7 +71,7 @@ state rejects it instead.
 
 ## What invalidates what
 
-<Figure number={1} caption="The cached stages of a solve, top to bottom. A change rebuilds the stage it points at and every stage downstream of it; alpha, beta and the rates reach only the combination. Deflected controls take the branch on the right, which is factored from the rotated normals.">
+<Figure number={1} caption={<>Cache invalidation across the stages of a solve. A change rebuilds the stage it points to and every stage downstream; <i>α</i>, <i>β</i> and the rates reach only the combination of unit responses. Deflected controls take a separate branch, factored from the rotated normals.</>}>
     <SolverPipelineFigure />
 </Figure>
 

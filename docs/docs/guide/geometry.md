@@ -55,7 +55,7 @@ is the arctangent of the interpolated $c\sin\theta$ over the interpolated
 $c\cos\theta$. Camber slope, viscous polar coefficients, and the lift-slope
 factor are blended across the interval as well.
 
-<Figure number={1} caption="The starboard half of the wing above as Zephyr meshes it; y_duplicate adds the port half. The two sections set the leading-edge points and chords, and everything between them is interpolated: 8 cosine-spaced chordwise panels by 24 uniform strips.">
+<Figure number={1} caption={<>Starboard half of the two-section wing above, as meshed: leading edge and chord interpolated between the sections, 8 cosine-spaced chordwise panels by 24 uniform strips. <code>y_duplicate</code> generates the port half.</>}>
   <SectionsPlanformFigure />
 </Figure>
 
@@ -76,7 +76,7 @@ surface.
 | `Blend` | the average of `Uniform` and `Cosine` |
 | `None` | no override — inherit from the surface |
 
-<Figure number={2} caption="Edges of 11 panels over one interval under each law, from zephyr_vlm::utils::spacing. These are the spanwise strip edges exactly; chordwise, the AVL construction follows the same laws with its own station placement.">
+<Figure number={2} caption={<>Panel edges for 11 panels on one interval under each spacing law, from <code>zephyr_vlm::utils::spacing</code>. Spanwise these are the strip edges exactly; chordwise, the AVL-style construction applies the same laws with its own station placement.</>}>
   <SpacingLawsFigure />
 </Figure>
 
@@ -238,7 +238,7 @@ way, and the normal comes from the cell's diagonals. So camber and twist are
 whatever the node positions say they are — there is no airfoil to blend and no
 twist angle to apply.
 
-<Figure number={3} caption="Node numbering of a 3 × 4 direct mesh, with the bound vortex and control point of the panel between rows 1 and 2. The grid may be swept, tapered or deformed; the stations follow the nodes.">
+<Figure number={3} caption={<>Node indexing of a 3 × 4 direct mesh, with the bound vortex and control point of the panel between node rows 1 and 2. The same construction applies to any swept, tapered or deformed grid.</>}>
   <MeshIndexingFigure />
 </Figure>
 

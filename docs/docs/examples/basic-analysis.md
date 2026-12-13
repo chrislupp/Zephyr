@@ -184,7 +184,7 @@ and span of 10 are the actual planform values. Six chordwise by twenty spanwise
 panels gives 120 horseshoe vortices. The moment reference sits at the quarter
 chord.
 
-<Figure number={1} caption="The starboard half of the lattice the example solves; the port half mirrors it. The 120 panels are uniformly spaced in both directions.">
+<Figure number={1} caption={<>Starboard half of the rectangular wing's lattice: unit chord, AR 10, 6 chordwise × 20 spanwise uniform panels over the full span. The port half is its mirror image.</>}>
   <BasicLatticeFigure />
 </Figure>
 
@@ -219,7 +219,7 @@ Compare against $C_L^2/\pi\mathrm{AR}$, the elliptic ideal
 (`AerodynamicResults::ideal_induced_drag()` in Rust), to see how far from
 elliptic the loading is.
 
-<Figure number={2} caption={<>The six points the example prints. Left: lift against alpha, close to linear at about 5.0 per radian. Right: induced drag against lift, with the elliptic ideal <i>C</i><sub>L</sub>²/πAR dashed. The lattice reports <i>e</i> = 1.008 at every angle, slightly above the theoretical bound of 1; the excess is discretization error of the 20-strip lattice.</>}>
+<Figure number={2} caption={<>Alpha sweep from −2° to 8°. Left: <i>C</i><sub>L</sub>, linear with a slope of about 5.0 rad⁻¹. Right: Trefftz-plane <i>C</i><sub>Di</sub> against <i>C</i><sub>L</sub>, with <i>C</i><sub>L</sub>²/π<i>AR</i> dashed. The span efficiency is 1.008 at every angle. A rectangular planform cannot physically exceed 1, so the excess is the discretization error of 20 uniform strips.</>}>
   <BasicSweepFigure />
 </Figure>
 
@@ -241,6 +241,6 @@ elliptic the loading is.
   nonzero $C_L$ at zero alpha. Through Philote, camber is node geometry like
   everything else.
 
-<Figure number={3} caption="Spanwise loading at 6° from the strip records, against the elliptic loading of the same lift. A rectangular wing loads its tips more heavily than an ellipse would.">
+<Figure number={3} caption={<>Span loading at <i>α</i> = 6° against the elliptic loading of equal lift. The rectangular planform loads its tips more heavily than the elliptic distribution does.</>}>
   <BasicSpanLoadingFigure />
 </Figure>

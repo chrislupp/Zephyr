@@ -141,7 +141,7 @@ Classification is heuristic and deliberately simple:
 - **Lateral.** Any oscillatory mode is `DutchRoll`. A real mode with damping
   below $-0.5$ is `RollSubsidence`; any other real mode is `Spiral`.
 
-<Figure number={1} caption={<>Where each name falls in the complex plane, for the longitudinal and the lateral system. Frequency here is |Im <i>λ</i>|. The dots are the <code>stability_analysis</code> example's longitudinal eigenvalues: a short-period pair at −0.721 ± 1.115i and two real modes, labelled other.</>}>
+<Figure number={1} caption={<>Classification regions in the complex plane for the longitudinal and lateral systems, with frequency taken as |Im <i>λ</i>|. Dots: the <code>stability_analysis</code> example's longitudinal eigenvalues, a short-period pair at −0.721 ± 1.115i and two real roots classified <code>Other</code>.</>}>
     <ModeRegionsFigure />
 </Figure>
 

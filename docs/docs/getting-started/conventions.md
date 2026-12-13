@@ -39,7 +39,7 @@ upward across the wing, which is the sign that produces positive lift.
 Positive $\beta$ gives the onset flow a positive `y` component, toward
 starboard.
 
-<Figure number={1} caption="The body frame in plan and side view, with the freestream angles drawn larger than life. Positive α tilts the onset flow up (+z); positive β turns it toward starboard (+y), as the freestream vector above states.">
+<Figure number={1} caption={<>Body axes in plan and side view: <i>x</i> aft, <i>y</i> starboard, <i>z</i> up, with the flow angles exaggerated. Positive <i>α</i> gives the onset flow a +<i>z</i> component and positive <i>β</i> a +<i>y</i> component.</>}>
   <ConventionsAxesFigure />
 </Figure>
 
@@ -134,7 +134,7 @@ about `y` through $\alpha$ alone; sideslip is not rotated out. The two sign
 flips on `roll` and `yaw` are the conventional aerodynamic signs: a positive
 `roll` is right-wing-down, a positive `yaw` is nose-right.
 
-<Figure number={2} caption="Positive coefficient moments (solid) against right-hand moments about the body axes (dashed). Roll and yaw are opposite, so those two coefficients are negated; pitch agrees.">
+<Figure number={2} caption={<>Positive moment coefficients (solid) against right-hand moments about the body axes (dashed). <i>C</i><sub>l</sub> and <i>C</i><sub>n</sub> are the negated right-hand moments about <i>x</i> and <i>z</i>; <i>C</i><sub>m</sub> is the right-hand moment about <i>y</i>.</>}>
   <ConventionsMomentsFigure />
 </Figure>
 
@@ -154,7 +154,7 @@ contiguous vortex and strip ranges for every generated surface, including
 mirrors; `SurfaceMeshInfo::original_surface_index` points back to the surface a
 mirror came from, indexing `surface_info` rather than `Aircraft::surfaces`.
 
-<Figure number={3} caption="Lattice order of a 3 × 3 wing with y_duplicate set, as the mesher generates it. The mirror's strips also run outward from the root, so its strip 3 is next to y = 0.">
+<Figure number={3} caption={<>Lattice order of a 3 × 3 wing with <code>y_duplicate</code>. Panels run chordwise within a strip and strips run outboard from the root; the mirror follows its source, so strip 3 is the mirror's root strip.</>}>
   <ConventionsOrderingFigure />
 </Figure>
 

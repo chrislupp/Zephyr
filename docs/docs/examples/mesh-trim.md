@@ -244,7 +244,7 @@ fn main() -> zephyr_vlm::Result<()> {
 </TabItem>
 </Tabs>
 
-<Figure number={1} caption="The trim problem. Left, the two mirrored meshes with the elevator shaded behind its hinge. Right, the two equations in side view: the aerodynamic vertical force must cancel the prescribed −1200 N, and the pitching moment about x = 0.3 m must vanish. The solve returns alpha = 0.0638 rad and elevator = −0.0573 rad in three iterations.">
+<Figure number={1} caption={<>Wing–tail trim. Left: the two mirrored meshes, with the elevator shaded aft of its hinge. Right: the balances in side view, <i>F</i><sub>z</sub> + <i>F</i><sub>z,ext</sub> = 0 with <i>F</i><sub>z,ext</sub> = −1200 N, and <i>M</i><sub>y</sub> = 0 about <i>x</i> = 0.3 m. Newton converges in three iterations to <i>α</i> = 0.0638 rad, <i>δ</i><sub>e</sub> = −0.0573 rad.</>}>
   <MeshTrimSetupFigure />
 </Figure>
 
@@ -302,7 +302,7 @@ Solved trim states are outputs too, which is why
 $\partial\alpha/\partial F_{z,\text{external}}$ is available alongside the
 functions you asked for.
 
-<Figure number={2} caption="The derivative checked against re-solving. Dots are trims re-solved at thirteen external loads; the dashed line is the tangent at −1200 N with the slope the partials report, −5.35e−5 rad/N for alpha and 4.82e−5 rad/N for the elevator.">
+<Figure number={2} caption={<>Trimmed <i>α</i> and <i>δ</i><sub>e</sub> against <i>F</i><sub>z,ext</sub>. Dots: thirteen independent re-trims. Dashed: the tangent at −1200 N from the reported partials, ∂<i>α</i>/∂<i>F</i><sub>z,ext</sub> = −5.35×10⁻⁵ rad/N and ∂<i>δ</i><sub>e</sub>/∂<i>F</i><sub>z,ext</sub> = 4.82×10⁻⁵ rad/N.</>}>
   <MeshTrimSweepFigure />
 </Figure>
 

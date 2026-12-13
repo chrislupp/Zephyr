@@ -31,7 +31,7 @@ Within each panel:
 - the **control point** sits at the panel three-quarter chord,
 - the **force point** is the bound-vortex centre.
 
-<Figure number={1} caption="One panel's horseshoe vortex on uniform panels. In plan view: bound leg on the quarter chord, trailing legs to infinity, control point on the three-quarter chord. In the chordwise section: the panels lie flat on the chord line, and the camber slope enters only by tilting the normal at the control point, where tangency is enforced.">
+<Figure number={1} caption={<>One panel's horseshoe vortex. Plan view: the bound leg on the panel quarter chord, trailing legs to downstream infinity, and the control point at three-quarter chord. Section: the panels lie on the chord line, and camber enters only through the control-point normal, where flow tangency is imposed.</>}>
   <HorseshoeFigure />
 </Figure>
 
@@ -142,7 +142,7 @@ There are three distinct mechanisms, and they are not interchangeable:
   $A_{\text{same}} + A_{\text{reflected}}$. See
   [Selective Analysis](./selective-analysis.md).
 
-<Figure number={2} caption="The three symmetry mechanisms for N unknowns per half. Filled dots are unknown circulations; open rings on the half-wing are mirrored panels whose circulation equals the starboard one.">
+<Figure number={2} caption={<>The three symmetry treatments for <i>N</i> unknowns per half. Filled dots are unknown circulations; open rings in half-wing mode are mirrored panels whose circulation equals that of their starboard counterpart.</>}>
   <SymmetryFigure />
 </Figure>
 
@@ -153,7 +153,7 @@ planes: mirror a wing with `y_duplicate` if you intend to differentiate it.
 
 Two independent integrations are performed, and both are reported (Figure 3):
 
-<Figure number={3} caption="Where each integration reads the solution. The near field evaluates a force at every bound vortex; the far field needs only each strip's total circulation and the wake where it crosses the Trefftz plane.">
+<Figure number={3} caption={<>Where each load integration samples the solution. The near field evaluates the Kutta–Joukowski force at every bound vortex; the far field uses only each strip's net circulation and the wake's trace in the Trefftz plane.</>}>
   <NearFarFigure />
 </Figure>
 

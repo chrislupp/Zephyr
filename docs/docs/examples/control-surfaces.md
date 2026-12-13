@@ -269,7 +269,7 @@ fn main() -> zephyr_vlm::Result<()> {
 </TabItem>
 </Tabs>
 
-<Figure number={1} caption="The mesh the example builds, mirrored about y = 0, with the flap panels shaded and the hinge on node row 3. The front view shows the incoming quadratic bend, exaggerated five times.">
+<Figure number={1} caption={<>Input mesh, 4 × 6 per half and mirrored about <i>y</i> = 0, with a quadratic spanwise bend; front view at 5× vertical scale. Shaded: the flap panels aft of the hinge on node row 3, over strips 1 to 5.</>}>
   <ControlMeshFigure />
 </Figure>
 
@@ -296,7 +296,7 @@ radians, through the discipline; an entry in the flight condition's
 The mesh handed over is the deformed shape *before* actuation; if your
 structural model already rotated those nodes, leave the command at zero.
 
-<Figure number={2} caption="Spanwise loading at 4° with the flap at 0° and at the example's 5°. The flap adds lift over strips 1 to 5 of each half; the strips next to the centreline carry no flap and gain less.">
+<Figure number={2} caption={<>Span loading at <i>α</i> = 4° with the flap at 0° and 5°. The increment is concentrated on flapped strips 1 to 5; the unflapped root strip gains less.</>}>
   <ControlLoadingFigure />
 </Figure>
 
@@ -391,7 +391,7 @@ commands.
 </TabItem>
 </Tabs>
 
-<Figure number={3} caption="The z component of each input node's derivative of the summed vertical force, on the stored half, with circle area proportional to magnitude. Raising the hinge row adds force and raising the trailing edge removes it, because each tilts the aft row of panels and so changes its camber slope, flap or not.">
+<Figure number={3} caption={<><i>z</i> component of ∂(Σ<i>F</i><sub>z</sub>)/∂<b>x</b> at each input node of the stored half; circle area is proportional to magnitude. Raising the hinge row increases the force and raising the trailing edge reduces it: either one rotates the aft panels' normals and so changes their camber slope, with or without a deflection.</>}>
   <ControlAdjointFigure />
 </Figure>
 

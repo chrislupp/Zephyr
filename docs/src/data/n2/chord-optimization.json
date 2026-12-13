@@ -19,12 +19,10 @@
       "name": "design",
       "type": "datablock",
       "outputs": [
-        "chord_cp",
         "twist",
         "zle",
         "eta",
-        "halfspan",
-        "alpha"
+        "halfspan"
       ]
     },
     {

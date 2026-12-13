@@ -294,11 +294,11 @@ panel normals instead, as AVL does, and leaves the geometry flat. The two
 lattices therefore differ slightly: the script prints $C_L = 0.5596$, against
 0.5597 for the Rust wing.
 
-<Figure number={1} caption={<>The surface mesh coloured by its <code>Circulation</code> array, drawn in plan view from the example's solution, with the Rust export's wake lines, one per strip, running ten reference chords downstream (drawn here for their first 2 m) and coloured by the strip's total circulation. Both halves are present because the wing is mirrored.</>}>
+<Figure number={1} caption={<>Plan view of the exported surface mesh, coloured by its <code>Circulation</code> cell data, with the Rust export's wake polylines, one per strip, coloured by strip circulation. The wake extends ten reference chords downstream; only its first 2 m are drawn.</>}>
   <VtkProductsFigure />
 </Figure>
 
-<Figure number={2} caption={<>Left: the <code>SpanLoading</code> array for the same solution. Right: the same divided by the strip chord, the local section lift coefficient: near 0.6 inboard, falling toward the tips.</>}>
+<Figure number={2} caption={<>Left: the <code>SpanLoading</code> array. Right: <code>SpanLoading</code> divided by the local chord, the section lift coefficient, which is about 0.6 inboard and falls toward the tips.</>}>
   <VtkSpanwiseFigure />
 </Figure>
 

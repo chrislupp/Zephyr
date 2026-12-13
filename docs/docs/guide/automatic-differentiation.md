@@ -34,7 +34,7 @@ $$
 A^{\!\top}\boldsymbol{\lambda} = \frac{\partial J}{\partial \boldsymbol{\Gamma}}
 $$
 
-<Figure number={1} caption={<>The primal chain runs once; the adjoint chain runs once per scalar output, reusing the primal factorization, and returns the derivative with respect to every input together.</>}>
+<Figure number={1} caption={<>Cost structure of a gradient. The primal assembly, factorization and solve run once; each scalar output then costs one transposed solve against the same LU factors, which gives its derivative with respect to every input at once.</>}>
     <AdjointChainFigure />
 </Figure>
 
@@ -145,7 +145,7 @@ variable.
 
 For a direct mesh, the design variables are the node coordinates themselves:
 
-<Figure number={2} caption={<>The lift gradient with respect to every node coordinate of a wing meshed as one half and mirrored, from 2 × 4 to 16 × 32 panels per half, as counted by <code>AnalysisResult::work</code>: one factorization, one primal and one adjoint solve at every size, from 45 to 1683 coordinates. One-sided finite differences would refactor for each perturbed mesh.</>}>
+<Figure number={2} caption={<>Cost of the <i>C</i><sub>L</sub> gradient with respect to every node coordinate of a half-wing mesh mirrored about <i>y</i> = 0, from 2 × 4 to 16 × 32 panels per half (45 to 1683 coordinates), as reported by <code>AnalysisResult::work</code>. Every size takes one factorization, one primal solve and one adjoint solve. One-sided finite differences would need a refactorization per coordinate.</>}>
     <AdjointCostFigure />
 </Figure>
 

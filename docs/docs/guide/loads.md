@@ -73,7 +73,7 @@ Because it needs no chordwise information, far-field induced drag converges with
 far fewer chordwise panels than the near-field value does. **On a coarse
 lattice, trust `far_field_induced_drag` over `near_field_induced_drag`.**
 
-<Figure number={1} caption="Induced drag of a 30° swept wing of taper 0.4 at 5°, 24 strips per side, against chordwise panel count. The far field moves by less than 0.1 % between 1 and 32 panels; the near field starts 68 % higher with one panel and is still 9.6 % higher at 32.">
+<Figure number={1} caption={<>Induced drag against chordwise panel count for a wing with 30° sweep and taper 0.4, at <i>α</i> = 5° with 24 strips per side. The Trefftz-plane value changes by less than 0.1 % from 1 to 32 chordwise panels. The near-field value is 68 % above it with one panel and still 9.6 % above it at 32.</>}>
   <InducedDragConvergenceFigure />
 </Figure>
 

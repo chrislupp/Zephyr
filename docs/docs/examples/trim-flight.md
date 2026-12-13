@@ -174,7 +174,7 @@ of `solve` is an optional initial guess; `None` starts from zero.
 </TabItem>
 </Tabs>
 
-<Figure number={1} caption="The aircraft the example trims. The tail's sections run from a 0.6 m chord at y = −1.5 to 0.4 m at y = 1.5, so it is tapered across its whole span rather than toward each tip.">
+<Figure number={1} caption={<>Wing–tail configuration. The tail chord tapers linearly from 0.6 m at <i>y</i> = −1.5 m to 0.4 m at <i>y</i> = +1.5 m, so the tail is asymmetric about the centreline.</>}>
   <TrimAircraftFigure />
 </Figure>
 
@@ -182,7 +182,7 @@ This is a one-equation trim: alpha for $C_L = 0.5$. The tail is present
 aerodynamically — it carries load and downwashes the wing — but nothing is being
 solved for it. Both versions print an alpha of 5.9582°.
 
-<Figure number={2} caption="What the trim solves, with the example's converged point. Left: alpha is found where the lift crosses the 0.5 target, 5.96°. Right: the pitching moment there is −0.068, not zero, because nothing was solved for it; that is what the elevator below is for.">
+<Figure number={2} caption={<>One-equation trim for <i>C</i><sub>L</sub> = 0.5. Left: <i>C</i><sub>L</sub>(<i>α</i>) crosses the target at <i>α</i> = 5.96°. Right: <i>C</i><sub>m</sub>(<i>α</i>), which is −0.068 at that angle. Pitch is not a trim equation here; balancing it needs the elevator as a second unknown.</>}>
   <TrimSolutionFigure />
 </Figure>
 
@@ -216,7 +216,7 @@ of an analysis rather than its own output.
 </TabItem>
 </Tabs>
 
-<Figure number={3} caption="Spanwise loading at the trimmed state: the wing carries nearly all the lift, and the tail's loading leans toward its wider port side.">
+<Figure number={3} caption={<>Span loading at the trimmed state. The wing carries nearly all the lift, and the tail's loading is skewed toward its wider port side.</>}>
   <TrimLoadingFigure />
 </Figure>
 

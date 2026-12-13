@@ -89,7 +89,7 @@ record, including its moment fields.
 
 ## What is skipped
 
-<Figure number={1} caption={<>The stages a request can reach. A stage runs only when an output below it, or the gradient of one, is requested: far-field lift stops at the strip circulation, and induced drag in the Trefftz plane never builds the velocity operator. Control derivatives also need the velocity operator.</>}>
+<Figure number={1} caption={<>Dependency graph of an analysis request. A stage is assembled only when a requested output or gradient depends on it. Far-field <i>C</i><sub>L</sub> stops at the strip circulation, Trefftz <i>C</i><sub>Di</sub> never builds the velocity operator, and control derivatives do build it.</>}>
     <SelectivePlanFigure />
 </Figure>
 

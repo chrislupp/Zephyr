@@ -270,7 +270,7 @@ the moment reference at the quarter chord, a hair *behind* the neutral point, so
 it reports a small positive $C_{m\alpha}$ of 0.036 per radian and a static
 margin of −0.80 % of the chord.
 
-<Figure number={1} caption="The wing the example solves, with its root chord magnified around the moment reference (0.3 m) and the neutral point the derivatives imply (0.290 m). The neutral point is ahead of the reference, so the static margin is negative.">
+<Figure number={1} caption={<>Wing planform, with the root chord enlarged around the moment reference (<i>x</i> = 0.3 m) and the neutral point (<i>x</i> = 0.290 m). The neutral point lies ahead of the reference: <i>C</i><sub>mα</sub> = +0.036 rad⁻¹, a static margin of −0.80 % of the chord.</>}>
   <StabilityWingFigure />
 </Figure>
 
@@ -315,7 +315,7 @@ This example is a **wing alone**. It has no tail, so it has no meaningful
 pitch-rate damping, and the longitudinal modes it produces are illustrative
 rather than physical. The point of that half of the example is the plumbing.
 
-<Figure number={2} caption="The longitudinal eigenvalues both versions print, with the short-period pair drawn as both conjugates. The real root at +0.28 1/s is the negative static margin showing up as a divergence. In Rust the two real roots print as Unknown because the classifier names only oscillatory longitudinal modes.">
+<Figure number={2} caption={<>Longitudinal eigenvalues of the wing-alone model: a short-period pair at −0.721 ± 1.115i (<i>ζ</i> = 0.54) and two real roots. The root at +0.28 s⁻¹ is the static divergence that the negative margin implies. Rust labels both real roots Unknown, because its classifier names only oscillatory longitudinal modes.</>}>
   <StabilityEigenFigure />
 </Figure>
 

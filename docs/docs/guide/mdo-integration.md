@@ -14,7 +14,7 @@ quantities, and `VlmDiscipline` maps a mesh and operating condition to aerodynam
 functions. The VLM discipline can solve trim internally while retaining its
 explicit interface.
 
-<Figure number={1} caption={<>The two disciplines are separate servers, and neither calls the other: the framework connects the mesh discipline's outputs to the VLM discipline's inputs. Each returns analytical partials with its outputs; what lies outside the aerodynamics stays in the framework.</>}>
+<Figure number={1} caption={<><code>MeshDiscipline</code> (section parameters to mesh and reference quantities) and <code>VlmDiscipline</code> (mesh and flight condition to aerodynamic functions) run as separate gRPC servers with no direct link. The framework connects them and chains their analytical partials; everything outside the aerodynamics stays in the framework.</>}>
     <PhiloteArchitectureFigure />
 </Figure>
 

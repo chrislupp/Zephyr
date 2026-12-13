@@ -225,7 +225,7 @@ mesh in the same way, so its partials request reuses the solve its values
 request made, and a sweep that changes only the flight condition reuses the
 factorization.
 
-<Figure number={1} caption="The work counters the library reports, for the example's request and three variations on the same mesh. Bars are scaled within each row. Solving the full span doubles most counts and quadruples the operator memory; asking for all twelve outputs adds moment work and drops the adjoint; repeating the request reports the model's size but no new work.">
+<Figure number={1} caption={<>Work counters from <code>AnalysisResult::work</code> for the example's request and three variants on the same 4 × 16 mesh; bars are normalized within each row. Solving the full span doubles the unknowns, kernel evaluations and Trefftz interactions and quadruples operator storage. Requesting all twelve values with no gradient adds moment integration and removes the adjoint solve and the derivative passes. Repeating the request does no new work.</>}>
   <WorkCountersFigure />
 </Figure>
 
@@ -235,7 +235,7 @@ The mesh describes one half, mirrored about `y = 0`, and the reference area and
 span are the **full aircraft** values — half-wing mode does not rescale them for
 you. The reported `CL` is the whole wing's.
 
-<Figure number={2} caption="Half-wing mode: only the stored half has unknowns. Its reflection, dashed, still acts on the stored half through the influence matrix.">
+<Figure number={2} caption={<>Half-wing mode: only the stored half carries unknowns. The reflected half (dashed) acts through the folded influence matrix <i>A</i><sub>same</sub> + <i>A</i><sub>reflected</sub>.</>}>
   <HalfWingFigure />
 </Figure>
 

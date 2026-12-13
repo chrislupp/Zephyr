@@ -29,8 +29,9 @@ Every figure and table on this page is drawn from the committed results.
 <figure>
 <BenchmarkWingFigure />
 <figcaption>
-The benchmark wing in plan view, with the 256-panel lattice: 8 chordwise and
-16 spanwise panels on each semispan.
+The benchmark wing: 10 m span, 25° leading-edge sweep, 1.5 m root and 0.6 m
+tip chord, flat and untwisted. Shown with the 256-panel lattice, 8 chordwise by
+16 spanwise uniform panels per semispan.
 </figcaption>
 </figure>
 
@@ -104,8 +105,10 @@ solve for the one flight condition requested.
 <figure>
 <FunctionTimeFigure />
 <figcaption>
-Median wall-clock time of one function evaluation against lattice size. The
-dotted lines have slopes N² and N³.
+Median wall-clock time of one function evaluation against panel count, with
+N² and N³ slopes dotted. The dense direct solvers lie between the two and
+steepen toward N³ as the factorization takes over; VSPAERO's iterative
+multipole solver grows more slowly.
 </figcaption>
 </figure>
 
@@ -176,7 +179,9 @@ A gradient sample includes the function evaluation it belongs to: OptVL runs
 <GradientTimeFigure />
 <figcaption>
 Median wall-clock time of one function evaluation with gradients, against
-lattice size.
+panel count. The inputs differ by code (see the table above): an adjoint costs
+one transposed solve per output regardless of the number of inputs, whereas
+forward-mode AD scales with the number of inputs.
 </figcaption>
 </figure>
 

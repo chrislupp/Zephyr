@@ -168,7 +168,7 @@ derivatives.
 
 ### Numerics
 
-<Figure number={1} caption="The MeshTrimSolver iteration. Every pass re-solves the lattice at the current states and takes a damped step on the analytical Jacobian; only a residual inside tolerance on every row ends it, never a small step.">
+<Figure number={1} caption={<>The <code>MeshTrimSolver</code> Newton iteration. Each pass re-solves the lattice at the current states and takes a damped step on the analytical Jacobian. Convergence requires every scaled residual within tolerance; a small step alone never terminates the iteration.</>}>
     <TrimNewtonFigure />
 </Figure>
 
@@ -205,7 +205,7 @@ the Newton solve and the returned solution's cached factorization.
 
 For physical inputs $p$, solved states $z$, residual $r$, and an output $f$:
 
-<Figure number={2} caption={<>From outside, trim is an explicit function. The inputs reach the functions directly and through the solved states <i>z</i>(<i>p</i>), and the returned derivative carries both paths; the Newton iterations are not part of it.</>}>
+<Figure number={2} caption={<>Trim as an explicit map from the inputs <i>p</i> to the outputs <i>f</i>. The outputs depend on <i>p</i> directly and through the solved states <i>z</i>(<i>p</i>), and the returned derivative includes both paths through the implicit function theorem rather than by differentiating the Newton iterations.</>}>
     <TrimMappingFigure />
 </Figure>
 

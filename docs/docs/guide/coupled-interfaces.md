@@ -18,7 +18,7 @@ equilibrium, load transfer, displacement interpolation, total coupled
 derivatives, and the fixed-point iteration between disciplines all belong to the
 surrounding framework.
 
-<Figure number={1} caption={<>What crosses the boundary. Forward, a deformed mesh goes in and strip loads come out; the fixed-point iteration between them is the framework's. In reverse, the framework's functional seeds each strip, and <code>StripLoadAdjoint</code> returns its sensitivities to the mesh, the flight angles and the controls.</>}>
+<Figure number={1} caption={<>The aerodynamic interface to a coupled solver. Forward: a deformed mesh in, strip loads out. Reverse: the framework seeds each strip with the derivative of its functional, and <code>StripLoadAdjoint</code> returns the sensitivities to the mesh nodes, flight angles and controls. The coupling iteration and load and displacement transfer stay in the framework.</>}>
     <CouplingExchangeFigure />
 </Figure>
 

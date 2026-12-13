@@ -32,8 +32,8 @@ Sources: `examples/trim_optimization.py` (the driver) and
 `examples/philote_vlm_server.rs` (the server). Start a **fresh** server: the
 discipline's registry and trim settings are fixed after setup.
 
-<Figure number={1} overlay caption={<>The problem as an N2 diagram. The steps of one evaluation run down the diagonal, and a circle marks data passing from the element in its row to the element in its column: hover over or tap one to list its variables. The dashed boundary is the VLM discipline in <code>philote_vlm_server</code>, where the trim solver and the VLM solve iterate on <code>alpha</code> and the elevator at every evaluation; everything outside it is <code>trim_optimization.py</code>, and SLSQP sees only the design variables and a trimmed objective.</>}>
-  <N2 name="philote-optimization" alt="N2 diagram: SLSQP drives geometry, weight, the VLM discipline with its internal trim solver, and the objective." />
+<Figure number={1} overlay caption={<>Trimmed sizing model. SLSQP sets the wing halfspan and tail chord; the geometry and weight models feed the VLM discipline, inside which a Newton solver drives <i>F</i><sub>z</sub> + <i>F</i><sub>z,ext</sub> and <i>M</i><sub>y</sub> to zero over <i>α</i> and <i>δ</i><sub>e</sub> at every evaluation. Everything outside that group runs in <code>trim_optimization.py</code>. Only the trimmed <i>C</i><sub>D</sub> returns to the optimizer, and its partials include the trim response.</>}>
+  <N2 name="philote-optimization" alt="N2 diagram: SLSQP drives geometry and weight, which feed the VLM discipline with its internal trim solver; the trimmed drag returns to SLSQP." />
 </Figure>
 
 ## The discipline it configures
@@ -105,11 +105,11 @@ checks and the solved operating states. That run converged in 7 iterations,
 reducing the objective from 32.481917 to 27.833541 N, with maximum $F_z$ and
 $M_y$ residuals of 6.82e-13 N and 2.35e-13 N·m.
 
-<Figure number={2} caption="The recorded run's initial and optimized designs. The tail chord goes straight to its 0.3 m lower bound; the wing halfspan shrinks from 4 m to 3.30 m.">
+<Figure number={2} caption={<>Initial and optimized planforms. The tail chord goes to its 0.3 m lower bound; the wing halfspan falls from 4 m to 3.30 m.</>}>
   <PhilotePlanformFigure />
 </Figure>
 
-<Figure number={3} caption="The recorded run, iteration by iteration. Most of the improvement comes in the first step, when the tail chord reaches its bound; the remaining iterations settle the wing halfspan at 3.30 m.">
+<Figure number={3} caption={<>Objective and design variables at each SLSQP iteration. Most of the reduction comes in the first iteration, when the tail chord reaches its bound; the remaining iterations settle the halfspan at 3.30 m.</>}>
   <PhiloteHistoryFigure />
 </Figure>
 

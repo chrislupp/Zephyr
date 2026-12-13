@@ -13,7 +13,7 @@ the lattice geometry and the wake stay where they were. That is the standard
 quasi-steady VLM treatment, it is linear in nothing (the rotation is exact), and
 it is what the control derivatives differentiate.
 
-<Figure number={1} caption="A deflection δ with the hinge at 0.7 c on six uniform panels, angle exaggerated. The panels stay on the chord line; only the normals aft of the hinge turn, and the panel straddling the hinge turns by the fraction of it that lies aft. The dashed line is the flap position the geometry does not take.">
+<Figure number={1} caption={<>Deflection model, with the hinge at 0.7<i>c</i> on six uniform panels and <i>δ</i> exaggerated. The panels and wake stay on the chord line; only the normals aft of the hinge rotate, by <i>δ</i>, and the panel containing the hinge rotates in proportion to its aft fraction. The dashed flap position is never represented geometrically.</>}>
   <NormalRotationFigure />
 </Figure>
 
@@ -114,7 +114,7 @@ the deformed chord. The consequence is the useful one: the hinge rides along
 with bending and twist, and no re-derivation of a chord fraction is needed when
 the structure deflects.
 
-<Figure number={2} caption="The flap of the example above: hinge 3.0 on strips 1 to 5 of a 4 × 6 mesh. Drawn in grid indices, then after an arbitrary deformation. The hinge stays on node row 3 and the same panels deflect.">
+<Figure number={2} caption={<>Material hinge: coordinate 3.0 on strips 1 to 5 of a 4 × 6 mesh, in grid indices and on an arbitrarily deformed mesh. The hinge stays on node row 3, and the same panels deflect under any deformation.</>}>
   <MaterialHingeFigure />
 </Figure>
 

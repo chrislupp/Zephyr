@@ -41,7 +41,7 @@ Derivatives are grouped by **input**, each group being a full `Coefficients`:
 | `by_roll_rate`, `by_pitch_rate`, `by_yaw_rate` | the dimensionless body rates |
 | `control_derivatives` | one `ControlDerivatives` per named command, per radian |
 
-<Figure number={1} caption={<>Each input is one row, a full <code>Coefficients</code>; each column is the same field in every row. The highlighted cells are <code>by_alpha.lift</code> and <code>by_beta.roll</code>. A control's row is the <code>coefficients</code> field of its <code>ControlDerivatives</code>.</>}>
+<Figure number={1} caption={<>Layout of the derivatives: each input is one row, a full <code>Coefficients</code>, and each column is one coefficient across all inputs. Highlighted: <code>by_alpha.lift</code> (<i>C</i><sub>Lα</sub>) and <code>by_beta.roll</code> (<i>C</i><sub>lβ</sub>). Each control adds a row through its <code>ControlDerivatives</code>.</>}>
     <DerivativeGroupingFigure />
 </Figure>
 
@@ -80,7 +80,7 @@ x_{\text{np}} = x_{\text{ref}} - \frac{C_{m\alpha}}{C_{L\alpha}}\,c_{\text{ref}}
 \text{SM} = \frac{x_{\text{np}} - x_{\text{ref}}}{c_{\text{ref}}}
 $$
 
-<Figure number={2} caption={<>The lift increment from a change in angle of attack acts at the neutral point. With <i>x</i> aft, a neutral point behind the moment reference point turns that increment into a nose-down moment, <i>C</i><sub>mα</sub> &lt; 0, and a positive static margin.</>}>
+<Figure number={2} caption={<>The lift increment due to <i>α</i> acts at the neutral point. With <i>x</i> aft, a neutral point behind the moment reference gives <i>C</i><sub>mα</sub> &lt; 0 and a positive static margin.</>}>
     <NeutralPointFigure />
 </Figure>
 
