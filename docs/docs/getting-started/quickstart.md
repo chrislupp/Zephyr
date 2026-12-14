@@ -9,11 +9,11 @@ import { QuickstartFlowFigure, QuickstartLatticeFigure } from "@site/src/compone
 
 # Quick Start
 
-An analysis has four parts: geometry, a flight condition, a solve, and a force
-integration. This page builds the smallest useful case — a rectangular wing at a
-fixed angle of attack — and then shows what to reuse when you sweep it.
+Compute the lift, induced drag and pitching moment of a rectangular wing at 5°
+angle of attack. Then sweep the angle of attack while reusing the same lattice
+and matrix factorization.
 
-<Figure number={1} caption={<>The four stages of an analysis: geometry, flight condition, solve and force integration. The lattice, influence matrices and LU factors persist across flight conditions, so a new condition costs one back-substitution and one integration.</>}>
+<Figure number={1} caption={<>At fixed geometry and Mach number, an angle-of-attack sweep reuses the lattice, influence matrices and LU factors. Each point requires an updated circulation and load integration.</>}>
   <QuickstartFlowFigure />
 </Figure>
 
@@ -22,8 +22,8 @@ fixed angle of attack — and then shows what to reuse when you sweep it.
 <Tabs groupId="language" queryString>
 <TabItem value="python" label="Python">
 
-With a VLM discipline server running (see
-[Installation](./installation.md#python-and-philote)):
+[Start the VLM server](./installation.md#python-and-philote), then run this
+script.
 
 ```python
 import grpc
@@ -67,7 +67,7 @@ print(f"Cm  = {out['Cm'][0]:.6f}")
 print(f"e   = {out['e'][0]:.4f}")
 ```
 
-It prints:
+The script reports the following coefficients and span efficiency.
 
 ```text
 CL  = 0.435425
@@ -76,28 +76,23 @@ Cm  = 0.002163
 e   = 1.0210
 ```
 
-**What each step did.**
+**Mesh and inputs**
 
-The geometry is a grid of nodes: `(nx + 1) × (ny + 1)` points, in `(i, j)` order
-with `i` running chordwise from the leading edge, sent flat as one input named
-after the surface. Camber, twist, taper and dihedral are all just node
-positions. 4 chordwise by 16 spanwise panels gives 64 horseshoe vortices and 16
-spanwise strips.
+The wing has 4 chordwise panels and 16 spanwise strips, for a total of 64
+horseshoe vortices. The `(nx + 1) × (ny + 1)` grid of nodes defines the
+planform, camber, twist and dihedral. Index `i` runs aft from the leading edge
+and `j` runs along the span. Flatten the grid in `(i, j)` order and pass it
+under the surface name.
 
-The options describe the surfaces — their names, their panel counts, whether
-each is mirrored — and what to compute. `analysis_outputs` selects outputs by
-name; without it, the discipline returns the six force and moment coefficients.
-The options are sent once: `run_setup` fixes the discipline's inputs and outputs
-from them.
+Send surface names, panel counts, mirror settings and requested outputs before
+calling `run_setup`. Setup fixes the input and output names. If you omit
+`analysis_outputs`, the server returns the six force and moment coefficients.
 
-The inputs are the node arrays, the reference quantities and the flight
-condition. Nothing infers the reference area, chord or span from the planform —
-a wrong reference area silently rescales every coefficient, and it is the most
-common first mistake. Alpha and every other angle are in radians.
+Supply the reference area, chord and span explicitly. An incorrect area
+rescales every force and moment coefficient. Enter flight angles in radians.
 
-`run_compute` returns the outputs as arrays; `run_compute_partials` returns the
-exact partial derivative of each with respect to each input, as a dictionary
-keyed by `(output, input)`.
+`run_compute` returns an array for each output. `run_compute_partials` returns
+exact partial derivatives in a dictionary keyed by `(output, input)`.
 
 </TabItem>
 <TabItem value="rust" label="Rust">
@@ -145,33 +140,31 @@ println!("Cm  = {:.6}", results.coefficients.pitch);
 println!("e   = {:.4}", results.span_efficiency);
 ```
 
-**What each step did.**
+**Geometry and solution**
 
-`Surface::new` makes an empty lifting surface. Two `Section`s give it a
-planform: each carries a leading-edge point, a chord, and a twist in degrees.
-The panel counts set the lattice: 4 chordwise by 16 spanwise, so 64 horseshoe
-vortices and 16 spanwise strips. A `Surface` is cosine spaced in both directions
-by default; the two `set_*_spacing` calls make it uniform, the lattice the
-Python version sends.
+Two sections define the wing. Each `Section` specifies a leading-edge point,
+chord and twist in degrees. The lattice has 4 chordwise panels and 16 spanwise
+strips, for a total of 64 horseshoe vortices. Both directions use cosine
+spacing by default. The two `set_*_spacing` calls select uniform spacing to
+match the Python mesh.
 
-`Aircraft` owns the surfaces and the quantities that normalize the answer:
-reference area, chord, and span, and the point moments are taken about. Nothing
-infers them from the planform — a wrong reference area silently rescales every
-coefficient, and it is the most common first mistake.
+Set the reference area, chord, span and moment reference point on `Aircraft`.
+Zephyr uses these values directly. An incorrect area rescales every force and
+moment coefficient.
 
-`FlightCondition::default()` is level flight at zero alpha, zero sideslip, zero
-rates, zero Mach, and unit dynamic pressure. Spreading one field over the
-default, as above, is the usual way to build one.
+The example overrides only `alpha`. `FlightCondition::default()` sets both
+flight angles, all body rates and Mach number to zero, with unit dynamic
+pressure.
 
 `solver.set_aircraft` generates the lattice and invalidates any cached state.
 `solve` assembles the influence matrices if they are stale, factors the
 normalwash matrix, and returns a `SolutionState` holding the circulation.
 
-`ForceCalculator` turns that circulation into loads. `compute_for_aircraft`
-takes the reference quantities and the constant profile-drag coefficient from
-the `Aircraft`; `compute_with_references` is the entry point for direct meshes.
-The result carries near-field forces and moments, Trefftz-plane lift, side
-force and induced drag, span efficiency, and per-surface and per-strip records.
+`ForceCalculator::compute_for_aircraft` integrates the loads using the
+aircraft's reference quantities and constant profile-drag coefficient. For a
+direct mesh, use `compute_with_references`. Both return near-field forces and
+moments, Trefftz-plane lift, side force and induced drag, span efficiency, and
+loads by surface and strip.
 
 </TabItem>
 </Tabs>
@@ -182,30 +175,30 @@ force and induced drag, span efficiency, and per-surface and per-strip records.
 
 ## Units
 
-Two conventions coexist, deliberately:
+Check the angle units when moving between geometry and flight conditions.
 
 - **Degrees** for section twist and surface incidence, following AVL.
-- **Radians** for flight angles, rates, control deflections, trim variables, and
-  every derivative.
+- **Radians** for flight angles and control deflections, including those
+  solved in trim.
+- **Per radian** for flight-angle and control derivatives, **per degree** for
+  section twist derivatives.
 
-Lengths, areas, masses, densities, and dynamic pressures are in whatever
-consistent system you choose; the library never converts. See
-[Conventions](./conventions.md) for axes, signs, and the coefficient
-definitions.
+Use one consistent system for lengths, areas, masses, densities and dynamic
+pressures. Zephyr performs no unit conversions. See
+[Conventions](./conventions.md) for rate normalization, axes, signs and
+coefficient definitions.
 
 ## Sweeping a condition
 
-The lattice, its influence matrices and their factorization depend only on the
-geometry. Changing only alpha, beta, or the body rates reuses all three
-(Figure 1), so a sweep should keep them alive rather than rebuilding them per
-point.
+At fixed geometry and Mach number, a sweep in angle of attack, sideslip or
+body rates can reuse the lattice, influence matrices and LU factors (Figure
+1).
 
 <Tabs groupId="language" queryString>
 <TabItem value="python" label="Python">
 
-The server does that for you: with the `analysis_*` options it keeps the
-analysis it built for a mesh, and reuses it for as long as the nodes and
-reference quantities are unchanged. Change only the flight condition:
+With `analysis_*` options, the server caches the analysis while the nodes and
+reference quantities stay fixed. Update `alpha` before each call.
 
 ```python
 for alpha_degrees in [-2.0, 0.0, 2.0, 4.0, 6.0, 8.0]:
@@ -217,7 +210,7 @@ for alpha_degrees in [-2.0, 0.0, 2.0, 4.0, 6.0, 8.0]:
 </TabItem>
 <TabItem value="rust" label="Rust">
 
-Keep one solver alive rather than building a new one per point:
+Create the solver once and call `solve` for each angle.
 
 ```rust
 for alpha_degrees in [-2.0_f64, 0.0, 2.0, 4.0, 6.0, 8.0] {
@@ -239,21 +232,20 @@ for alpha_degrees in [-2.0_f64, 0.0, 2.0, 4.0, 6.0, 8.0] {
 </TabItem>
 </Tabs>
 
-That is [Basic Analysis](../examples/basic-analysis.md).
+[Basic Analysis](../examples/basic-analysis.md) shows the complete sweep and
+the resulting lift curve.
 
 ## Errors
 
-A discipline that cannot answer raises: `run_compute` and
-`run_compute_partials` raise `PhiloteServerError` carrying the server's reason —
-a wrongly sized node array, a degenerate mesh, a trim that did not converge.
-Configuration mistakes, such as an unknown output name, are reported when the
-options are sent or at setup.
+**Python.** The server checks options such as output names when you send them
+or run setup. If a computation fails, `run_compute` and `run_compute_partials`
+raise `PhiloteServerError` with the cause, such as a node array of the wrong
+size, a degenerate mesh or a failed trim.
 
-In Rust, fallible calls return `Result<T, ZephyrError>`. Geometry and mesh
-problems are reported before any matrix is assembled; a stale or invalid
-`SolutionState` is rejected by anything that would otherwise consume it
-silently. Parse failures from the AVL readers keep the file path, the line
-number, and the keyword being read.
+**Rust.** Fallible calls return `Result<T, ZephyrError>`. Zephyr validates
+geometry and meshes before assembling the matrices and rejects stale or
+invalid solution states. AVL parse errors include the file path, line number
+and current keyword.
 
 ## Where to go next
 

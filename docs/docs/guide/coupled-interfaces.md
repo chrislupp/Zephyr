@@ -7,24 +7,23 @@ import { CouplingExchangeFigure } from "@site/src/components/figures/CoupledInte
 
 # Coupled Interfaces
 
-This sheet is about using Zephyr as the aerodynamic component of something
-larger: an aeroelastic solver, a coupled MDO system, or an optimizer that owns
-its own geometry parameterization. The library's side of that contract is three
-things — a mesh it will panel exactly as given, distributed loads it will
-report, and adjoints of arbitrary functionals of those loads.
+In an aeroelastic or multidisciplinary analysis, Zephyr accepts a deformed
+mesh and returns distributed aerodynamic loads. Its adjoints differentiate
+scalar functions of those loads with respect to mesh coordinates, flight
+conditions and controls.
 
-What Zephyr does **not** do is equally part of the contract. Structural
-equilibrium, load transfer, displacement interpolation, total coupled
-derivatives, and the fixed-point iteration between disciplines all belong to the
-surrounding framework.
+The coupling framework handles structural equilibrium, load transfer,
+displacement interpolation, iteration between disciplines and total
+derivatives of the coupled system.
 
 <Figure number={1} caption={<>The aerodynamic interface to a coupled solver. Forward: a deformed mesh in, strip loads out. Reverse: the framework seeds each strip with the derivative of its functional, and <code>StripLoadAdjoint</code> returns the sensitivities to the mesh nodes, flight angles and controls. The coupling iteration and load and displacement transfer stay in the framework.</>}>
     <CouplingExchangeFigure />
 </Figure>
 
-## The mesh is the interface
+## Mesh inputs {#the-mesh-is-the-interface}
 
-Hand over node coordinates, not design parameters:
+Pass the node coordinates that correspond to the current design and
+deformation.
 
 ```rust
 use zephyr_vlm::core::Vec3;
@@ -51,34 +50,31 @@ let mut solver = VortexLatticeSolver::new();
 solver.set_mesh(&mesh)?;
 ```
 
-See [Geometry](./geometry.md) for the node layout and for how panels and normals
-are built from it. Two points matter here specifically:
+[Geometry](./geometry.md) describes the node layout and panel construction.
+Two details affect the coupling.
 
-- **Camber and twist are the nodes.** There is no airfoil to blend and no twist
-  angle to apply; whatever shape the nodes describe is the shape that is solved.
-  That is what makes a deformed mesh mean what the structural solver intended.
-- **Pass the deformed mesh before control actuation**, and put the deflection in
-  `FlightCondition::control_deflections`. Zephyr rotates the boundary-condition
-  normals; it does not move nodes or the wake. If your structural model already
-  physically rotated the control-surface nodes, omit the command here — see
-  [Control Surfaces](./control-surfaces.md).
+- **Include camber and twist in the node coordinates.** Zephyr builds each
+  panel directly from those coordinates.
+- **Apply each control deflection once.** Pass the deformed mesh before
+  actuation and set `FlightCondition::control_deflections` to rotate the
+  panel normals. If the structural solver has already rotated the nodes,
+  omit that command. See [Control Surfaces](./control-surfaces.md).
 
-## Distributed loads out
+## Distributed loads {#distributed-loads-out}
 
-`AerodynamicResults::surface_loads` carries a `StripLoads` for every strip of
-every generated surface, mirrors included, in lattice order. That is the load
-distribution to transfer. [Loads and Coefficients](./loads.md) lists the fields
-and the normalization caveat: strip coefficients divide by the **aircraft**
-reference area and chord, not by the strip's own.
+For load transfer, read `AerodynamicResults::surface_loads` in lattice order.
+Each surface, including each mirror, contains one `StripLoads` record per
+strip. The coefficients use the aircraft reference area and chord. See [Loads
+and Coefficients](./loads.md) for the fields and normalization.
 
 ## `StripLoadAdjoint`: derivatives of arbitrary load functionals
 
-Coefficient gradients are not enough for a coupled system. What a structural
-adjoint needs is the derivative of *its own* functional of the distributed
-loads — a weighted stress, a displacement, an aggregated margin — with respect
-to the mesh, the flight condition, and the control commands.
+A structural response such as a displacement, stress or aggregated margin can
+depend on how loads vary along the span. Its derivative therefore requires the
+sensitivities of the individual strip forces and moments.
 
-`StripLoadAdjoint` takes the seed of that functional and pulls it back:
+Pass the derivatives of the response with respect to the strip loads to
+`StripLoadAdjoint` as a seed.
 
 ```rust
 use zephyr_vlm::core::Vec3;
@@ -103,16 +99,15 @@ println!("nodes on surface 0: {}", by_nodes[0].surfaces[0].len());
 
 ### Seeds
 
-A `StripLoadCotangent` is one functional's seed: a `Vec3` per strip for the
-resultant force and a `Vec3` per strip for the resultant moment.
-`StripLoadCotangent::zeros(strip_count)` starts from nothing. Every method takes
-a **slice** of them, so several functionals share one set of adjoint solves.
+A `StripLoadCotangent` contains two `Vec3` values per strip, one for force and
+one for moment. Initialize both to zero with
+`StripLoadCotangent::zeros(strip_count)`. Pass a slice of seeds to share the
+adjoint solves across several response functions.
 
-The convention to get right: the seeded quantities are the **raw
-Kutta–Joukowski sums** — the sum of a strip's panel forces, and their moment
-about that strip's moment point — not the area- and chord-normalized
-coefficients `StripLoads` reports. A caller working in physical units folds its
-dynamic pressure into the cotangents.
+Supply seeds for the **raw Kutta–Joukowski sums** of panel forces and their
+moments about each strip's moment point. The `StripLoads` coefficients include
+additional area and chord normalization. For dimensional forces and moments,
+multiply the seeds by dynamic pressure.
 
 ### Moment points
 
@@ -123,7 +118,7 @@ Those points are held **fixed** during differentiation. If your functional's
 moment points move with the structure — and in an aeroelastic coupling they
 usually do — that motion is a separate term you differentiate yourself.
 
-### What comes back
+### Returned derivatives {#what-comes-back}
 
 | Method | Returns |
 | --- | --- |
@@ -131,15 +126,15 @@ usually do — that motion is a separate term you differentiate yourself.
 | `flight_condition_cotangents(&seeds)` | one `TotalDerivative` per seed, with `by_alpha` and `by_beta` |
 | `control_cotangents(&seeds)` | per seed, a list of `(name, derivative)` pairs per radian, sorted like the lattice's control list |
 
-The mesh-node pullback requires the `MeshInput` to be the one that produced the
-solved lattice; a mismatch is `ZephyrError::InvalidMesh`, not a wrong answer.
-A cotangent whose length does not match the strip count is
-`ZephyrError::InvalidGeometry`. A stale solution is `ZephyrError::InvalidSolution`.
+Pass the original `MeshInput` to the mesh-node pullback. A different mesh
+returns `ZephyrError::InvalidMesh`, an incorrect seed length returns
+`ZephyrError::InvalidGeometry` and a stale solution returns
+`ZephyrError::InvalidSolution`.
 
 ### Restrictions
 
-The same two that apply to geometry adjoints, for the same reasons, and both are
-errors rather than silent approximations:
+The mesh-node pullback has the same restrictions as the geometry adjoint. Both
+return errors for unsupported configurations.
 
 - **Explicit mirroring only.** A lattice using `SymmetryConfig` image planes is
   rejected. Duplicate the wing with `y_duplicated` instead.
@@ -168,17 +163,17 @@ solver:
 - Trim needs a nonsingular local Jacobian. Ineffective controls or infeasible
   bounds are reported as failures, not approximated.
 
-## Over a wire
+## Coupling through Philote {#over-a-wire}
 
-For frameworks that talk gRPC, the `philote` feature exposes the same thing as
-Philote-MDO disciplines — a mesh discipline and a VLM discipline, both
-explicit, with analytical partials and optional internal trim. See [MDO Integration](./mdo-integration.md).
+The `philote` feature exposes mesh generation and aerodynamic analysis as
+separate gRPC disciplines. Both provide analytical partials. The VLM
+discipline also supports internal trim. See [MDO
+Integration](./mdo-integration.md).
 
-The VLM discipline's `strip_loads` option transports the distributed loads:
-each strip's force and its moment about the strip's quarter chord, with
-analytical partials from the strip-load adjoint above, and Bora profile drag
-on request. Loads resolved to other points, or other functionals of them, go
-through the native API.
+Enable `strip_loads` to request each strip's force and moment about its
+quarter chord, together with their analytical derivatives. Bora profile drag
+is optional. Use the Rust API for other moment reference points or custom load
+functionals.
 
 ## Example
 

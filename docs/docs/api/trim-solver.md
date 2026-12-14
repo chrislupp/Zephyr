@@ -4,12 +4,12 @@ sidebar_position: 10
 
 # TrimSolver
 
-`trim::TrimSolver` is the Newton driver for a section model: coefficient targets
-on operating variables and controls. It reports a trimmed state and gives no
-sensitivities — for trim inside an optimization or a coupled solve, see
+`trim::TrimSolver` uses Newton's method to find the operating variables and
+control deflections that meet coefficient targets on a section model. For
+sensitivities of the trimmed state, see
 [MeshTrimSolver](./mesh-trim-solver.md).
 
-The guide sheet is [Trim](../guide/trim.md).
+See [Trim](../guide/trim.md) for presets and balance equations.
 
 ```rust
 use zephyr_vlm::trim::{TrimPresets, TrimSolver, TrimStatus};
@@ -53,17 +53,14 @@ The system must be square. `constraint_count()` and
 solve(&Aircraft, &mut VortexLatticeSolver, &TrimConstraints, Option<&OperatingVariables>) -> TrimResult
 ```
 
-The last argument is an initial guess; `None` starts from zero. The Jacobian
-comes from the analytical stability derivatives — exact derivatives of the
-reported forces, including the induced velocity — so the iteration converges
-quadratically. Only the coefficients some equation drives and the variables some
-constraint activates are computed.
+The last argument supplies the initial guess. Pass `None` to start from zero.
+The Newton Jacobian includes the induced-velocity response in the derivatives
+of the active residuals.
 
 ## `TrimResult` and `TrimStatus`
 
-Nonconvergence is a normal outcome, not an error. **Read `status` first**:
-`TrimResult` carries its last state either way, so a failed trim read as a
-converged one hands you a plausible alpha with a large residual behind it.
+**Check `status` before using the result.** `TrimResult` contains the last
+iterate even when the solver fails to converge.
 
 | `TrimStatus` | Meaning |
 | --- | --- |

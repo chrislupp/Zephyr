@@ -41,8 +41,8 @@ Sections are added in increasing span order.
 | `airfoil_mut()` | the airfoil, creating a flat plate if needed |
 | `set_airfoil`, `has_airfoil` | replace, test |
 
-Only the **camber** reaches the solve, as a rotation of the panel normal.
-Thickness is carried for visualization and reporting.
+The local camber slope rotates the panel normal. Thickness affects only
+visualization and reporting.
 
 `cl_alpha_factor` is AVL's `CLAF`: it scales the section lift slope by moving
 the chordwise control-point position, applied inside the chordwise spacing
@@ -59,10 +59,9 @@ construction so it is exact for every spacing law.
 
 ## Metadata
 
-`add_control_surface` and `control_surfaces()` hold
-`ControlSurfaceDefinition`s. A command is realized on an interval only when
-**both** bounding sections carry a definition with that name — a definition on
-one section alone is silently inert. Fields:
+Use `add_control_surface` to attach a `ControlSurfaceDefinition` and
+`control_surfaces()` to inspect existing definitions. A command acts on an
+interval only if both bounding sections define a control with that name.
 
 | Field | Meaning |
 | --- | --- |

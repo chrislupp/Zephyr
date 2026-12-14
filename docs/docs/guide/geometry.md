@@ -7,18 +7,18 @@ import { MeshIndexingFigure, SectionsPlanformFigure, SpacingLawsFigure } from "@
 
 # Geometry
 
-There are two ways to describe geometry, and they are not two spellings of the
-same thing:
+Use sections to describe a planform or supply mesh nodes to control the
+lattice directly.
 
-- **Sections.** An `Aircraft` of `Surface`s, each a list of spanwise `Section`s
-  with chords, twists, and airfoils. Zephyr meshes it. This is the AVL-style
-  description, and it is what the AVL reader produces.
-- **Direct meshes.** A `MeshInput` of `SurfaceMesh` node grids you supply
-  yourself. Zephyr panels exactly what you hand it. This is the interface for
-  aeroelasticity and for optimizers that own their own parameterization.
+- **Sections.** Define each `Surface` by its spanwise sections, including
+  chord, twist and airfoil. Zephyr generates the lattice from the resulting
+  `Aircraft`. The AVL reader produces this representation.
+- **Direct meshes.** Supply a `MeshInput` containing one `SurfaceMesh` grid
+  per surface. Use this approach when an optimizer or structural solver
+  determines the node positions.
 
-Both feed the same solver. Pick one per model: `VortexLatticeSolver::set_aircraft`
-and `set_mesh` each replace whatever the other established.
+`VortexLatticeSolver::set_aircraft` and `set_mesh` each replace the solver's
+current geometry.
 
 ## Surfaces and sections
 
@@ -59,10 +59,9 @@ factor are blended across the interval as well.
   <SectionsPlanformFigure />
 </Figure>
 
-Panels are flat in the vertical sense: a strip's bound vortices and control
-points are placed along the chord line at the AVL chordwise stations, and camber
-enters through the panel normal, not by displacing the lattice onto the camber
-surface.
+The section mesher places bound vortices and control points along the chord
+line at AVL's chordwise stations. Camber changes the panel normals while
+leaving those positions fixed.
 
 ## Panel spacing
 
@@ -84,10 +83,9 @@ surface.
 the spanwise distribution for the interval that begins at it; `None` there falls
 back to the surface's own setting.
 
-Cosine spanwise spacing is usually right for an isolated wing, where the
-circulation gradient is steepest at the tip. Uniform spacing is usually right
-when a strip boundary has to line up with something — a control-surface edge, a
-structural rib, or another surface's panel edges.
+On an isolated wing, cosine spacing concentrates strips near the tip, where
+circulation changes rapidly. Uniform spacing can simplify alignment with
+control edges, structural ribs or panel edges on another surface.
 
 AVL's signed numeric spacing parameters are accepted directly through
 `set_numeric_spanwise_spacing` and `set_numeric_chordwise_spacing`: zero means
@@ -96,28 +94,24 @@ reader uses these, so a parsed file keeps its spacing.
 
 ### How the spanwise count is distributed
 
-Set `Section::set_spanwise_panel_count` and that interval gets exactly that many
-panels. Leave it at zero and the surface's total is divided among the intervals
-in proportion to their projected arc length, truncated toward zero, with a
-floor of one panel per interval. A surface with no count at all gets ten.
+`Section::set_spanwise_panel_count` sets the panel count for the interval
+starting at that section. A zero count lets Zephyr allocate panels in
+proportion to projected arc length. It rounds each share down, with a minimum
+of one panel per interval. The default surface count is ten.
 
-Truncation means the realized total can be lower than the number you asked for.
-`Surface::spanwise_strip_count` reports what the mesher will actually build, and
-it is computed from the same layout the mesher uses — so use it rather than
-recomputing a share yourself.
+Rounding can reduce the total. Use `Surface::spanwise_strip_count` to get the
+number of strips the mesher will generate.
 
 ## Duplication
 
-`set_y_duplicate(plane)` generates a mirrored copy of the surface about that `y`
-plane. The copy is real: it has its own panels, its own unknowns, and its own
-entry in `VortexLattice::surface_info`, immediately after the original.
-`SurfaceMeshInfo::original_surface_index` points back at the surface it was
-mirrored from.
+`set_y_duplicate(plane)` reflects a surface across the specified `y` plane.
+The copy has its own panels and unknowns. Its entry in
+`VortexLattice::surface_info` immediately follows the original, and
+`SurfaceMeshInfo::original_surface_index` identifies the source.
 
-This is the duplication to use. The alternative — image planes through
-`VortexLatticeSolver::set_symmetry` — adds reflected influence without adding
-unknowns, which is cheaper but is not supported by the geometry or strip-load
-adjoints. If you intend to differentiate the geometry, duplicate explicitly.
+Use explicit duplication for geometry or strip-load adjoints. Image planes
+(`VortexLatticeSolver::set_symmetry`) add reflected influence without extra
+unknowns, but these adjoints do not support them.
 
 A duplicated half-model is also the precondition for the three symmetry
 accelerations: mirror reuse, symmetric factorization, and half-wing mode. See
@@ -125,9 +119,9 @@ accelerations: mirror reuse, symmetric factorization, and half-wing mode. See
 
 ## Airfoils
 
-`Airfoil` holds a camber line and a thickness distribution. Only the camber
-matters to the solve: the panel normal is rotated by the local camber slope.
-Thickness is kept for visualization and for reporting.
+`Airfoil` stores the camber line and thickness distribution. The local camber
+slope rotates the panel normal. Thickness appears only in visualizations and
+reports.
 
 | Constructor | Source |
 | --- | --- |
@@ -156,16 +150,14 @@ Only the first currently changes a result:
 | `set_has_wake(false)` | Recorded on each generated panel as `enforce_flow_tangency = false`. The solver does not currently act on it. |
 | `set_contributes_to_loads(false)` | Recorded on the surface. The force integration does not currently exclude it. |
 
-A `NOALBE` surface still induces velocity on everything else, still carries
-loads, and can still be deflected by a control; it simply does not respond to
-the freestream itself. The usual use is a fuselage or nacelle carried as a
-lifting shell.
+A `NOALBE` surface can carry loads, respond to controls and induce velocity on
+other surfaces. The freestream makes no direct contribution to its boundary
+condition. A fuselage or nacelle represented as a lifting shell is a typical
+application.
 
-Because the other two flags are inert, a surface you want excluded from the
-reported loads has to be excluded by you — the per-surface records in
-`AerodynamicResults::surface_loads` make that a subtraction rather than a
-re-run. The AVL reader sets all three faithfully, so a parsed file keeps its
-intent even where the solver does not yet honor it.
+To exclude a surface from the reported totals, subtract its contribution using
+`AerodynamicResults::surface_loads`. The AVL reader preserves all three flags
+even when the solver ignores them.
 
 `set_component_index` groups surfaces that are physically one body. The core
 regularization radius is smaller between panels of the same component than
@@ -179,7 +171,7 @@ surface after its sections are read, matching AVL's `TRANSLATE` and `SCALE`.
 
 ## Viscous drag
 
-Two independent mechanisms, both additive onto the inviscid result:
+Two independent corrections add profile drag to the inviscid result.
 
 - `Aircraft::set_profile_drag_coefficient` is a single constant added to the
   aircraft's drag coefficient. It is AVL's header `CDp`.
@@ -196,12 +188,10 @@ direction, so it rotates with $\alpha$, and it is reported separately as
 
 ## Bodies
 
-`Body` and `BodySection` describe elliptic-section bodies, and the AVL reader
-populates them from `BODY` and `BSEC` blocks so that a parsed file round-trips
-faithfully. **They do not contribute to the solution.** There is no source-line
-or doublet-line body model: bodies are stored geometry, available to your own
-code through `Aircraft::bodies`, and nothing more. Model a fuselage you need
-aerodynamically as a lifting surface with `NOALBE`, or accept its absence.
+The AVL reader stores elliptic body sections from `BODY` and `BSEC` blocks as
+`Body` and `BodySection` objects in `Aircraft::bodies`. **These bodies have no
+aerodynamic effect.** Zephyr has no source-line or doublet-line body model. To
+approximate a fuselage as a lifting shell, define a surface with `NOALBE`.
 
 ## Direct meshes
 
@@ -242,11 +232,10 @@ twist angle to apply.
   <MeshIndexingFigure />
 </Figure>
 
-That is the point of the interface. A structural solver hands over deformed node
-coordinates and the aerodynamics follows them exactly. It also means a direct
-mesh and a section model of nominally the same wing will **not** produce
-identical lattices: the section mesher places nodes on a camber line at AVL's
-chordwise stations, while a direct mesh places them wherever you put them.
+In an aeroelastic analysis, pass the deformed nodes directly from the
+structural solver. Even for the same nominal wing, the resulting lattice can
+differ from a section mesh because the node positions determine where each
+panel starts and ends.
 
 `SurfaceMesh` fields mirror the surface flags: `component_index`,
 `affected_by_freestream`, `has_wake`, `y_duplicated`, `y_duplicate_plane`, and a

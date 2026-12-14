@@ -9,19 +9,16 @@ import { ControlMeshFigure, ControlLoadingFigure, ControlAdjointFigure } from "@
 
 # Control Surfaces
 
-A flap on an externally deformed mesh, with the control derivative, the flap's
-hinge moment, and the derivative of the wing's vertical force with respect to
-every mesh node. This is
-the coupled-simulation shape of the problem: a mesh comes in from somewhere
-else, a command is applied as a boundary condition, and derivatives come back
-for a functional of the loads.
+Compute the lift sensitivity and hinge moment of a flap on a deformed wing.
+Then differentiate the total vertical force with respect to the flap command
+and every mesh coordinate.
 
 ## Running it
 
 <Tabs groupId="language" queryString>
 <TabItem value="python" label="Python">
 
-Start a fresh VLM discipline server, then run the script in a second terminal:
+Start a fresh VLM server. Run the Python script in a second terminal.
 
 ```bash
 cargo run --release --features philote --example philote_vlm_server
@@ -41,7 +38,7 @@ cargo run --example control_surfaces
 </TabItem>
 </Tabs>
 
-## What it does
+## Implementation {#what-it-does}
 
 <Tabs groupId="language" queryString>
 <TabItem value="python" label="Python">
@@ -273,28 +270,20 @@ fn main() -> zephyr_vlm::Result<()> {
   <ControlMeshFigure />
 </Figure>
 
-## The mesh and the command
+## Flap geometry and deflection {#the-mesh-and-the-command}
 
-Three things to notice.
+The grid includes quadratic bending and linear twist. A structural solver can
+supply these deformed node positions directly.
 
-The node grid is a **deformed** shape — a quadratic bend plus a linear twist.
-That is the whole point of a node-mesh interface: camber and twist are the node
-positions, so a structural solver's output is the aerodynamic input without an
-intermediate parameterization.
+The flap spans strips 1 through 5. Its hinge lies on chordwise node row 3 of
+4. Because the hinge is specified in **material coordinates**, it follows the
+deforming mesh. A scalar hinge value applies at all seven spanwise stations.
+To vary the hinge line, supply one value per station.
 
-The flap — `{"span_start": 1, "span_end": 6, "hinge": 3.0}` as a discipline
-option, `MeshControlSurface::trailing_edge("flap", 1..6, vec![3.0; 7])` in Rust
-— puts the hinge at chordwise node row 3 of 4, across strips 1 through 5. The
-hinge coordinate is **material** — an index into the node grid, not a fraction
-of the deformed chord — so it rides along with the deformation. A single number
-applies at every one of the `ny + 1 = 7` spanwise node stations; give a list of
-seven to vary it.
-
-The deflection is an input, not a change to the mesh: `control_flap`, in
-radians, through the discipline; an entry in the flight condition's
+Apply the deflection in radians through `control_flap` in Python or
 `control_deflections` in Rust. Zephyr rotates the boundary-condition normals.
-The mesh handed over is the deformed shape *before* actuation; if your
-structural model already rotated those nodes, leave the command at zero.
+If the structural solver has already rotated the flap nodes, leave the command
+at zero.
 
 <Figure number={2} caption={<>Span loading at <i>α</i> = 4° with the flap at 0° and 5°. The increment is concentrated on flapped strips 1 to 5; the unflapped root strip gains less.</>}>
   <ControlLoadingFigure />
@@ -302,52 +291,48 @@ structural model already rotated those nodes, leave the command at zero.
 
 ## Control gradients
 
-`d["CL", "control_flap"]` is the control derivative, analytical and per radian;
-every declared control gets a `control_<name>` input and partials with respect to
-it. In Rust, `GradientCalculator::compute_control_gradients` returns the same
-derivative for every declared command. Nothing is finite differenced.
+`d["CL", "control_flap"]` gives the change in lift coefficient per radian of
+flap deflection. Each control has a `control_<name>` input and corresponding
+analytical partials. In Rust, use
+`GradientCalculator::compute_control_gradients`.
 
 ## The hinge moment
 
-`Ch_flap` is the moment the air puts on the flap about its hinge line, as a
-coefficient of $q\,S\,c$. Naming it in `outputs` is all it takes; every
-declared control has a `Ch_<name>`, and a `hinge_moment_<name>` in N m. In Rust
-it is `Output::HingeMoment` of the selective `Analysis`, indexed by the
-control's place in `Analysis::control_names()`.
+Request `Ch_flap` for the hinge moment normalized by $q\,S\,c$ or
+`hinge_moment_flap` for the moment in N·m. In Rust, request
+`Output::HingeMoment` using the command's index in
+`Analysis::control_names()`.
 
-The value is negative, $-0.0051$: with the flap down and the wing lifting, the
-load on the flap pushes it back up, against the positive command. Both printed
-derivatives are negative for the same reason. More flap and more angle of
-attack each load the flap further, $-0.049$ and $-0.015$ per radian.
+The negative hinge-moment coefficient ($-0.0051$) indicates that the
+aerodynamic load opposes the downward deflection. Increasing flap deflection
+or angle of attack strengthens this restoring moment. The corresponding
+derivatives are $-0.049$ and $-0.015$ per radian.
 
-Those two numbers are what an actuator is sized with, and as partials they can
-be constrained in an optimization like any other output. The moment is summed
-over both halves of the mirrored wing, which is what the one command works
-against. [Control Surfaces](../guide/control-surfaces.md#hinge-moments) has the
-definition and the antisymmetric case.
+A single command drives both halves of the wing, so the reported moment
+includes both flaps. Use the dimensional moment to size the actuator and its
+derivatives to enforce a torque limit in optimization. See [Control
+Surfaces](../guide/control-surfaces.md#hinge-moments) for the antisymmetric
+case.
 
 ## The vertical-force adjoint
 
-This is the part that matters for aeroelasticity. A structural adjoint does not
-want $dC_L/d\delta$; it wants the derivative of a functional of the distributed
-loads.
+A structural response can depend on the distribution of forces and moments
+along the span. The following calculation uses total vertical force as a
+simple function of those loads.
 
 <Tabs groupId="language" queryString>
 <TabItem value="python" label="Python">
 
-The discipline's dimensional outputs are such functionals. `Fz` is the summed
-vertical force on the panels, $q\,S$ times the body-axis force coefficient, so
-`"outputs": "CL,CD,Fz"` makes its partials available alongside the
-coefficients'. `d["Fz", "Wing"]` is the derivative with respect to every node
-coordinate, from one adjoint solve. Figure 3 is its z component.
+`Fz` is the sum of the body-axis vertical forces on all panels. Add it to
+`outputs` to request its partials. One adjoint solve gives `d["Fz", "Wing"]`
+for every node coordinate. Figure 3 shows the derivatives with respect to the
+vertical coordinates.
 
-The discipline offers the six total forces and moments, `Fx` to `Mz`. For the
-individual strip loads — what a load-transfer operator consumes — add
-`"strip_loads": True`. The outputs `Wing_strip_force` and `Wing_strip_moment`
-then hold each strip's force and its moment about the strip's quarter chord,
-with `Wing_mirror_strip_force` and `Wing_mirror_strip_moment` for the mirrored
-half, and each has partials with respect to the nodes, the flap and everything
-else. Summed over both halves, the z components of the strip forces are `Fz`.
+For load transfer, set `"strip_loads": True`. `Wing_strip_force` and
+`Wing_strip_moment` give each strip's force and moment about its quarter
+chord. `Wing_mirror_strip_force` and `Wing_mirror_strip_moment` cover the
+other half. Each array has partials with respect to the nodes, flap command
+and other inputs. Summing the vertical forces over both halves gives `Fz`.
 
 </TabItem>
 <TabItem value="rust" label="Rust">
@@ -368,13 +353,13 @@ let adjoint = StripLoadAdjoint::new(&solver, &condition, &points)?;
 let mesh_gradients = adjoint.mesh_node_cotangents(&mesh, &[seed])?;
 ```
 
-A `StripLoadCotangent` holds a force seed and a moment seed per strip. Seeding
-every strip's force with $\hat z$ makes the functional the summed vertical force,
-the same quantity as the discipline's `Fz` at unit dynamic pressure. A real
-coupling would seed whatever its own load-transfer operator produces, and would
-pass several seeds at once so they share one set of adjoint solves.
+A `StripLoadCotangent` contains a force seed and a moment seed for each strip.
+Set each force seed to $\hat z$ to recover the derivative of `Fz` at unit
+dynamic pressure. For a coupled calculation, use seeds from the load-transfer
+operator. Pass multiple seeds together to share the adjoint solves.
 
-Two conventions to get right:
+Account for load scaling and the choice of moment reference point when
+constructing the seeds.
 
 - The seeded quantities are the **raw Kutta–Joukowski sums**, not the normalized
   coefficients `StripLoads` reports. Working in physical units means folding
@@ -395,8 +380,8 @@ commands.
   <ControlAdjointFigure />
 </Figure>
 
-Both routes give the same numbers: 12.264608 for the flap, and node for node
-the values in Figure 3.
+Both interfaces give $\partial F_z/\partial\delta = 12.264608$ N per radian
+and agree at every node in Figure 3.
 
 ## Variations
 

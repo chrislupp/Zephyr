@@ -4,14 +4,12 @@ sidebar_position: 8
 
 # Analysis
 
-`analysis::Analysis` is the request-driven interface: you state which scalar
-outputs, which detail arrays, and which individual `(output, input)` derivative
-pairs you want, and stages the request does not reach are not executed. It also
-offers a half-wing mode that solves one semispan of a symmetric model.
+`analysis::Analysis` evaluates the scalar outputs, detail arrays and `(output,
+input)` derivative pairs listed in a request. It skips unnecessary
+calculations and can solve a symmetric model on one semispan.
 
-The guide sheet, [Selective Analysis](../guide/selective-analysis.md), covers the
-request API, the symmetry restrictions, caching, and the Philote options in
-full. This sheet is the type reference.
+See [Selective Analysis](../guide/selective-analysis.md) for request examples,
+symmetry restrictions, caching and Philote options.
 
 ```rust
 use zephyr_vlm::analysis::{Analysis, AnalysisRequest, GradientRequest, Input, Output, SolverMode};
@@ -28,9 +26,8 @@ let result = analysis.evaluate(condition, &request)?;
 
 ## Construction
 
-A section-based aircraft that declares an image plane is refused at the first
-evaluation with `ZephyrError::InvalidGeometry`: the selective operators hold
-the lattice and its mirrored copies only. Mirror the surfaces explicitly.
+Use explicit duplication for mirrored surfaces. A section model with an image
+plane returns `ZephyrError::InvalidGeometry` on the first evaluation.
 
 | Method | Effect |
 | --- | --- |
@@ -40,7 +37,7 @@ the lattice and its mirrored copies only. Mirror the surfaces explicitly.
 | `symmetric_factorization_applies()` | which factorization the last solve used |
 | `evaluate(&FlightCondition, &AnalysisRequest)` | run a request |
 
-Reuse one `Analysis` across requests. That is where the caching lives.
+Reuse the same `Analysis` across requests to retain cached results.
 
 ## `AnalysisRequest`
 
@@ -111,11 +108,12 @@ asked for.
 | `circulation`, `induced_velocity`, `surface_loads` | `Option`s, present only when requested |
 | `work` | what this call actually did |
 
-Omitted quantities are **absent**, never zero-filled. Zero is reserved for a
-computed or analytically known zero.
+The result omits unrequested quantities. A zero entry represents a computed or
+analytically known zero.
 
-`GradientValue` is either a scalar or a vector of node cotangents, depending on
-the input.
+`GradientValue` matches the input shape. `Scalar` holds one derivative,
+`MeshNodes` holds a vector of coordinate derivatives per node and `Values`
+holds one derivative per array entry, such as a hinge coordinate.
 
 ## `Work`
 
@@ -125,7 +123,7 @@ Counters for the current call, zero on a cache hit: `unknowns`,
 `force_derivative_panels`, `trefftz_interactions`, `mach_interactions`,
 `geometry_interactions`, `alpha_derivative_panels`, `beta_derivative_panels`.
 
-It is for proving a request avoids work, not for estimating elapsed time. See
-[Tuning Performance](../guide/performance.md).
+Use the counters to identify the operations performed by a request. For timing
+measurements, see [Tuning Performance](../guide/performance.md).
 
 [`analysis` rustdoc](https://docs.rs/zephyr-vlm/latest/zephyr_vlm/analysis/index.html)

@@ -200,6 +200,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   diagrams are [Prelude](https://chrislupp.github.io/Prelude/) files in
   `docs/src/data/n2/`, drawn with `mdo-n2`; `npm run n2` in `docs/` renders
   them.
+- Revised the README and documentation to clarify setup, units, solver reuse,
+  mesh convergence and the distinction between stability derivatives and
+  optimization gradients.
 - Every figure caption in the docs is rewritten to state the case shown and
   its result, without instructions on how to read the figure.
 

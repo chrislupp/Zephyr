@@ -9,16 +9,16 @@ import { HalfWingFigure, WorkCountersFigure } from "@site/src/components/figures
 
 # Selective Analysis
 
-Two outputs and one derivative from a half-wing model, and nothing else
-computed. The Rust version also prints the library's work counters, so you can
-see what was skipped — and then repeats the request, to show the caching.
+Compute lift, Trefftz-plane induced drag and one derivative on a symmetric
+half-wing model. The Rust example repeats the request and prints work counters
+for both calls to show which calculations the cache eliminates.
 
 ## Running it
 
 <Tabs groupId="language" queryString>
 <TabItem value="python" label="Python">
 
-Start a fresh VLM discipline server, then run the script in a second terminal:
+Start a fresh VLM server. Run the Python script in a second terminal.
 
 ```bash
 cargo run --release --features philote --example philote_vlm_server
@@ -35,13 +35,12 @@ python examples/selective_analysis.py
 cargo run --release --example selective_analysis
 ```
 
-Run it in release mode; the point of the example is work avoided, and a debug
-build buries that in overhead.
+Use a release build to measure the cost of the calculation.
 
 </TabItem>
 </Tabs>
 
-## What it does
+## Implementation {#what-it-does}
 
 <Tabs groupId="language" queryString>
 <TabItem value="python" label="Python">
@@ -181,49 +180,43 @@ fn main() -> zephyr_vlm::Result<()> {
 </TabItem>
 </Tabs>
 
-## What the request says
+## Requested outputs and derivatives {#what-the-request-says}
 
-Nothing is computed unless it is asked for. The three `analysis_*` options are
-the discipline's spelling of an `AnalysisRequest`:
+The three `analysis_*` options correspond to fields of a Rust
+`AnalysisRequest`.
 
-- `analysis_outputs` (`outputs`) asks for near-field lift and Trefftz induced
-  drag. No moments, no viscous drag, no span efficiency. These become the
-  discipline's only outputs.
-- `analysis_gradients` (`gradients`) asks for exactly one `(output, input)`
-  pair, and it is the only partial the discipline declares. A gradient output
-  is also declared as an output, since a partial needs one; in Rust, requesting
-  a gradient does **not** request its scalar, because you may want only one of
-  them.
-- `analysis_mode: "half_wing"` (`mode: SolverMode::HalfWing`) solves only the
-  stored semispan.
+- `analysis_outputs` (`outputs`) selects near-field lift and Trefftz-plane
+  induced drag.
+- `analysis_gradients` (`gradients`) requests one `(output, input)` pair.
+  Philote also declares the corresponding scalar as an output. In Rust you
+  can request a gradient independently of the scalar value.
+- `analysis_mode: "half_wing"` (`mode: SolverMode::HalfWing`) restricts the
+  solve to one semispan.
 
-In Rust, `details` is left at its default, so no circulation vector,
-induced-velocity matrix, or surface and strip load records are built, and
-`result.outputs` is a map containing only what was asked for. An absent entry
-means not computed; zero is reserved for a computed or analytically known zero.
+In Rust, the default `details` setting omits circulation, induced velocity and
+detailed load records from the result. In `result.outputs`, a missing key
+means the quantity was not requested. A zero value is a computed or
+analytically known result.
 
-## What gets skipped
+## Computational cost {#what-gets-skipped}
 
-The analysis plans dependencies before assembling anything. For this request:
+Zephyr determines which calculations the request requires before assembling
+the matrices.
 
-- near-field lift needs local velocities and forces, so the force-velocity
-  operator is built;
-- Trefftz induced drag needs the strip-circulation interaction loop but no
-  near-field forces of its own;
-- no moment accumulation, because nothing requested a moment;
-- one adjoint, shared by the single gradient request.
+- Near-field lift requires the force-velocity operator and local panel forces.
+- Trefftz-plane drag requires the interactions between strip circulations.
+- The solver skips moment accumulation.
+- The requested derivative takes one adjoint solve.
 
-In Rust, `result.work` reports the actual counts — unknowns, kernel evaluations,
-factorizations, primal and adjoint solves, Trefftz interactions, integration
-panels, and operator bytes. It is for proving that a request avoids work, not
-for estimating elapsed time. See the table in
-[Tuning Performance](../guide/performance.md).
+In Rust, `result.work` counts unknowns, kernel evaluations, factorizations,
+primal and adjoint solves, Trefftz interactions, integration panels and bytes
+of operator storage. Use these counters to identify which operations ran. See
+[Tuning Performance](../guide/performance.md) for definitions.
 
-The second `evaluate` of an identical request prints a `Work` of zeros: the
-scalar results and the adjoint are cached. The discipline keeps one analysis per
-mesh in the same way, so its partials request reuses the solve its values
-request made, and a sweep that changes only the flight condition reuses the
-factorization.
+Repeating the same `evaluate` call returns zero work because the scalar
+results and adjoint are cached. The server also caches the analysis for each
+mesh, so a partials request can reuse the solution from the preceding function
+evaluation.
 
 <Figure number={1} caption={<>Work counters from <code>AnalysisResult::work</code> for the example's request and three variants on the same 4 × 16 mesh; bars are normalized within each row. Solving the full span doubles the unknowns, kernel evaluations and Trefftz interactions and quadruples operator storage. Requesting all twelve values with no gradient adds moment integration and removes the adjoint solve and the derivative passes. Repeating the request does no new work.</>}>
   <WorkCountersFigure />
@@ -231,9 +224,9 @@ factorization.
 
 ## Half-wing mode
 
-The mesh describes one half, mirrored about `y = 0`, and the reference area and
-span are the **full aircraft** values — half-wing mode does not rescale them for
-you. The reported `CL` is the whole wing's.
+Supply one semispan, mirrored about `y = 0`, and the **full-aircraft**
+reference area and span. Zephyr uses the reference values as supplied and
+reports `CL` for the whole wing.
 
 <Figure number={2} caption={<>Half-wing mode: only the stored half carries unknowns. The reflected half (dashed) acts through the folded influence matrix <i>A</i><sub>same</sub> + <i>A</i><sub>reflected</sub>.</>}>
   <HalfWingFigure />
@@ -243,11 +236,10 @@ The mode builds only half the panels and factors
 $A_{\text{same}} + A_{\text{reflected}}$: reflected sources still influence the
 stored half, as images, without a second set of unknowns.
 
-It comes with restrictions. Sideslip, roll rate, and yaw rate must be zero;
-deflected controls must be symmetric; and beta, roll-rate, yaw-rate, and
-antisymmetric-control derivatives are rejected outright rather than silently
-falling back to a full solve. The complete list is in
-[Selective Analysis](../guide/selective-analysis.md).
+Set sideslip, roll rate and yaw rate to zero. Deflections must be symmetric.
+Half-wing mode rejects derivatives with respect to sideslip, roll rate, yaw
+rate and antisymmetric controls. See [Selective
+Analysis](../guide/selective-analysis.md) for all restrictions.
 
 ## Variations
 

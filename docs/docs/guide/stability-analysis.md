@@ -7,11 +7,10 @@ import { DerivativeGroupingFigure, NeutralPointFigure } from "@site/src/componen
 
 # Stability and Control Derivatives
 
-`StabilityDerivativeCalculator` reports the derivatives of all six coefficients
-with respect to angle of attack, sideslip, the three body rates, and every named
-control command. It needs a solved solver and costs no additional
-factorization: the angle and rate derivatives are linear combinations of the six
-unit responses the solve already produced.
+`StabilityDerivativeCalculator` reports how the six aerodynamic coefficients
+vary with angle of attack, sideslip, body rates and named controls. It
+combines the solver's six unit responses to compute angle and rate
+derivatives.
 
 ```rust
 use zephyr_vlm::aero::StabilityDerivativeCalculator;
@@ -27,12 +26,13 @@ println!("neutral point x = {:.4}", derivatives.neutral_point_x);
 println!("static margin   = {:.4}", derivatives.static_margin);
 ```
 
-The solver must already hold a valid solution of exactly this condition;
-`compute` checks and returns `ZephyrError::InvalidSolution` otherwise.
+`compute` reuses the solution when the condition matches and the unit
+responses are current. Otherwise it solves the requested condition before
+evaluating the derivatives.
 
 ## Grouping
 
-Derivatives are grouped by **input**, each group being a full `Coefficients`:
+Each input has a `Coefficients` record with all six derivatives.
 
 | Field | Derivative with respect to |
 | --- | --- |
@@ -45,10 +45,9 @@ Derivatives are grouped by **input**, each group being a full `Coefficients`:
     <DerivativeGroupingFigure />
 </Figure>
 
-So `derivatives.by_alpha.lift` is $C_{L\alpha}$ and `derivatives.by_beta.roll`
-is $C_{l\beta}$. Grouping by input rather than naming each derivative avoids the
-`CL`/`Cl` collision that plagues flat naming schemes, and it means a loop over
-inputs is a loop over struct fields rather than over a stringly-typed table.
+For example, `derivatives.by_alpha.lift` gives $C_{L\alpha}$ and
+`derivatives.by_beta.roll` gives $C_{l\beta}$. The fields `lift` and `roll`
+distinguish $C_L$ from $C_l$.
 
 `compute_body_axis` returns the same information as `BodyAxisDerivatives`:
 force and moment **vectors** per input, in body axes, without the stability-axis
@@ -68,9 +67,10 @@ giving, for example, $\partial u/\partial\alpha = -\sin\alpha\cos\beta$ and
 $\partial w/\partial\alpha = \cos\alpha\cos\beta$. The rate derivatives are the
 rate unit responses directly.
 
-This is exact for the circulation response and for the force response at the
-reported operating point. It is a derivative of the linear potential-flow model,
-not of any physical nonlinearity — see [Validity and Limits](./limitations.md).
+The report uses the linearized force response with induced velocity held
+fixed. For derivatives that include the induced-velocity response, use
+`GradientCalculator` or `Analysis`. The underlying flow assumptions are
+described in [Validity and Limits](./limitations.md).
 
 ## Neutral point and static margin
 
@@ -106,41 +106,39 @@ Each command's derivative comes from an analytical circulation derivative
 (`VortexLatticeSolver::control_circulation_derivative`) through the same force
 kernel, so it costs one triangular solve per command rather than a re-solve.
 
-## The other route to the same numbers
+## Choosing a derivative interface {#the-other-route-to-the-same-numbers}
 
-`StabilityDerivativeCalculator` is the conventional report. For an optimizer you
-usually want the gradient module instead:
+For optimization, choose a gradient interface according to the outputs you
+need.
 
 | Want | Use |
 | --- | --- |
 | A conventional derivative table for a report or an eigenmode analysis | `StabilityDerivativeCalculator` |
-| One output's derivative with respect to one input, cheaply | `analysis::Analysis` with a `GradientRequest` |
+| A single output–input derivative pair | `analysis::Analysis` with a `GradientRequest` |
 | Flight-condition derivatives including Mach and the moment reference point | `GradientCalculator::compute_flight_condition_gradients` |
 | Derivatives with respect to geometry | `GradientCalculator`, section or mesh-node |
 
-`FullGradients` from `GradientCalculator` covers alpha, beta, all three rates,
-Mach, and the three moment-reference coordinates, which is a superset of the
-flight-condition inputs `StabilityDerivatives` reports. It also respects an
-`OutputSelection`, so you can pay for lift and pitching moment alone.
+`FullGradients` includes derivatives with respect to angle of attack,
+sideslip, all three rates, Mach number and the three coordinates of the
+moment reference point. Use `OutputSelection` to restrict the calculation
+to the outputs of interest, such as lift and pitching moment.
 
-## Feeding the dynamics
+## Inputs to eigenmode analysis {#feeding-the-dynamics}
 
-`StabilityDerivatives` is the input `EigenmodeAnalysis` consumes, together with
-`MassProperties` and a `FlightState`. Read [Dynamic Modes](./dynamic-modes.md)
-before you do that — in particular the note on how the rate derivatives are
-scaled into the dimensional system.
+`EigenmodeAnalysis` takes `StabilityDerivatives`, `MassProperties` and a
+`FlightState`. Before computing dimensional frequencies, check the rate
+scaling in [Dynamic Modes](./dynamic-modes.md).
 
 ## Through Philote
 
-The VLM discipline's `stability_outputs` option returns this same report from a
-Python or OpenMDAO model: one array of six per angle, rate and control, plus
-`neutral_point_x` and `static_margin`, at the evaluated condition or, with trim
-configured, at the trimmed one. The names are listed in
-[MDO Integration](./mdo-integration.md#stability-derivatives-and-dynamic-modes).
-The arrays are outputs without partials. Where a gradient-based driver consumes
-a stability derivative, take the discipline's own partial instead, which is the
-exact derivative of the coefficient it returns.
+Set `stability_outputs` to request one array of six derivatives for each
+angle, rate and control, plus `neutral_point_x` and `static_margin`. With trim
+enabled, the report describes the converged state. See [MDO
+Integration](./mdo-integration.md#stability-derivatives-and-dynamic-modes) for
+output names.
 
-The runnable example is `cargo run --example stability_analysis`, with
-`examples/stability_analysis.py` as its Python counterpart; see
-[Stability Modes](../examples/stability-modes.md).
+The report has no partials of its own. If an optimizer needs the gradient of a
+force or moment coefficient, request that coefficient's partials directly.
+
+Run [Stability Modes](../examples/stability-modes.md) with `python
+examples/stability_analysis.py` or `cargo run --example stability_analysis`.

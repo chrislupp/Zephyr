@@ -10,14 +10,13 @@ import Figure from "@site/src/components/figures/Figure";
 
 # Chord Optimization
 
-This example minimizes the induced drag of a rectangular wing by varying its
-chord distribution. The optimum is the elliptical planform predicted by
-lifting-line theory.
+Starting from a rectangular wing, vary the chord distribution and angle of
+attack to minimize induced drag at fixed lift and area. The reference solution
+is the elliptical planform predicted by lifting-line theory.
 
-The optimizer is IPOPT, driven by OpenMDAO. The analysis runs in two Zephyr
-disciplines served over gRPC with Philote. Both disciplines provide analytical
-partial derivatives, and OpenMDAO combines them into total derivatives; no
-finite differences are used.
+OpenMDAO passes the design variables to two Zephyr disciplines over Philote
+gRPC. It combines their analytical partial derivatives into the total
+derivatives that IPOPT uses.
 
 ```bash
 cargo run --release --features philote --example philote_mesh_server
@@ -49,13 +48,12 @@ subject to  CL = 0.5
 | | `reference_area = 10` | planform area, computed by the mesh discipline |
 | **Bounds** | `0.05 <= chord_cp <= 2.5` | a B-spline lies within the range of its control points, so this also bounds the chord |
 
-The span is 10, the aspect ratio 10, the twist zero, the sections flat plates,
-and the quarter-chord line straight and unswept. The lattice has 4 chordwise and
-20 spanwise panels per semispan and is mirrored about `y = 0`.
+The wing has a span of 10, an aspect ratio of 10 and flat, untwisted sections.
+The quarter-chord line is straight and unswept. Each semispan has 4 chordwise
+and 20 spanwise panels, with reflection about `y = 0`.
 
-The area constraint fixes the size of the wing. At fixed lift, induced drag
-depends on the span and on the spanwise distribution but not on the area, so
-without this constraint the scale of the planform would be undetermined.
+At fixed lift and span, the spanwise loading determines induced drag. The area
+constraint fixes the overall scale of the chords.
 
 ## Model
 
@@ -154,9 +152,9 @@ model.connect("chord_spline.chord_interp", "chord", src_indices=om.slicer[0, :])
 `SplineComp` produces an array of shape `(1, 21)`, while the mesh discipline
 expects `(21,)`. The `src_indices` argument makes the conversion explicit.
 
-Six control points is the smallest number that gives a monotonic chord
-distribution for this problem. More control points change the drag only in the
-eighth decimal place and reintroduce a small oscillation near the root:
+Six control points give a monotonic chord distribution for this case. Adding
+more changes the drag coefficient only in the eighth decimal place and
+introduces a small oscillation near the root.
 
 | Control points | Design variables | `CDi` | Slope reversals |
 | --- | --- | --- | --- |
@@ -243,8 +241,8 @@ def trim_alpha(problem):
         problem.set_val("alpha", alpha - residual / slope, units="rad")
 ```
 
-The slope comes from the same analytical derivatives the driver uses. Because
-`CL` is linear in `alpha` for a flat, untwisted wing, one Newton step is enough.
+The initial trim uses the same analytical lift slope as the optimizer. For
+this flat, untwisted wing, one Newton step brings `CL` to the target accuracy.
 
 The full script is `examples/chord_optimization.py`.
 
@@ -310,10 +308,10 @@ tolerance, `1e-8`; the final values are 6.6e-9 and 1.7e-13.
 IPOPT converged in 29 iterations, in under a second. At the optimum, the lift
 residual is 8e-14 and the area residual is 4e-15.
 
-Except at the tip, the optimized chords differ from the elliptical chords by at
-most 0.083, against a root chord of 1.27, and the chord decreases monotonically
-from root to tip. At the tip the ellipse has zero chord; the optimizer stops at
-0.33, because a panel of vanishing chord carries no load.
+The optimized chord decreases monotonically from root to tip. Away from the
+tip, the largest deviation from the ellipse is 0.083, compared with a root
+chord of 1.27. At the tip, the optimized chord is 0.33 and the elliptical
+chord is zero.
 
 ## Comparison with lifting-line theory
 

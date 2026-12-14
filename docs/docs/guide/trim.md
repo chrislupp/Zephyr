@@ -7,7 +7,8 @@ import { TrimMappingFigure, TrimNewtonFigure } from "@site/src/components/figure
 
 # Trim
 
-There are two trim solvers, aimed at different problems.
+Choose a trim solver based on the geometry, the balances you need to enforce
+and whether you need derivatives at trim.
 
 | | `TrimSolver` | `MeshTrimSolver` |
 | --- | --- | --- |
@@ -18,12 +19,14 @@ There are two trim solvers, aimed at different problems.
 | Sensitivities | none | exact derivatives of the converged map |
 | Use it for | a trimmed operating point in an analysis | trim inside an optimization or a coupled solve |
 
-If you are trimming in order to differentiate, you want the second one.
+Use `MeshTrimSolver` when an optimizer needs the sensitivity of a trimmed
+state or output.
 
 ## `TrimSolver`: constraints and presets
 
-A trim problem is a `TrimConstraints`: for each of the five operating variables,
-and for each named control, a `VariableConstraint` giving a kind and a target.
+In `TrimConstraints`, assign a `VariableConstraint` to each of the five
+operating variables and each named control. Each constraint specifies a type
+and a target.
 
 | `ConstraintType` | Equation |
 | --- | --- |
@@ -32,8 +35,8 @@ and for each named control, a `VariableConstraint` giving a kind and a target.
 | `Lift`, `Side` | match that force coefficient to `target` |
 | `RollMoment`, `PitchMoment`, `YawMoment` | match that moment coefficient to `target` |
 
-The system has to be square: every constraint that is not `Free` contributes one
-equation, and every non-`Free` variable is one unknown.
+Each non-`Free` variable contributes one unknown and one equation, keeping the
+system square.
 
 ```rust
 use zephyr_vlm::trim::{TrimPresets, TrimSolver};
@@ -57,14 +60,11 @@ println!("residual = {:.3e}", result.residual_norm);
 | `steady_sideslip(CL, beta)` | a lift target at a fixed, nonzero sideslip |
 | `steady_turn(CL, bank)` | lift target with pitch and yaw rate left free. The bank argument is accepted for signature parity and is **not used**; the preset does not impose a turn kinematic relation. |
 
-The Jacobian comes from the analytical stability derivatives, so a Newton step
-is a step on exact derivatives of the reported forces, including the induced
-velocity contribution — which is why it converges quadratically rather than
-limping. Only the coefficients some equation drives and the variables some
-constraint activates are computed.
+The Newton Jacobian uses exact derivatives of the active residuals, including
+the induced-velocity response. The stability derivatives in the final report
+use the frozen-induced-velocity convention.
 
-Nonconvergence is a normal outcome, not an exception. `TrimResult::status` is a
-`TrimStatus`:
+Check `TrimResult::status` to determine whether the solver converged.
 
 | Status | Meaning |
 | --- | --- |
@@ -76,22 +76,19 @@ Nonconvergence is a normal outcome, not an exception. `TrimResult::status` is a
 | `BoundsExceeded` | a variable left its `TrimOptions` limit |
 | `MaximumIterations` | the iteration limit was reached first |
 
-`TrimResult` always carries the last state, aerodynamic results, derivatives,
-and a human-readable `diagnostic`, converged or not, so a failure is
-inspectable.
+If the solve fails, inspect `diagnostic`, the last state, the aerodynamic
+results and the derivatives in `TrimResult`.
 
-`TrimOptions` defaults: 20 iterations, a residual tolerance of `1e-6`, alpha and
-beta limits of 1.5 rad, a rate limit of 5.0, and no relaxation. Pass an
-`OperatingVariables` as the fourth argument to start from a specific guess
-rather than zero.
+By default, `TrimOptions` allows 20 iterations, with a residual tolerance of
+`1e-6`, limits of 1.5 rad on angle of attack and sideslip, a rate limit of 5.0
+and no relaxation. To supply a nonzero initial guess, pass
+`OperatingVariables` as the fourth argument.
 
 ## `MeshTrimSolver`: trim you can differentiate
 
-This is the solver built for optimization and for coupled simulation. It
-converges a square residual system on a prescribed mesh and then exposes the
-**derivatives of the converged mapping** — so trim is a differentiable function
-of mesh nodes, targets, external loads, and prescribed operating variables, not
-an iteration an optimizer has to see inside.
+`MeshTrimSolver` solves a square system of balance equations on a prescribed
+mesh. It then differentiates the converged equations with respect to mesh
+nodes, targets, external loads and prescribed operating variables.
 
 A problem is a `MeshTrimProblem`: independent variables, balance equations, an
 optional control mixer, and numerical options.
@@ -128,12 +125,12 @@ let solution = MeshTrimSolver.solve(mesh, &condition, &problem, &[0.0, 0.0], &ex
 
 ### Variables
 
-A `TrimVariable` is named `alpha`, `beta`, `roll_rate`, `pitch_rate`,
-`yaw_rate`, or `control_<name>`, carries a reproducible initial guess, inclusive
-bounds, and a positive scale used by the Newton solve and the rank check. Angles
-and control commands are radians; a solved rate is in the solver's normalized
-rate units, as in `FlightCondition`. Solved variables must not also be supplied as
-prescribed operating values.
+Each `TrimVariable` specifies a name, initial guess, inclusive bounds and a
+positive scale for the Newton iteration and rank check. The supported names
+are `alpha`, `beta`, `roll_rate`, `pitch_rate`, `yaw_rate` and
+`control_<name>`. Angles and control commands use radians. Rates use the
+normalization in `FlightCondition`. Omit solved variables from the prescribed
+inputs.
 
 ### Balances
 
@@ -149,10 +146,10 @@ quantity's own units.
   `Cl`/`Cn` sign flips. External loads must use the same axes and the same
   reference point.
 
-Mixed coefficient and dimensional rows are fine. There must be exactly one
-independent variable per unique balance quantity, and the system must be square.
-`MeshTrimProblem::validate(&mesh)` checks that, plus physical control ownership,
-before anything is solved.
+A problem can combine coefficient and dimensional balances. Supply one
+independent variable per distinct balance quantity.
+`MeshTrimProblem::validate(&mesh)` checks that the system is square and
+verifies control ownership before the solve.
 
 ### Control mixers
 
@@ -172,15 +169,15 @@ derivatives.
     <TrimNewtonFigure />
 </Figure>
 
-A scaled, damped Newton iteration on analytical derivatives, with backtracking,
-variable and realized-control bounds, and a singular-value check on the scaled
-Jacobian. Each row must satisfy an absolute plus a relative tolerance, where the
-relative part is referenced to that row's own initial scaled residual — a small
-step alone is never accepted as convergence.
+The solver uses a scaled, damped Newton method with analytical derivatives and
+backtracking. It enforces bounds on variables and realized controls and checks
+the singular values of the scaled Jacobian. For each row, the convergence
+threshold is the absolute tolerance plus the relative tolerance times the
+magnitude of that row's initial scaled residual.
 
-Defaults: 30 iterations, 25 backtracks, `1e-10` absolute and relative
-tolerances, `1e-12` rank tolerance. Initial guesses are configuration, which
-makes repeated evaluations reproducible; there is no continuation warm start.
+The defaults allow 30 iterations and 25 backtracks, with absolute and relative
+tolerances of `1e-10` and a rank tolerance of `1e-12`. Each solve starts from
+the configured initial guess.
 
 A failed solve returns an error reporting the operating states and the unscaled
 physical residuals. It never returns an approximate derivative.
@@ -234,20 +231,21 @@ you requested. Input blocks include the prescribed operating variables, balance
 targets, the six external loads when a dimensional balance is present, dynamic
 pressure, reference quantities, and — unless you pass `false` — the mesh nodes.
 
-Every block includes the trim response. That has a consequence worth stating:
-`CL` can depend on dynamic pressure through a dimensional trim, even though its
-*direct* dynamic-pressure derivative is zero. Newton iterations and initial
-guesses are not differentiation inputs; only the converged equations are
-differentiated.
+Each block includes the response of the trimmed state. For example, dynamic
+pressure can change the angle of attack required for vertical force balance
+and thus change `CL`, even though its direct derivative at fixed state is
+zero. The derivatives depend on the converged equations, independent of the
+iteration history.
 
-`compute_partials_adjoint` computes the same thing with transpose solves, which
-is the cheaper direction when there are many inputs and few functions.
+`compute_partials_adjoint` uses transpose solves to compute the same
+derivatives. This usually costs less when there are many inputs and few
+outputs.
 
 ### Trim on one semispan
 
-A symmetric aircraft in symmetric flight can be trimmed on half its panels.
-`MeshTrimSolver::solve_selective` runs the same Newton iteration on the
-selective `Analysis`, and in `SolverMode::HalfWing` on one semispan:
+To trim a symmetric aircraft in symmetric flight, call
+`MeshTrimSolver::solve_selective` with `SolverMode::HalfWing`. Each Newton
+step then requires a solve on only one semispan.
 
 ```rust
 use zephyr_vlm::analysis::{Analysis, SolverMode};
@@ -263,26 +261,25 @@ let mut solution = MeshTrimSolver.solve_selective(
 let partials = solution.compute_partials(&[AeroQuantity::CD], true)?;
 ```
 
-The states, values and sensitivities agree with the full trim. A half-wing trim
-is a longitudinal one: it solves for `alpha`, `pitch_rate` and symmetric
-controls, and balances `CL`, `CD`, `Cm`, `Fx`, `Fz` or `My`. A lateral state,
-an antisymmetric control or a lateral balance is refused with an error rather
-than answered with the symmetric part; use `SolverMode::Full` or `solve` for
-those. [Selective Analysis](./selective-analysis.md#trim-on-the-selective-path)
-covers the Philote options that select it.
+Half-wing trim supports `alpha`, `pitch_rate` and symmetric controls as
+unknowns. The allowed balances are `CL`, `CD`, `Cm`, `Fx`, `Fz` and `My`.
+Results and sensitivities agree with a full-span solve for these longitudinal
+cases. For lateral states or balances and antisymmetric controls, use
+`SolverMode::Full` or `solve`. See [Selective
+Analysis](./selective-analysis.md#trim-on-the-selective-path) for the
+corresponding Philote options.
 
-### What this does not do
+### Trim assumptions and limits {#what-this-does-not-do}
 
-The explicit mapping needs a nonsingular local trim Jacobian. Ineffective
-controls, infeasible bounds, or a branch change can prevent a differentiable
-local solution, and the solver reports that rather than guessing. Bound-active
-optimal control allocation is not provided.
+The local trim Jacobian must be nonsingular. Ineffective controls, infeasible
+bounds or a change of solution branch can prevent a differentiable solution.
+The solver does not perform optimal control allocation at active bounds.
 
-Prescribed quantities stay prescribed: speed, Mach, dynamic pressure, and rates.
-Atmosphere, propulsion, attitude and gravity, and the full six-equation
-equilibrium belong to the surrounding model — `alpha` here is an aerodynamic
-angle, not an aircraft attitude.
+The surrounding model supplies airspeed, Mach number, dynamic pressure and any
+rates held fixed. It also handles atmosphere, propulsion, gravity, attitude
+and overall equilibrium. The trim variable `alpha` is the aerodynamic angle of
+attack.
 
-Examples: `cargo run --example trim_flight` for the constraint solver, and
-`cargo run --example mesh_trim` for the differentiable one. For trim inside a
-gRPC discipline, see [MDO Integration](./mdo-integration.md).
+Run `cargo run --example trim_flight` for section trim or `cargo run --example
+mesh_trim` for mesh trim with sensitivities. See [MDO
+Integration](./mdo-integration.md) for trim over gRPC.

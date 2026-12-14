@@ -7,9 +7,8 @@ sidebar_position: 16
 `visualization::VtkExporter` writes VTK XML products through the pure-Rust
 `vtkio` crate. There is no system VTK dependency.
 
-Behind the default `vtk` feature. In a build without it, `is_available()`
-returns `false` and every export returns
-`ZephyrError::FeatureDisabled("vtk")` — so check first rather than failing.
+The default `vtk` feature enables all exporters. Without it, `is_available()`
+returns `false` and exports return `ZephyrError::FeatureDisabled("vtk")`.
 
 The worked example is [VTK Visualization](../examples/vtk-visualization.md).
 
@@ -74,8 +73,8 @@ The spanwise product's `InducedAlpha` and `InducedVelocity` are currently
 | `export_spanwise_distributions` | `true` | include the spanwise-loads product |
 | `binary_format` | `true` | base64 binary arrays rather than ASCII |
 
-Binary is the default. ASCII is readable and diffable, and worth switching to
-when checking a field by eye; both parse back with `vtkio`.
+Binary is the default. Choose ASCII to inspect field values or compare files
+line by line. `vtkio` reads both formats.
 
 The index arrays are the quickest way to confirm the panel and strip ordering
 described in [Conventions](../getting-started/conventions.md).

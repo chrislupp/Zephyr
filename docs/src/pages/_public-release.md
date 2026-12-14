@@ -1,24 +1,19 @@
 # Copyright and License
 
-This sheet carries the statements that govern Zephyr: where the code comes
-from, who holds the copyright, the terms the software is distributed under, and
-its public release clearance. It sits outside the versioned documentation, so it applies to every
-version of the library.
+The copyright, license and public release statements below apply to all
+versions of Zephyr.
 
 ## Origins
 
-Zephyr started as a port of [AVL](https://web.mit.edu/drela/Public/web/avl/),
-the vortex-lattice program by Mark Drela and Harold Youngren. The port took
-[OptVL](https://github.com/joanibal/optvl), by Josh Anibal, as its starting
-point instead of AVL itself, because OptVL already restructures AVL as a
-pared-down library. That left little of AVL's interactive program to separate
-from the analysis code: the solver, loads, stability derivatives, trim and
-eigenmode analysis.
+Zephyr began as a C++ port of [OptVL](https://github.com/joanibal/optvl), Josh
+Anibal's library adaptation of
+[AVL](https://web.mit.edu/drela/Public/web/avl/), the vortex lattice program
+by Mark Drela and Harold Youngren. OptVL separated the analysis routines from
+much of AVL's interactive interface.
 
-The first implementation was a C++ library, which release v0.2.0 still holds.
-Zephyr is its Rust successor. It replaces OptVL's automatically differentiated
-routines with hand-derived analytical adjoints, and it keeps AVL's geometry and
-mass file formats and its sign and unit conventions. Like AVL and OptVL, it is
+The Rust implementation retains AVL's geometry and mass file formats, sign
+conventions and units. It replaces OptVL's automatically differentiated
+routines with hand-derived analytical adjoints. Like AVL and OptVL, Zephyr is
 distributed under the GPL.
 
 ## Copyright

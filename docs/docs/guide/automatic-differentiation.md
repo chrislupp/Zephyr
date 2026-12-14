@@ -7,25 +7,20 @@ import { AdjointChainFigure, AdjointCostFigure } from "@site/src/components/figu
 
 # Analytical and Adjoint Gradients
 
-Zephyr differentiates itself by hand. There is no AD framework, no dual-number
-pass, and — apart from the tests, where finite differences are the reference the
-analytical kernels are checked against — no finite differencing anywhere in the
-library. Every derivative is a closed-form vector–Jacobian product through the
-same kernels the primal solve uses.
+Zephyr uses hand-derived analytical gradients. The adjoint propagates
+sensitivities through the same kernels as the forward calculation. Tests
+compare the results with finite differences.
 
-Two consequences follow, and they are the reason to prefer this interface:
+One transposed solve gives the gradient of a scalar output with respect to
+all requested inputs. The solve reuses the original matrix factorization.
+Analytical differentiation avoids the step-size selection and subtractive
+cancellation associated with finite differences.
 
-- **Cost.** A scalar output's gradient with respect to any number of inputs
-  costs one transposed solve, reusing the factorization the primal already
-  produced. A hundred mesh-node coordinates cost one adjoint, not a hundred
-  re-solves.
-- **Accuracy.** There is no step size to pick, and no cancellation at small
-  steps.
+## Explicit and implicit derivatives {#the-decomposition}
 
-## The decomposition
-
-The circulation solve is the only implicit step. Everything else is explicit.
-So for a scalar output $J$ and an input $x$,
+For a scalar output $J$ and input $x$, the total derivative combines the
+direct effect of $x$ at fixed circulation with the change in circulation
+required to maintain flow tangency.
 
 $$
 \frac{dJ}{dx} = \underbrace{\frac{\partial J}{\partial x}\bigg|_{\boldsymbol{\Gamma}}}_{\text{explicit}}
@@ -38,17 +33,16 @@ $$
     <AdjointChainFigure />
 </Figure>
 
-Both terms are real. The explicit term is not a correction to be neglected: for
-angle of attack it carries the freestream dependence of the Kutta–Joukowski
-force **and** the body-to-stability-axis rotation, which together are a
-first-order part of $dC_L/d\alpha$.
+The explicit term includes all changes at fixed circulation. For
+$dC_L/d\alpha$, these include the freestream contribution to the
+Kutta–Joukowski force and the rotation from body to stability axes.
 
 ```text
 dJ/dalpha = explicit fixed-circulation force and axis term
           + lambda^T db/dalpha
 ```
 
-## `TotalDerivative`: the smallest entry point
+## Single-output derivatives with `TotalDerivative` {#totalderivative-the-smallest-entry-point}
 
 ```rust
 use zephyr_vlm::gradients::{AeroOutput, TotalDerivative};
@@ -59,13 +53,13 @@ println!("dCL/dalpha = {}", lift.by_alpha);
 println!("dCL/dbeta  = {}", lift.by_beta);
 ```
 
-`AeroOutput` is the scalar objective: `Lift`, `Drag`, `Side`, `Roll`, `Pitch`,
-`Yaw`, or `InducedDrag` (the far-field Trefftz value). Objectives are this enum
-rather than an integer selector, so a wrong objective is a compile error.
+Select the scalar output with `AeroOutput`. Its variants are `Lift`, `Drag`,
+`Side`, `Roll`, `Pitch`, `Yaw` and `InducedDrag`. The last is the
+Trefftz-plane estimate.
 
-## `GradientCalculator`: the working interface
+## Gradient sets with `GradientCalculator` {#gradientcalculator-the-working-interface}
 
-Install geometry once, choose what you want, then ask for a gradient set.
+Set the geometry once, select the outputs and request the gradients.
 
 ```rust
 use zephyr_vlm::gradients::{AeroOutput, GradientCalculator, OutputSelection};
@@ -101,17 +95,13 @@ Each `AeroGradients` holds the six coefficient derivatives plus the far-field
 induced-drag derivative, and `AeroGradients::get(output)` indexes it by
 `AeroOutput`.
 
-The moment-reference derivative is worth a note, because it is easy to get
-wrong by hand. Moving the reference point does two independent things: it
-changes every moment arm, and — because the point is also the centre the body
-rates rotate about — it shifts the rotational onset velocity and therefore the
-circulation. The second term vanishes when all three rates are zero, so at a
-non-rotating condition only the moment outputs respond.
+Moving the moment reference point changes every moment arm. It also shifts the
+centre of rotation, which changes the onset velocity and circulation when body
+rates are nonzero. At zero rates, only the moments respond.
 
-`compute_alpha_gradients` and `compute_beta_gradients` compute one input's set.
-`flight_condition_gradients_from` reuses a solution a caller already has, which
-is how you get several gradient sets from one operating point while paying for
-the factorization once.
+Use `compute_alpha_gradients` or `compute_beta_gradients` for a single input.
+If you have already solved the operating point,
+`flight_condition_gradients_from` reuses the solution and its factorization.
 
 ### Section geometry gradients
 
@@ -161,8 +151,9 @@ A `SurfaceMeshNodeGradients` carries one `MeshNodeGradients` per primary output
 row-major grid of `Vec3` cotangents indexed like `SurfaceMesh::nodes`.
 `mesh_node_gradients_from` reuses an existing solution.
 
-Mesh-node gradients hold the reference quantities fixed. If your reference area
-or chord also depends on the design variables, that chain rule is yours.
+Mesh-node gradients hold reference quantities fixed. If the design also
+changes the reference area or chord, include those contributions when applying
+the chain rule.
 
 ### Control gradients
 
@@ -175,32 +166,30 @@ for control in gradients.compute_control_gradients(condition)? {
 }
 ```
 
-Every declared command is reported, including near-field and Trefftz induced
-drag, honoring the `OutputSelection`. An omitted command is evaluated at zero
-and appended. Rotations follow the flight condition's entry order, so keep that
-order fixed.
+The result includes every declared command and respects `OutputSelection` for
+the near-field coefficients and Trefftz-plane drag. Zephyr appends omitted
+commands at zero deflection when computing their derivatives. Keep the command
+order fixed because it determines the order of rotations.
 
-Mesh-node and section gradients both work at nonzero deflection, and the mesh
-gradients include the hinge direction changing with the mesh.
+Section and mesh-node gradients support nonzero control deflections. Mesh
+derivatives include changes in hinge direction as the mesh deforms.
 
-## Paying only for what you want
+## Selecting outputs {#paying-only-for-what-you-want}
 
 `OutputSelection` is a set of seven booleans with `all()`, `none()`, and
 `only(output)` constructors and a `contains` test. An unselected output's
 gradient array is left **exactly** zero, and its adjoint solve and the quadratic
 velocity-kernel work behind it are skipped.
 
-That is a real saving, not a cosmetic filter: selecting lift alone on a problem
-with seven outputs removes six adjoint solves per gradient set.
+Requesting lift alone instead of all seven outputs saves six adjoint solves
+per gradient evaluation.
 
-For finer control still — individual `(output, input)` pairs, work counters, and
-half-wing symmetry — use the request interface in
-[Selective Analysis](./selective-analysis.md).
+For individual `(output, input)` pairs, work counters or half-wing symmetry,
+use [Selective Analysis](./selective-analysis.md).
 
 ## Restrictions
 
-Two restrictions apply to **geometry** adjoints, and both are errors rather than
-silent approximations:
+Geometry adjoints reject two configurations.
 
 - **Explicit mirroring only.** A lattice using `SymmetryConfig` image planes is
   rejected. Duplicate a wing with `y_duplicate` instead; the image-plane
@@ -213,18 +202,15 @@ silent approximations:
 Flight-condition and control derivatives carry the viscous chain and have
 neither restriction.
 
-Mesh-node and section derivatives hold with controls deflected, and hold each
-control's hinge coordinates, gain and span extent fixed. A mesh control's hinge
-line and gain are inputs of their own in the selective analysis,
-`Input::ControlHinge` and `Input::ControlGain`, described in
-[Control Surfaces](./control-surfaces.md#derivatives). The span extent is
-configuration and has no derivative.
+Mesh-node and section derivatives account for deflections while holding the
+hinge coordinates, gain and span limits fixed. To vary the hinge line or gain
+on a direct mesh, request `Input::ControlHinge` or `Input::ControlGain`
+through the selective analysis. Span limits remain fixed. See [Control
+Surfaces](./control-surfaces.md#derivatives).
 
 ## Lower-level kernels
 
-Everything above is built from public pieces, so an objective the library does
-not provide can be built from the same parts rather than by finite differencing
-around it.
+Use the public kernels below to differentiate a custom objective.
 
 | Module item | Gives |
 | --- | --- |
@@ -238,12 +224,11 @@ around it.
 | `trefftz_circulation_gradients`, `trefftz_geometry_jvp`, `trefftz_geometry_vjp` | far-field derivatives; the VJP gives every endpoint and strip-chord sensitivity of a weighted far-field output in one call |
 | `panel_normal_jvp`, `interpolated_twist_jvp` | section-to-lattice directions |
 
-`AdjointSolver::solve_batched` is the one to reach for when a single output is
-differentiated against many inputs: it amortizes the triangular solves over a
-matrix of right-hand sides.
+Use `AdjointSolver::solve_batched` to solve for several right-hand sides
+together with the cached factors.
 
 ## Distributed loads
 
-Coefficients are not the only differentiable output. For an arbitrary functional
-of the **distributed** strip forces and moments — the aeroelastic case — see
-[Coupled Interfaces](./coupled-interfaces.md) and `StripLoadAdjoint`.
+Use `StripLoadAdjoint` to differentiate a scalar function of the distributed
+strip forces and moments. [Coupled Interfaces](./coupled-interfaces.md)
+describes how to supply the load sensitivities from a structural model.

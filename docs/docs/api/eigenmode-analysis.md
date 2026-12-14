@@ -8,8 +8,8 @@ sidebar_position: 12
 stability derivatives, mass properties, and a flight state, solves the
 nonsymmetric complex eigenproblem, and classifies the modes.
 
-The guide sheet is [Dynamic Modes](../guide/dynamic-modes.md), which carries the
-rate-scaling caveat you should read before taking an absolute frequency.
+Before interpreting dimensional frequencies, check the rate normalization in
+[Dynamic Modes](../guide/dynamic-modes.md).
 
 ```rust
 use zephyr_vlm::dynamics::{EigenmodeAnalysis, FlightState, MassProperties};
@@ -51,10 +51,11 @@ $$
 \end{pmatrix}
 $$
 
-`inertia_tensor()` and `set_inertia_tensor()` convert both ways, so a tensor
-from elsewhere round-trips. `inverse_inertia_tensor()` is fallible.
-`is_valid()` tests positivity. `MassFileData::total_properties()` produces one
-from an AVL mass file with the parallel-axis transfer done.
+Use `inertia_tensor()` and `set_inertia_tensor()` to convert between the
+stored components and the tensor. `is_valid()` checks positivity and
+`inverse_inertia_tensor()` returns an error for a singular tensor.
+`MassFileData::total_properties()` combines the components of an AVL mass file
+using the parallel-axis theorem.
 
 ## `FlightState`
 
@@ -89,8 +90,8 @@ and anything else is `Other`. Laterally, any oscillatory mode is Dutch roll, a
 real mode with damping below $-0.5$ is roll subsidence, and any other real mode
 is spiral.
 
-A small UAV or a very large aircraft will be misclassified. The eigenvalues are
-always right; only the label is a guess.
+For unusually small or large aircraft, check the classification against the
+eigenvalues and eigenvectors. The thresholds affect only the labels.
 
 ## `EigenmodeResults`
 

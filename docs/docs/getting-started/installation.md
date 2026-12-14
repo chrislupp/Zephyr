@@ -7,19 +7,15 @@ import TabItem from "@theme/TabItem";
 
 # Installation
 
-Zephyr is a Rust library. There is no interactive shell and no input-file front
-end: an analysis is a program that builds geometry, solves it, and reads the
-result. That program can be Python, talking to Zephyr's Philote-MDO discipline
-over gRPC, or Rust, calling the library directly. Either way, Zephyr itself is
-built with a Rust toolchain.
+You can call Zephyr directly from Rust or connect a Python script to a Zephyr
+server over gRPC. Both workflows use Rust to build the solver.
 
 ## Python and Philote
 
-From Python, Zephyr runs as a server: a small Rust program that serves the
-vortex-lattice discipline over gRPC, which any
-[Philote-MDO](https://github.com/MDO-Standards/Philote-Python) client can
-drive — a plain script, or OpenMDAO through Philote's component wrapper. Build
-and start the server from a checkout:
+The VLM server accepts requests from any
+[Philote-MDO](https://github.com/MDO-Standards/Philote-Python) client,
+including a Python script or an OpenMDAO model using Philote's component
+wrapper. To build and start the server, run the following commands.
 
 ```bash
 git clone https://github.com/chrislupp/Zephyr.git
@@ -27,81 +23,79 @@ cd Zephyr
 cargo run --release --features philote --example philote_vlm_server
 ```
 
-It listens on `127.0.0.1:50051`; pass another address as its argument. A second
-server, `philote_mesh_server`, turns section parameters into a node mesh, on
-`127.0.0.1:50052`.
+The server listens on `127.0.0.1:50051` by default. To change the address,
+pass it as a command-line argument. A second server, `philote_mesh_server`,
+converts section parameters to mesh nodes and defaults to `127.0.0.1:50052`.
 
-Then, in another terminal, install the client and run an example:
+In a second terminal, install the Python client and run the first example.
 
 ```bash
 pip install philote-mdo numpy
 python examples/basic_analysis.py
 ```
 
-A discipline is configured by the first client that connects to it — its
-surfaces, outputs, controls and trim are fixed when that client calls setup —
-so give each example a freshly started server. Every page under Examples shows
-both the Python script and its Rust equivalent; the two solve the same case and
-print the same numbers. [MDO Integration](../guide/mdo-integration.md)
-documents every discipline option, input and output.
+**Restart the server before each example.** The first client to run setup
+fixes the surfaces, outputs, controls and trim settings for the life of the
+server. See [MDO Integration](../guide/mdo-integration.md) for the available
+options, inputs and outputs.
 
 ## Rust
 
 ### Toolchain
 
-Rust 1.93.1 or newer. A source checkout pins it in `rust-toolchain.toml`, so a
-`cargo` command run inside the repository selects the right compiler on its own.
+Use Rust 1.93.1 or newer. In a source checkout, `rust-toolchain.toml` selects
+the pinned compiler when you run Cargo through rustup.
 
-The crate is `zephyr-vlm` on crates.io and is imported as `zephyr_vlm`.
+Add `zephyr-vlm` to your project and import it as `zephyr_vlm`.
 
 ```bash
 cargo add zephyr-vlm
 ```
 
-There is no C, C++, Fortran, or Python runtime dependency, no CMake step, and no
-system VTK or BLAS to locate. The source forbids `unsafe`.
+Zephyr forbids `unsafe` code and has no C, C++, Fortran or Python runtime
+dependencies. The build requires neither CMake nor system installations of VTK
+or BLAS.
 
 ### Features
 
 | Feature | Default | What it adds |
 | --- | --- | --- |
 | `vtk` | on | VTK XML export through the pure-Rust `vtkio` crate |
-| `parallel` | off | Multithreaded influence assembly and geometry reverse sweeps, through `rayon` |
+| `parallel` | off | Multithreaded influence assembly and geometry reverse sweeps with `rayon` |
+| `geometry-products` | off | Forward and reverse products with mesh-node directions for aeroelastic coupling |
 | `philote` | off | Philote-MDO gRPC disciplines, pulling in `tonic` and a `tokio` runtime |
 | `bora` | off | Lift-matched strip profile drag from the `bora-foil` crate (NeuralFoil with analytic gradients), with adjoints |
 
-A minimal build drops `vtkio`:
+To omit VTK support, disable the default features.
 
 ```bash
 cargo add zephyr-vlm --no-default-features
 ```
 
-With `vtk` off, the functions in `zephyr_vlm::visualization` return
+Without `vtk`, export functions in `zephyr_vlm::visualization` return
 `ZephyrError::FeatureDisabled` and `visualization::is_available()` returns
-`false`. Nothing else changes.
+`false`.
 
-`philote` is off by default on purpose. The gRPC stack and async runtime it
-needs are not dependencies of the solver, and leaving the feature off keeps them
-out of the dependency graph of every consumer that does not want MDO transport.
-Nothing outside `zephyr_vlm::philote` and its example servers refers to it.
+Enable `philote` to build the gRPC servers. Only this feature pulls in the
+gRPC stack and async runtime.
 
-`parallel` is also off by default, so a standard build is single-threaded.
-Results do not depend on the thread count: each source column writes a disjoint
-slice of the influence operators, and the geometry reverse sweep splits rows
-into a fixed number of chunks whose partial sums are accumulated in chunk order.
-Thread count comes from `RAYON_NUM_THREADS`. Systems with fewer than 128
-circulation unknowns stay on the serial loops, and the LU factorization is
-serial either way.
+Enable `parallel` to distribute influence assembly and geometry reverse sweeps
+across threads. Set `RAYON_NUM_THREADS` to control the thread count. Systems
+with fewer than 128 circulation unknowns run serially, as does LU
+factorization at any size.
+
+Results are independent of thread count. Threads write to separate columns of
+the influence matrices, and the reverse sweep accumulates partial sums in a
+fixed order.
 
 ```bash
 cargo add zephyr-vlm --features parallel
 ```
 
-`bora` is off by default as well. It adds the `zephyr_vlm::viscous` module,
-which reads each strip's profile drag from
-[`bora-foil`](https://crates.io/crates/bora-foil) at the strip's own lift
-coefficient, and lets `StripLoadAdjoint` carry it. The network weights and HDF5
-reader it brings are not needed by the inviscid solver.
+Enable `bora` to include profile drag. The `zephyr_vlm::viscous` module
+evaluates [`bora-foil`](https://crates.io/crates/bora-foil) at each strip's
+lift coefficient. `StripLoadAdjoint` propagates the resulting drag
+sensitivities. Only this feature requires the network weights and HDF5 reader.
 
 ```bash
 cargo add zephyr-vlm --features bora
@@ -123,10 +117,9 @@ cargo test --all-features
 cargo test --no-default-features
 ```
 
-The second command matters: it is what proves the library still builds and
-passes without `vtkio`, `rayon`, and the Philote stack.
+The last command tests the core solver without the optional dependencies.
 
-The checks the project runs before any change lands are:
+Before submitting a change, run the full set of checks.
 
 ```bash
 cargo fmt --check
@@ -142,14 +135,14 @@ Line coverage is enforced in CI with `cargo llvm-cov --fail-under-lines 92`.
 
 ## Running the examples
 
-Every example in `examples/` is a complete program, as a Python script, a Rust
-program, or both.
+The `examples/` directory contains standalone Python scripts and Rust
+programs.
 
 <Tabs groupId="language" queryString>
 <TabItem value="python" label="Python">
 
-With a server running, each script connects to `localhost:50051`, or to the
-address given with `--server`:
+The Python client connects to `localhost:50051` by default. Use `--server` to
+select another address.
 
 ```bash
 python examples/basic_analysis.py
@@ -159,8 +152,7 @@ python examples/selective_analysis.py --server localhost:50053
 </TabItem>
 <TabItem value="rust" label="Rust">
 
-The examples that need a feature declare it, and Cargo refuses to build them
-without it.
+Use `--features` to enable any features the example requires.
 
 ```bash
 cargo run --example basic_analysis
@@ -173,7 +165,6 @@ cargo run --features philote --example philote_vlm_server
 
 ## Item-level reference
 
-This site covers conventions, workflows, and the parts of the API where the
-semantics matter more than the signature. Generated per-item documentation lives
-on [docs.rs](https://docs.rs/zephyr-vlm), and `cargo doc --open` builds the same
-pages for a checkout.
+For individual types, functions and methods, see
+[docs.rs](https://docs.rs/zephyr-vlm). To build and open the reference for
+your checkout, run `cargo doc --open`.
