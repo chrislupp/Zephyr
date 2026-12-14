@@ -53,10 +53,10 @@ function Hero(): ReactNode {
     return (
         <header className={styles.hero}>
             <div className={styles.copy}>
-                <h1 className={styles.title}>Vortex-lattice aerodynamics, with exact gradients.</h1>
+                <h1 className={styles.title}>Vortex-lattice aerodynamics with exact gradients.</h1>
                 <p className={styles.lede}>
-                    Loads, stability derivatives, trim and eigenmodes in safe Rust,
-                    differentiated by hand for design optimization.
+                    Compute loads, stability derivatives, trim and eigenmodes in safe Rust.
+                    Use analytical gradients to optimize your design.
                 </p>
                 <div className={styles.actions}>
                     <Link className={styles.primary} to="/docs/getting-started/quickstart">
@@ -69,7 +69,7 @@ function Hero(): ReactNode {
                 <img src={mesh} alt="" className={styles.mesh} width={1400} height={720} />
                 <img
                     src={loading}
-                    alt={`The uCRM transport wing as Zephyr panels and solves it: ${HERO.panels} panels at an angle of attack of ${HERO.alpha}, coloured by panel loading, with the trailing vortex legs running aft.`}
+                    alt={`Panel loading on the uCRM transport wing at ${HERO.alpha} angle of attack. The lattice has ${HERO.panels} panels with trailing vortex legs extending aft.`}
                     className={styles.solution}
                     width={1400}
                     height={720}
@@ -154,9 +154,9 @@ function Capabilities(): ReactNode {
     const wingTail = useBaseUrl("/img/renders/wingtail-loading.svg");
     const items: Capability[] = [
         {
-            title: "Fast Analyses",
+            title: "Flight-condition sweeps",
             // Times from docs/docs/verification/performance.mdx: one thread, Apple M1 Pro.
-            body: "A 1,024-panel wing solves in 50 ms on one core. Tuned for fast repeated runs, as in an optimization loop.",
+            body: "A 1,024-panel wing takes 50 ms to solve on one Apple M1 Pro core. A sweep in angle of attack reuses the matrix factorization.",
             visual: (
                 <img
                     src={wingTail}
@@ -169,21 +169,21 @@ function Capabilities(): ReactNode {
             ),
         },
         {
-            title: "Gradients for Optimization",
+            title: "Design gradients",
             // Same benchmark: CL and CDi with respect to alpha and every mesh node.
-            body: "Exact analytical adjoints, with no finite differencing. Lift and drag gradients for every mesh node of a 1,024-panel wing take 161 ms on one core, solve included. Includes a Philote discipline for MDO.",
+            body: "On the same wing and core, the solve and adjoint gradients of lift and induced drag with respect to every mesh coordinate take 161 ms in total.",
             visual: <Planform />,
         },
         {
-            title: "Verified",
-            body: "Verified against AVL, the industry-standard vortex-lattice code.",
+            title: "Comparison with AVL",
+            body: "The spanwise loading on the uCRM transport wing closely follows the AVL reference values from root to tip.",
             visual: <Loading />,
         },
     ];
     return (
         <section className={styles.section} aria-labelledby="capabilities">
             <h2 id="capabilities" className={styles.sectionTitle}>
-                High-performance VLM for optimization.
+                Analysis and optimization
             </h2>
             <div className={styles.capabilities}>
                 {items.map((item) => (
@@ -226,11 +226,11 @@ function FirstAnalysis(): ReactNode {
         <section className={`${styles.section} ${styles.code}`} aria-labelledby="first-analysis">
             <div className={styles.codeText}>
                 <h2 id="first-analysis" className={styles.sectionTitle}>
-                    A simple example.
+                    Lift-curve slope
                 </h2>
                 <p>
-                    Call Zephyr directly from Rust, or use its Philote discipline from
-                    other languages.
+                    This Rust example computes the lift-curve slope of a rectangular wing
+                    at 5° angle of attack. You can also call Zephyr from Python through Philote.
                 </p>
                 <div className={styles.actions}>
                     <Link className={styles.primaryAlt} to="/docs/getting-started/quickstart">
@@ -252,7 +252,7 @@ export default function Home(): ReactNode {
     return (
         <Layout
             title="Vortex-lattice aerodynamics with exact gradients"
-            description="Zephyr is a vortex-lattice-method library in safe Rust: aircraft geometry, aerodynamic loads, stability derivatives, trim, eigenmodes, and analytical and adjoint gradients for design optimization."
+            description="Zephyr is a vortex lattice solver written in safe Rust. Compute loads, stability derivatives, trim and eigenmodes, and use analytical gradients for design optimization."
         >
             <Head>
                 <html className="z-home" />

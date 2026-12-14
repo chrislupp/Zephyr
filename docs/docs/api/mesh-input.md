@@ -4,11 +4,11 @@ sidebar_position: 5
 
 # MeshInput and SurfaceMesh
 
-The direct-mesh interface. `geometry::MeshInput` is a list of `SurfaceMesh` node
-grids plus the reference quantities; the solver panels exactly what it is given.
+`geometry::MeshInput` combines a list of `SurfaceMesh` node grids with the
+reference quantities for the whole aircraft.
 
-This is the interface for aeroelasticity and for optimizers that own their own
-parameterization. See [Coupled Interfaces](../guide/coupled-interfaces.md).
+Use this interface when a structural solver or optimizer supplies node
+positions directly. See [Coupled Interfaces](../guide/coupled-interfaces.md).
 
 ## `SurfaceMesh`
 
@@ -50,11 +50,9 @@ Panels come straight from the nodes. The bound vortex sits a quarter of the way
 from node row `i` to row `i + 1`, the control point three quarters of the way,
 and the panel normal comes from the cell's diagonals.
 
-So **camber and twist are the node positions**. There is no airfoil to blend and
-no twist angle to apply. That is what makes a deformed mesh from a structural
-solver mean what the structural solver intended — and it is also why a direct
-mesh and a section model of nominally the same wing do not produce identical
-lattices.
+Include camber and twist in the node positions. Zephyr applies no further
+airfoil or twist corrections. A direct mesh and a section model of the same
+nominal wing can therefore produce different lattices.
 
 ## `ReferenceQuantities`
 
@@ -109,8 +107,8 @@ through `analysis::Input::ControlHinge` and `Input::ControlGain`; the span
 interval is not. Partial coverage uses the mean overlap at the panel's two span
 stations.
 
-See [Control Surfaces](../guide/control-surfaces.md) for the deflected-or-deformed
-rule, which is the one that produces wrong answers quietly if you get it
-backwards.
+If the structural model has already deflected the control nodes, omit the
+corresponding command to avoid applying the deflection twice. See [Control
+Surfaces](../guide/control-surfaces.md).
 
 [`MeshInput` rustdoc](https://docs.rs/zephyr-vlm/latest/zephyr_vlm/geometry/struct.MeshInput.html)

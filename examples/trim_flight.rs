@@ -41,7 +41,8 @@ fn main() -> zephyr_vlm::Result<()> {
     tail.set_spanwise_panel_count(8);
     tail.set_chordwise_spacing(SpacingType::Uniform);
     tail.set_spanwise_spacing(SpacingType::Uniform);
-    tail.add_section(Section::new(Vec3::new(4.0, -1.5, 0.0), 0.6, 0.0));
+    tail.add_section(Section::new(Vec3::new(4.0, -1.5, 0.0), 0.4, 0.0));
+    tail.add_section(Section::new(Vec3::new(4.0, 0.0, 0.0), 0.6, 0.0));
     tail.add_section(Section::new(Vec3::new(4.0, 1.5, 0.0), 0.4, 0.0));
 
     let mut aircraft = Aircraft::new("Wing-tail trim example");

@@ -9,17 +9,18 @@ import { BasicLatticeFigure, BasicSweepFigure, BasicSpanLoadingFigure } from "@s
 
 # Basic Analysis
 
-An angle-of-attack sweep on a rectangular wing, reusing one factorized lattice
-across the whole sweep. This is the smallest complete program that produces a
-result you would put in a report.
+Sweep a rectangular wing through six angles of attack and compute lift,
+induced drag and span efficiency with a single matrix factorization.
 
 ## Running it
 
 <Tabs groupId="language" queryString>
 <TabItem value="python" label="Python">
 
-Start the VLM discipline server from a checkout of the repository, then run the
-script in a second terminal:
+Follow the [Python setup
+instructions](../getting-started/installation.md#python-and-philote). Start
+the VLM server from the repository root and run the script in a second
+terminal.
 
 ```bash
 cargo run --release --features philote --example philote_vlm_server
@@ -29,10 +30,8 @@ cargo run --release --features philote --example philote_vlm_server
 python examples/basic_analysis.py
 ```
 
-Give each example a freshly started server: the discipline keeps the
-configuration the first client sends it. See
-[Installation](../getting-started/installation.md#python-and-philote) for the
-Python packages.
+Restart the server before running another example. The first client fixes the
+configuration at setup.
 
 </TabItem>
 <TabItem value="rust" label="Rust">
@@ -44,7 +43,7 @@ cargo run --example basic_analysis
 </TabItem>
 </Tabs>
 
-## What it does
+## Implementation {#what-it-does}
 
 <Tabs groupId="language" queryString>
 <TabItem value="python" label="Python">
@@ -179,47 +178,39 @@ spaced in both directions.
 </TabItem>
 </Tabs>
 
-The wing spans $y = -5$ to $y = 5$ with unit chord, so the reference area of 10
-and span of 10 are the actual planform values. Six chordwise by twenty spanwise
-panels gives 120 horseshoe vortices. The moment reference sits at the quarter
-chord.
+The unit-chord wing extends from $y = -5$ to $y = 5$, so its span and
+reference area are both 10. Six chordwise panels in each of 20 strips give 120
+horseshoe vortices. Moments are taken about the quarter chord.
 
-<Figure number={1} caption="The starboard half of the lattice the example solves; the port half mirrors it. The 120 panels are uniformly spaced in both directions.">
+<Figure number={1} caption={<>Starboard half of the rectangular wing's lattice: unit chord, AR 10, 6 chordwise × 20 spanwise uniform panels over the full span. The port half is its mirror image.</>}>
   <BasicLatticeFigure />
 </Figure>
 
-Output is CSV on standard output, so it pipes straight into a plot. Both
-versions print the same table.
+Both programs write the same CSV table to standard output.
 
-## The part worth copying
+## Reusing the factorization {#the-part-worth-copying}
 
-One lattice, factorized once, used six times. Angle of attack enters only
-through the right-hand side, so the lattice, both influence operators and the
-factorization are all reused: the sweep costs one assembly and one
-factorization, not six.
+Angle of attack changes only the right-hand side of the circulation equation.
+All six operating points share the lattice, influence operators and LU
+factors.
 
-In Python that reuse happens on the server. The `analysis_*` path keeps the
-analysis it built for a mesh and reuses it for as long as the nodes and
-reference quantities it receives are unchanged, so a sweep that only changes
-`alpha` is cheap. In Rust
-it is explicit: one `VortexLatticeSolver`, built before the loop. Building a
-fresh solver inside the loop would be a correct program and roughly six times
-the work. See [Solver Workflow](../guide/solver-workflow.md) for what else
-survives a change.
+In Python, the server caches the `analysis_*` calculation while the nodes and
+reference quantities remain fixed. In Rust, create one `VortexLatticeSolver`
+before the loop. [Solver Workflow](../guide/solver-workflow.md) lists the
+inputs that invalidate each part of the cache.
 
-## Reading the numbers
+## Induced drag and span efficiency {#reading-the-numbers}
 
-`CDi` is the Trefftz-plane induced drag — `far_field_induced_drag` in Rust —
-which is the one to report on a lattice this coarse: it needs no chordwise
-resolution. The span efficiency `e` should come out near unity for a
-rectangular wing of this aspect ratio and fall as the lift distribution departs
-from elliptic.
+`CDi` (`far_field_induced_drag` in Rust) is the Trefftz-plane estimate of
+induced drag. Here the 20 uniform strips slightly underestimate drag, giving a
+span efficiency just above unity.
 
-Compare against $C_L^2/\pi\mathrm{AR}$, the elliptic ideal
-(`AerodynamicResults::ideal_induced_drag()` in Rust), to see how far from
-elliptic the loading is.
+Compare the result with the elliptical loading limit
+$C_L^2/(\pi\,\mathrm{AR})$ (`AerodynamicResults::ideal_induced_drag()` in
+Rust). Refine the spanwise mesh before interpreting small differences from
+that limit.
 
-<Figure number={2} caption={<>The six points the example prints. Left: lift against alpha, close to linear at about 5.0 per radian. Right: induced drag against lift, with the elliptic ideal <i>C</i><sub>L</sub>²/πAR dashed. The lattice reports <i>e</i> = 1.008 at every angle, slightly above the theoretical bound of 1; the excess is discretization error of the 20-strip lattice.</>}>
+<Figure number={2} caption={<>Alpha sweep from −2° to 8°. Left: <i>C</i><sub>L</sub>, linear with a slope of about 5.0 rad⁻¹. Right: Trefftz-plane <i>C</i><sub>Di</sub> against <i>C</i><sub>L</sub>, with <i>C</i><sub>L</sub>²/π<i>AR</i> dashed. The span efficiency is 1.008 at every angle. A rectangular planform cannot physically exceed 1, so the excess is the discretization error of 20 uniform strips.</>}>
   <BasicSweepFigure />
 </Figure>
 
@@ -241,6 +232,6 @@ elliptic the loading is.
   nonzero $C_L$ at zero alpha. Through Philote, camber is node geometry like
   everything else.
 
-<Figure number={3} caption="Spanwise loading at 6° from the strip records, against the elliptic loading of the same lift. A rectangular wing loads its tips more heavily than an ellipse would.">
+<Figure number={3} caption={<>Span loading at <i>α</i> = 6° against the elliptic loading of equal lift. The rectangular planform loads its tips more heavily than the elliptic distribution does.</>}>
   <BasicSpanLoadingFigure />
 </Figure>

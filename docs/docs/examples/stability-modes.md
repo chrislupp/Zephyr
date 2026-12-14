@@ -9,15 +9,16 @@ import { StabilityWingFigure, StabilityEigenFigure } from "@site/src/components/
 
 # Stability Modes
 
-Stability derivatives from a solved wing, the neutral point they imply, and the
-longitudinal eigenproblem they feed.
+Compute the wing's stability derivatives and neutral point, then combine the
+derivatives with mass properties and a flight state to obtain the longitudinal
+modes.
 
 ## Running it
 
 <Tabs groupId="language" queryString>
 <TabItem value="python" label="Python">
 
-Start a fresh VLM discipline server, then run the script in a second terminal:
+Start a fresh VLM server. Run the Python script in a second terminal.
 
 ```bash
 cargo run --release --features philote --example philote_vlm_server
@@ -37,7 +38,7 @@ cargo run --example stability_analysis
 </TabItem>
 </Tabs>
 
-## What it does
+## Implementation {#what-it-does}
 
 <Tabs groupId="language" queryString>
 <TabItem value="python" label="Python">
@@ -151,18 +152,15 @@ if __name__ == "__main__":
     main()
 ```
 
-The first six lines need no stability-derivative call. The discipline's
-partials are exact derivatives of all six coefficients with respect to every
-input, so a stability derivative is simply a partial with respect to a
-flight-condition input: `d["CL", "alpha"]` is $C_{L\alpha}$ and
-`d["Cl", "roll_rate"]` is $C_{l_p}$. One `run_compute_partials` returns all of
-them.
+One call to `run_compute_partials` returns the coefficient derivatives in the
+first part of the output. For example, `d["CL", "alpha"]` gives the lift-curve
+slope $C_{L\alpha}$ and `d["Cl", "roll_rate"]` gives the roll damping
+derivative $C_{l_p}$.
 
-Two options add the rest. `stability_outputs` returns the conventional
-derivative report as outputs, one array of six per angle and rate, and
-`dynamic_modes` returns the eigenvalues of the rigid-body modes built from that
-report. The modes need a mass, three inertias, the air density, gravity and the
-pitch attitude, which become inputs.
+Enable `stability_outputs` to obtain the linearized report, with six
+coefficient derivatives per angle and rate. Enable `dynamic_modes` to compute
+the rigid-body eigenvalues from that report. This adds inputs for mass, the
+three moments of inertia, air density, gravity and pitch attitude.
 
 It prints:
 
@@ -242,11 +240,10 @@ fn main() -> zephyr_vlm::Result<()> {
 }
 ```
 
-`StabilityDerivativeCalculator::compute` takes the solver mutably and solves for
-itself if needed — but the solution it uses must match the condition you pass,
-or it returns `ZephyrError::InvalidSolution`. Derivatives are grouped by input,
-so `by_alpha.lift` is $C_{L\alpha}$ and `by_alpha.pitch` is $C_{m\alpha}$, and
-`derivatives.static_margin` reports the static margin in reference chords.
+`StabilityDerivativeCalculator::compute` reuses a matching solution or solves
+the requested condition. Derivatives are grouped by input. For example,
+`by_alpha.lift` is $C_{L\alpha}$ and `by_alpha.pitch` is $C_{m\alpha}$.
+`derivatives.static_margin` gives the static margin in reference chords.
 
 It prints:
 
@@ -264,67 +261,60 @@ Unknown: lambda=0.28399+0.00000i, zeta=-1.000
 
 ## Reading the derivatives
 
-A wing-alone model at a moment reference ahead of the aerodynamic centre gives a
-negative $C_{m\alpha}$ and therefore a positive static margin. This example puts
-the moment reference at the quarter chord, a hair *behind* the neutral point, so
-it reports a small positive $C_{m\alpha}$ of 0.036 per radian and a static
-margin of −0.80 % of the chord.
+The quarter-chord moment reference lies slightly aft of the neutral point. The
+resulting $C_{m\alpha}$ is +0.036 per radian, corresponding to a static margin
+of −0.80 % of the reference chord.
 
-<Figure number={1} caption="The wing the example solves, with its root chord magnified around the moment reference (0.3 m) and the neutral point the derivatives imply (0.290 m). The neutral point is ahead of the reference, so the static margin is negative.">
+<Figure number={1} caption={<>Wing planform, with the root chord enlarged around the moment reference (<i>x</i> = 0.3 m) and the neutral point (<i>x</i> = 0.290 m). The neutral point lies ahead of the reference: <i>C</i><sub>mα</sub> = +0.036 rad⁻¹, a static margin of −0.80 % of the chord.</>}>
   <StabilityWingFigure />
 </Figure>
 
-$C_{l_p}$ — roll damping — is negative for any sane wing. Its magnitude is the
-quantity most sensitive to spanwise resolution here, because it is dominated by
-the outboard strips.
+The negative $C_{l_p}$ indicates roll damping. The outboard strips contribute
+most of the rolling moment, making this derivative particularly sensitive to
+spanwise resolution.
 
-There are two values of $C_{L\alpha}$ on this page, 4.54408 and 4.55774, 0.3 %
-apart. They are different definitions, not a discrepancy. The discipline's
-partial is the exact derivative of the $C_L$ it returns — a finite difference
-of $C_L$ in alpha converges to 4.54408. `StabilityDerivativeCalculator`, which
-is what the Rust example calls and what `stability_outputs` returns, builds its
-derivatives the way AVL does, by combining the solver's unit responses at the
-solved condition, and that linearization is not quite the derivative of the
-reported coefficient. The two agree on $C_{l_p}$.
+The two values of $C_{L\alpha}$ differ by 0.3 %. The discipline's coefficient
+partial, 4.54408, includes the induced-velocity response and agrees with
+finite differences of the reported $C_L$. The stability report, 4.55774, uses
+the linearized response with induced velocity held fixed. Both methods give
+the same $C_{l_p}$ for this case.
 
-Use the partial wherever a gradient-based method consumes the derivative. The
-linearized report is the conventional table, and it is what the mode analysis
-is built on. The `stability_*` arrays have no partials of their own.
+Use the coefficient partials for optimization and the linearized report for
+mode analysis. The `stability_*` arrays have no partials of their own.
 
 ## The modes
 
-Both versions feed the linearized derivatives, a mass and a flight state into
-the longitudinal eigenproblem, and print the same three eigenvalues.
+Both programs combine the linearized derivatives with mass properties and a
+flight state. They print the two real longitudinal roots and the member of the
+complex pair with positive imaginary part.
 
-Through the discipline, `dynamic_modes` takes `mass`, `inertia_xx`,
-`inertia_yy`, `inertia_zz`, `air_density`, `gravity` and `pitch_attitude` as
-inputs. It has no airspeed input: the airspeed follows from the dynamic
-pressure and the density, which is why the script sets the dynamic pressure to
-$\tfrac12\rho V^2$ for 50 m/s. The centre of gravity is the moment reference
-point. The eigenvalues come back as `longitudinal_eigenvalues_real` and
-`longitudinal_eigenvalues_imag`, four values each with both members of a
-conjugate pair, and the lateral ones as `lateral_eigenvalues_real` and
-`lateral_eigenvalues_imag`.
+With `dynamic_modes` enabled, supply `mass`, `inertia_xx`, `inertia_yy`,
+`inertia_zz`, `air_density`, `gravity` and `pitch_attitude`. The server
+derives airspeed from dynamic pressure and density, so the script sets $q =
+\tfrac12\rho V^2$ with $V = 50$ m/s. The moment reference point serves as the
+centre of gravity.
+
+`longitudinal_eigenvalues_real` and `longitudinal_eigenvalues_imag` contain
+the real and imaginary parts of all four longitudinal roots, including both
+members of the conjugate pair. The corresponding lateral arrays are
+`lateral_eigenvalues_real` and `lateral_eigenvalues_imag`.
 
 In Rust, `EigenmodeAnalysis::analyze_longitudinal` takes a `MassProperties`
 and a `FlightState`, and returns each mode with a name and a damping ratio as
 well as its eigenvalue. The discipline returns eigenvalues only, so the script
 computes the damping ratio itself.
 
-This example is a **wing alone**. It has no tail, so it has no meaningful
-pitch-rate damping, and the longitudinal modes it produces are illustrative
-rather than physical. The point of that half of the example is the plumbing.
+The model includes only the wing. Without a tail contribution to pitch
+damping, these modes illustrate the eigenvalue calculation but cannot predict
+the longitudinal response of a complete aircraft.
 
-<Figure number={2} caption="The longitudinal eigenvalues both versions print, with the short-period pair drawn as both conjugates. The real root at +0.28 1/s is the negative static margin showing up as a divergence. In Rust the two real roots print as Unknown because the classifier names only oscillatory longitudinal modes.">
+<Figure number={2} caption={<>Longitudinal eigenvalues of the wing-alone model: a short-period pair at −0.721 ± 1.115i (<i>ζ</i> = 0.54) and two real roots. The root at +0.28 s⁻¹ is the static divergence that the negative margin implies. Rust labels both real roots Unknown, because its classifier names only oscillatory longitudinal modes.</>}>
   <StabilityEigenFigure />
 </Figure>
 
-Separately, read the rate-derivative scaling note in
-[Dynamic Modes](../guide/dynamic-modes.md) before taking an absolute frequency
-from any model. `EigenmodeAnalysis` applies the conventional $b/2V$ and $c/2V$
-factors to the rate derivatives, which is a different normalization from the one
-the solver's raw rates use. Mode *signs*, and therefore stability conclusions,
-are unaffected.
+Check the [rate normalization](../guide/dynamic-modes.md) before interpreting
+the eigenvalues. `EigenmodeAnalysis` uses the conventional $b/2V$ and $c/2V$
+factors, while the solver normalizes rates using one geometry length unit.
 
 ## Variations
 

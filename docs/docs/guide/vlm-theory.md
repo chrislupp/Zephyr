@@ -7,43 +7,37 @@ import { HorseshoeFigure, NearFarFigure, SymmetryFigure } from "@site/src/compon
 
 # VLM Theory
 
-The vortex lattice method solves inviscid, incompressible, irrotational flow
-about thin lifting surfaces. Each surface is replaced by a sheet of horseshoe
-vortices whose strengths are chosen so that the flow is tangent to the surface
-at a set of control points. The result is a linear system in the circulations,
-and everything downstream — loads, derivatives, trim, adjoints — follows from
-solving it once.
+The vortex lattice method models inviscid, incompressible, irrotational flow
+around thin lifting surfaces. Zephyr represents each surface as a sheet of
+horseshoe vortices. Enforcing flow tangency at the control points gives a
+linear system for the vortex strengths. The resulting circulation determines
+the aerodynamic loads.
 
-This sheet states what Zephyr actually assembles and solves. The modelling
-consequences are collected in [Validity and Limits](./limitations.md).
+See [Validity and Limits](./limitations.md) for the assumptions behind this
+model.
 
 ## Discretization
 
-A lifting surface becomes a structured grid of trapezoidal panels: `nx`
-chordwise by `ny` spanwise. Each spanwise column of panels is a **strip**, and
-the strip is the unit the far field and the load reports are organized around.
+A lifting surface contains `ny` spanwise **strips** of `nx` chordwise
+panels each. The far-field integration and the spanwise load report use
+the same strips.
 
-Within each panel:
+- The **bound vortex** lies on the panel quarter chord.
+- Two **trailing legs** extend downstream to infinity from its endpoints.
+- The **control point** lies at three-quarter chord.
+- The **force point** lies at the centre of the bound vortex.
 
-- the **bound vortex** lies on the panel quarter chord,
-- two **trailing legs** run semi-infinitely downstream from the bound
-  endpoints,
-- the **control point** sits at the panel three-quarter chord,
-- the **force point** is the bound-vortex centre.
-
-<Figure number={1} caption="One panel's horseshoe vortex on uniform panels. In plan view: bound leg on the quarter chord, trailing legs to infinity, control point on the three-quarter chord. In the chordwise section: the panels lie flat on the chord line, and the camber slope enters only by tilting the normal at the control point, where tangency is enforced.">
+<Figure number={1} caption={<>One panel's horseshoe vortex. Plan view: the bound leg on the panel quarter chord, trailing legs to downstream infinity, and the control point at three-quarter chord. Section: the panels lie on the chord line, and camber enters only through the control-point normal, where flow tangency is imposed.</>}>
   <HorseshoeFigure />
 </Figure>
 
-Chordwise spacing follows AVL's CSPACER construction, so the quarter/three-
-quarter placement is exact for each spacing law rather than approximated after
-the fact. The section lift-slope factor (`CLAF`) moves the control point
-chordwise, which is how it changes the effective section lift slope.
+Zephyr uses AVL's CSPACER construction to locate the bound vortices and
+control points for each chordwise spacing law. The section lift-slope factor
+(`CLAF`) adjusts the effective lift slope by shifting the control point along
+the chord.
 
-Camber enters as a slope, not as thickness: the panel normal is rotated by the
-local camber slope of the airfoil at that chordwise station, plus the section
-twist and any surface incidence. Thickness is carried on the geometry for
-visualization and never affects the solve.
+Local camber slope, section twist and surface incidence rotate the panel
+normal. Airfoil thickness affects visualization only.
 
 ## The horseshoe velocity
 
@@ -61,8 +55,7 @@ and the two trailing legs contribute their own closed-form terms. Zephyr
 evaluates all three in `solver::horseshoe_vortex_velocity`, which is also the
 kernel the gradient module differentiates.
 
-Three details of that kernel are worth knowing, because they are what make the
-derivatives and the symmetry behave:
+Three properties of the kernel affect derivatives and symmetry.
 
 **Core regularization.** A field point on a filament gives an unbounded
 velocity. Each evaluation carries a core radius $\epsilon$ that enters as
@@ -112,18 +105,17 @@ $i$-th control point's normal, and $\mathbf{V}_i$ is the onset velocity there:
 the unit freestream plus the rotational contribution of the body rates about the
 reference point.
 
-Zephyr keeps **two** influence operators, and the distinction is load-bearing:
+Zephyr evaluates induced velocity at two sets of points.
 
 | Operator | Points | Bound legs | Used for |
 | --- | --- | --- | --- |
 | Normalwash, $N \times N$ | control points | all, including the panel's own | the circulation solve |
 | Velocity, $3N \times N$ | bound-force points | the panel's own leg excluded | force velocities |
 
-Including a panel's own bound leg at its own control point is correct for the
-boundary condition and wrong for the Kutta–Joukowski force, where the
-self-induced contribution is singular and physically absent. Older versions of
-this code used one operator for both. Both operators are assembled in the same
-pass, and the adjoint differentiates both.
+The panel's own bound leg contributes to the boundary condition at the control
+point. At the force point, the velocity induced by that leg is singular, so
+the force calculation excludes it. Zephyr assembles both operators in one pass
+and differentiates both in the adjoint.
 
 A surface flagged `NOALBE` (`set_affected_by_alpha_beta(false)`) gets a zero
 right-hand side; it still induces velocity on everything else and still carries
@@ -131,7 +123,7 @@ loads, but the freestream does not drive it.
 
 ## Symmetry
 
-There are three distinct mechanisms, and they are not interchangeable:
+Zephyr supports three ways to represent symmetry.
 
 - **`y_duplicate`** on a surface generates a real mirrored copy with its own
   panels and unknowns. The lattice is the full aircraft.
@@ -142,7 +134,7 @@ There are three distinct mechanisms, and they are not interchangeable:
   $A_{\text{same}} + A_{\text{reflected}}$. See
   [Selective Analysis](./selective-analysis.md).
 
-<Figure number={2} caption="The three symmetry mechanisms for N unknowns per half. Filled dots are unknown circulations; open rings on the half-wing are mirrored panels whose circulation equals the starboard one.">
+<Figure number={2} caption={<>The three symmetry treatments for <i>N</i> unknowns per half. Filled dots are unknown circulations; open rings in half-wing mode are mirrored panels whose circulation equals that of their starboard counterpart.</>}>
   <SymmetryFigure />
 </Figure>
 
@@ -151,13 +143,13 @@ planes: mirror a wing with `y_duplicate` if you intend to differentiate it.
 
 ## Loads
 
-Two independent integrations are performed, and both are reported (Figure 3):
+Zephyr reports both near-field and far-field loads (Figure 3).
 
-<Figure number={3} caption="Where each integration reads the solution. The near field evaluates a force at every bound vortex; the far field needs only each strip's total circulation and the wake where it crosses the Trefftz plane.">
+<Figure number={3} caption={<>Where each load integration samples the solution. The near field evaluates the Kutta–Joukowski force at every bound vortex; the far field uses only each strip's net circulation and the wake's trace in the Trefftz plane.</>}>
   <NearFarFigure />
 </Figure>
 
-**Near field.** The Kutta–Joukowski theorem at each bound-force point,
+**Near field.** At each bound-force point, the Kutta–Joukowski theorem gives
 
 $$
 \mathbf{F}_i = \rho\,\Gamma_i\,(\mathbf{V}_i \times \boldsymbol{\ell}_i)
@@ -167,26 +159,25 @@ with $\mathbf{V}_i$ the local velocity from the velocity operator and
 $\boldsymbol{\ell}_i$ the bound-vortex vector. This gives all six coefficients
 and the full strip-level distribution.
 
-**Far field.** A Trefftz-plane integration over the trailing wake, which gives
-lift, side force, and induced drag from the spanwise circulation distribution
-alone:
+**Far field.** Integration over the trailing wake in the Trefftz plane
+gives lift, side force and induced drag from the spanwise circulation
+distribution. The induced drag coefficient is
 
 $$
 C_{D_i} = \frac{1}{S_{\text{ref}}}\sum_s \Gamma_s\,(w_{y,s}\,\Delta z_s - w_{z,s}\,\Delta y_s)
 $$
 
-The far-field induced drag is the more trustworthy of the two on a coarse
-lattice, because it does not depend on resolving the chordwise pressure
-distribution. [Loads and Coefficients](./loads.md) covers when the two
-disagree and which to believe.
+Far-field drag is less sensitive to chordwise resolution because it depends on
+the wake circulation. Its accuracy still depends on spanwise resolution and
+spacing. See [Loads and Coefficients](./loads.md) for a convergence
+comparison.
 
 ## Why this structure matters for gradients
 
-The circulation solve is the only implicit step. Everything else — normals from
-geometry, the right-hand side from the flight condition, forces from
-circulation and velocity — is explicit. So a derivative of any scalar output
-decomposes into an explicit term at fixed circulation plus one transposed solve
-of the same matrix the primal used:
+Circulation is the only implicit variable in the aerodynamic solve. The
+derivative of a scalar output combines an explicit term at fixed circulation
+with the circulation response. One solve with the transposed influence matrix
+gives the latter contribution for all design variables.
 
 $$
 \frac{dJ}{dx} = \frac{\partial J}{\partial x}\bigg|_\Gamma
@@ -195,7 +186,7 @@ $$
 A^{\!\top}\boldsymbol{\lambda} = \frac{\partial J}{\partial \boldsymbol{\Gamma}}
 $$
 
-The factorization is already in hand from the primal solve, so one adjoint costs
-a triangular solve rather than a factorization — and a hundred geometric design
-variables cost one adjoint, not a hundred re-solves. That is the subject of
-[Analytical and Adjoint Gradients](./automatic-differentiation.md).
+The adjoint reuses the LU factors from the circulation solve. For a given
+scalar output, the number of adjoint solves stays the same as the number of
+design variables grows. See [Analytical and Adjoint
+Gradients](./automatic-differentiation.md).

@@ -40,14 +40,14 @@ import numpy as np
 import philote_mdo.general as pm
 
 
-def surface_nodes(nx, ny, x_le, y_left, y_right, chord_left, chord_right):
-    """A flat surface between two leading-edge points, nodes in (i, j) order."""
-    eta = np.linspace(0.0, 1.0, ny + 1)
+def surface_nodes(nx, ny, x_le, halfspan, root_chord, tip_chord):
+    """A flat surface with an unswept leading edge, tapered linearly from the
+    root chord at y = 0 to the tip chord at each tip, nodes in (i, j) order."""
+    y = np.linspace(-halfspan, halfspan, ny + 1)
     xi = np.linspace(0.0, 1.0, nx + 1)
-    chord = chord_left + (chord_right - chord_left) * eta
+    chord = root_chord + (tip_chord - root_chord) * np.abs(y) / halfspan
     x = x_le + np.outer(xi, chord)
-    y = np.broadcast_to(y_left + (y_right - y_left) * eta, x.shape)
-    return np.stack([x, y, np.zeros_like(x)], axis=-1).ravel()
+    return np.stack([x, np.broadcast_to(y, x.shape), np.zeros_like(x)], axis=-1).ravel()
 
 
 def scalars(**values):
@@ -74,8 +74,8 @@ def main():
     vlm.get_variable_definitions()
 
     inputs = {
-        "Wing": surface_nodes(5, 16, 0.0, -5.0, 5.0, 1.5, 1.5),
-        "Tail": surface_nodes(3, 8, 4.0, -1.5, 1.5, 0.6, 0.4),
+        "Wing": surface_nodes(5, 16, 0.0, 5.0, 1.5, 1.5),
+        "Tail": surface_nodes(3, 8, 4.0, 1.5, 0.6, 0.4),
         **scalars(
             reference_area=15.0,
             reference_chord=1.5,

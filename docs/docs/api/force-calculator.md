@@ -4,10 +4,9 @@ sidebar_position: 7
 
 # ForceCalculator
 
-`aero::ForceCalculator` turns a circulation into loads. It performs two
-independent integrations — near field and far field — and reports both. See
-[Loads and Coefficients](../guide/loads.md) for the formulae and for when the
-two disagree.
+`aero::ForceCalculator` computes near-field and Trefftz-plane loads from the
+solved circulation. [Loads and Coefficients](../guide/loads.md) explains the
+integrations and how mesh resolution affects their agreement.
 
 ```rust
 let results = ForceCalculator::new()
@@ -22,9 +21,9 @@ let results = ForceCalculator::new()
 | `compute_with_references` | a `ReferenceQuantities`; the direct-mesh path, with no aircraft-level profile drag |
 | `trefftz_plane` | the far-field integration alone, returning `(lift, side, induced_drag, efficiency)` |
 
-An invalid solution or an empty lattice yields a default `AerodynamicResults`
-with `is_valid == false` rather than an error. **Check `is_valid` before reading
-the numbers**; a default result is all zeros, which is a plausible-looking lie.
+**Check `is_valid` before interpreting the loads.** An invalid solution or
+empty lattice returns the default `AerodynamicResults`, with zero loads and
+`is_valid` set to `false`.
 
 ## Settings
 
@@ -33,9 +32,9 @@ the numbers**; a default result is all zeros, which is a plausible-looking lie.
 | `set_include_induced_velocity(bool)` | include the induced term in the force velocity. Default `true`. |
 | `set_trefftz_core_radius(chord_fraction, width_fraction)` | regularization between strips of **different** components, taking the larger of the two scaled lengths. Defaults: 0.01 of the source chord and 0.1 of the source width. |
 
-Strips of the same component see no Trefftz core radius; a mirrored surface
-belongs to its original's component. The cross-component core is what keeps a wing and a closely trailing tail from producing a singular
-far-field integral.
+The Trefftz integration applies a core radius only between different
+components to regularize close interactions, such as those between a wing and
+tail. A mirrored surface belongs to the same component as its source.
 
 ## `AerodynamicResults`
 
@@ -51,30 +50,30 @@ far-field integral.
 | `reference_*`, `moment_reference_point` | the normalization actually used |
 | `surface_loads` | one record per **generated** surface, mirrors included |
 
-`aspect_ratio()` is $b^2/S$ and `ideal_induced_drag()` is $C_L^2/\pi\mathrm{AR}$,
-the elliptic ideal to compare against.
+`aspect_ratio()` returns $b^2/S$. For elliptical loading,
+`ideal_induced_drag()` returns $C_L^2/(\pi\,\mathrm{AR})$.
 
-Prefer `far_field_induced_drag` on a coarse lattice: it needs no chordwise
-resolution, while the near-field value depends on resolving where along the
-chord the load sits.
+`far_field_induced_drag` is less sensitive to chordwise resolution than the
+near-field estimate. Check spanwise convergence before relying on either
+value.
 
 ## `SurfaceLoads` and `StripLoads`
 
 Surfaces appear in lattice order, each original followed immediately by its
 mirror. Strips run spanwise within a surface.
 
-Strip coefficients divide by the **aircraft** reference area and chord, not by
-the strip's own, so they sum to the surface coefficient. Getting a local $c_l$
-is a conversion you do yourself.
+Strip coefficients use the **aircraft** reference area and chord, so they sum
+to the surface coefficients. Multiply a strip's lift coefficient by the ratio
+of aircraft reference area to strip area to recover its local $c_l$.
 
 `StripLoads::induced_angle` and `induced_velocity` are declared but never
 filled. Per-panel induced velocity is in `SolutionState::induced_velocity`.
 
 ## Dimensional loads
 
-`AerodynamicResults` is entirely dimensionless. Multiply by
-`dynamic_pressure * reference_area`, and by `reference_chord` as well for
-moments — including roll and yaw. For dimensional loads computed for you, with
-right-hand moment signs, see [MeshTrimSolver](./mesh-trim-solver.md).
+Multiply force coefficients by `dynamic_pressure * reference_area` and moment
+coefficients by `dynamic_pressure * reference_area * reference_chord`. For
+dimensional loads with right-hand moment signs, see
+[MeshTrimSolver](./mesh-trim-solver.md).
 
 [`ForceCalculator` rustdoc](https://docs.rs/zephyr-vlm/latest/zephyr_vlm/aero/struct.ForceCalculator.html)

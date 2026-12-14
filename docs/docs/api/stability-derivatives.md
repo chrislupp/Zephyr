@@ -8,8 +8,9 @@ sidebar_position: 9
 coefficients with respect to angle of attack, sideslip, the three body rates,
 and every named control command — plus the neutral point and static margin.
 
-It costs no additional factorization: the angle and rate derivatives are linear
-combinations of the six unit responses the solve already produced.
+Angle and rate derivatives are linear combinations of the six unit responses.
+Once those responses are available, the calculation requires no additional
+factorization.
 
 ```rust
 use zephyr_vlm::aero::StabilityDerivativeCalculator;
@@ -20,8 +21,8 @@ println!("CL_alpha = {:.5} /rad", d.by_alpha.lift);
 println!("static margin = {:.4}", d.static_margin);
 ```
 
-The solver must already hold a valid solution of exactly this condition;
-otherwise the call returns `ZephyrError::InvalidSolution`.
+`compute` reuses a matching solution with current unit responses. Otherwise it
+solves the requested condition automatically.
 
 ## Methods
 
@@ -32,7 +33,7 @@ otherwise the call returns `ZephyrError::InvalidSolution`.
 
 ## `StabilityDerivatives`
 
-Grouped by input, each group a full `Coefficients`:
+Each input has a `Coefficients` record containing all six derivatives.
 
 | Field | With respect to |
 | --- | --- |
@@ -40,12 +41,12 @@ Grouped by input, each group a full `Coefficients`:
 | `by_roll_rate`, `by_pitch_rate`, `by_yaw_rate` | the dimensionless body rates |
 | `control_derivatives` | one `ControlDerivatives` per named command, per radian |
 
-So `by_alpha.lift` is $C_{L\alpha}$ and `by_beta.roll` is $C_{l\beta}$.
-Grouping by input rather than naming each derivative avoids the `CL`/`Cl`
-collision, and makes a loop over inputs a loop over fields.
+For example, `by_alpha.lift` gives $C_{L\alpha}$ and `by_beta.roll` gives
+$C_{l\beta}$.
 
-Also carried: `is_valid`, the reference quantities, `velocity`, the `alpha` and
-`beta` the derivatives were taken at, `neutral_point_x`, and `static_margin`.
+The report also includes `is_valid`, the reference quantities, `velocity`, the
+operating angles `alpha` and `beta`, the neutral point `neutral_point_x` and
+the static margin `static_margin`.
 
 $$
 x_{\text{np}} = x_{\text{ref}} - \frac{C_{m\alpha}}{C_{L\alpha}}c_{\text{ref}},
@@ -57,14 +58,13 @@ Both are left at zero when $|C_{L\alpha}|$ is below the comparison epsilon.
 
 ## `ControlDerivatives`
 
-`name`, the `deflection` it was evaluated at (summed over repeated entries),
-`gain` (unity when unconfigured), `coefficients`, `body_force`, and
-`hinge_moment` — which this calculator does **not compute** and leaves at
-zero. Hinge moments come from the selective analysis instead, as
-[`Output::HingeMoment`](./analysis.md#output), with derivatives.
+Each record includes the command `name`, its total `deflection` across
+repeated entries, `gain` (default 1), `coefficients` and `body_force`. The
+calculator leaves `hinge_moment` at zero. To compute hinge moments and their
+derivatives, request [`Output::HingeMoment`](./analysis.md#output).
 
-Every command the lattice knows about is reported, whether or not it appears in
-the flight condition's deflection list.
+The report includes every named control, including those omitted from the
+flight condition.
 
 ## Rate normalization
 
@@ -77,9 +77,10 @@ frequency.
 
 ## When to use the gradient module instead
 
-This is the conventional report. For an optimizer, `GradientCalculator` covers a
-superset of the flight-condition inputs — Mach and the moment-reference
-coordinates too — and respects an `OutputSelection` so you can pay for lift
-alone. See [GradientCalculator](./gradient-calculator.md).
+The stability report holds induced velocity fixed in the force linearization.
+Use [GradientCalculator](./gradient-calculator.md) for coefficient derivatives
+that include the induced-velocity response. It also supports Mach and
+moment-reference coordinates as inputs. Use `OutputSelection` to limit the
+calculation to the coefficients you need.
 
 [`StabilityDerivativeCalculator` rustdoc](https://docs.rs/zephyr-vlm/latest/zephyr_vlm/aero/struct.StabilityDerivativeCalculator.html)

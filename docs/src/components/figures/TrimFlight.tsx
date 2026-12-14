@@ -12,7 +12,7 @@ export function TrimAircraftFigure(): ReactNode {
             surfaces={[wing, tail]}
             freestreamAt={-4.2}
             margin={[56, 24, 24, 24]}
-            ariaLabel="Plan view of the wing-tail aircraft: a 10 m by 1.5 m rectangular wing with 5 by 16 panels, and 4 m behind its leading edge a tapered 3 m tail with 3 by 8 panels. The moment reference point sits on the centreline at x = 0.375 m, the wing quarter chord."
+            ariaLabel="Plan view of the wing-tail aircraft: a 10 m by 1.5 m rectangular wing with 5 by 16 panels, and 4 m behind its leading edge a 3 m tail tapered from a 0.6 m root chord to 0.4 m tips, with 3 by 8 panels. The moment reference point sits on the centreline at x = 0.375 m, the wing quarter chord."
         >
             {(view) => (
                 <g>
@@ -87,7 +87,7 @@ export function TrimLoadingFigure(): ReactNode {
     const tail = tailLoading.y.map((y, i) => [y, tailLoading.loading[i]] as [number, number]);
     return (
         <Chart
-            ariaLabel="Spanwise loading at the trimmed state. The wing carries most of the lift; the smaller tail carries a positive load that is slightly asymmetric because its sections are listed from a 0.6 m chord at one tip to 0.4 m at the other."
+            ariaLabel="Spanwise loading at the trimmed state. The wing carries most of the lift; the smaller tail, tapered from a 0.6 m root chord to 0.4 m tips, carries a symmetric positive load peaking at the root."
             height={220}
             x={{ min: -5, max: 5, ticks: [-5, -2.5, 0, 2.5, 5], label: "Spanwise position y (m)", format: fixed(1) }}
             y={{ min: 0, max: 1, ticks: [0, 0.25, 0.5, 0.75, 1], label: <><tspan fontStyle="italic">c</tspan> · <Sym base="c" sub="ℓ" /> (m)</>, format: fixed(2) }}

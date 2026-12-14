@@ -4,13 +4,13 @@ sidebar_position: 11
 
 # MeshTrimSolver
 
-`trim::MeshTrimSolver` converges a square trim system on a direct mesh and then
-exposes the **derivatives of the converged mapping**. Trim becomes a
-differentiable function of mesh nodes, targets, external loads, and prescribed
-operating variables, rather than an iteration an optimizer has to see inside.
+`trim::MeshTrimSolver` solves a square system of trim equations on a direct
+mesh. It provides derivatives of the trimmed states and aerodynamic outputs
+with respect to mesh nodes, targets, external loads and prescribed operating
+variables.
 
-The guide sheet is [Trim](../guide/trim.md); the worked example is
-[Mesh Trim](../examples/mesh-trim.md).
+See [Trim](../guide/trim.md) for the equations and [Mesh
+Trim](../examples/mesh-trim.md) for a worked example.
 
 ```rust
 use zephyr_vlm::trim::{AeroQuantity, MeshTrimProblem, MeshTrimSolver, TrimBalance, TrimVariable};
@@ -104,11 +104,10 @@ step alone is never accepted as convergence.
 `set_symmetric_factorization` reach every iteration of the Newton solve and the
 returned solution's cached factorization.
 
-`solve_selective` runs every solve of the iteration, and the linearization its
-steps and sensitivities use, through an `analysis::Analysis` built from the
-mesh with `Analysis::from_mesh`. In `SolverMode::HalfWing` that is one semispan
-of a symmetric aircraft. It returns a `SelectiveTrimSolution`. An analysis
-built from a section-based aircraft is refused.
+`solve_selective` uses an `Analysis` created with `Analysis::from_mesh` for
+each Newton step and the final sensitivities. It rejects section-based models.
+In `SolverMode::HalfWing` the solve uses one semispan of a symmetric aircraft.
+The result is a `SelectiveTrimSolution`.
 
 Half-wing mode holds only the symmetric solution, so there the problem may
 solve only for `alpha`, `pitch_rate` and symmetric controls, and may balance
@@ -138,13 +137,15 @@ these balances.
 
 ## `SelectiveTrimSolution`
 
-What `solve_selective` returns. It has the fields of `MeshTrimSolution` with
-two differences: `analysis` holds the `Analysis`, solved at `condition`, in
-place of `solver`, and `mode` records the `SolverMode` every solve ran in. A
-further `analysis.evaluate` at `condition` in that mode reuses the solve, which
-is how to read outputs the trim does not report, such as the Trefftz-plane
-induced drag or a hinge moment. In half-wing mode the lateral entries of
-`values` are those of the symmetric solution.
+`solve_selective` returns the same fields as `MeshTrimSolution` with two
+changes. The `analysis` field replaces `solver` and stores the analysis at the
+converged `condition`. The `mode` field records the `SolverMode` used
+throughout the solve.
+
+Call `analysis.evaluate` with that condition and mode to reuse the solution
+for additional outputs such as Trefftz-plane drag or hinge moments. In
+half-wing mode the lateral entries of `values` correspond to the symmetric
+solution.
 
 | Method | Effect |
 | --- | --- |

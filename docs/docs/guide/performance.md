@@ -7,31 +7,31 @@ import { SymmetricBlocksFigure, SymmetryWorkFigure } from "@site/src/components/
 
 # Tuning Performance
 
-A vortex-lattice solve has two costs that grow differently. Assembling the
-influence operators is $O(N^2)$ kernel evaluations; factoring the normalwash
-matrix is $O(N^3)$. Storing the operators is $O(N^2)$ doubles — and since there
-are two of them, one $N \times N$ and one $3N \times N$, memory is usually the
-first wall a large model hits, not time.
+For $N$ panels, assembling the influence operators takes $O(N^2)$ kernel
+evaluations and factoring the normalwash matrix takes $O(N^3)$ operations. The
+$N \times N$ and $3N \times N$ operators together store $4N^2$
+double-precision values.
 
-Everything in this sheet is about not paying those costs more than once.
+For repeated analyses, start by checking which of these operations you can
+reuse or skip.
 
-## First, reuse
+## Reusing solver state {#first-reuse}
 
-The cheapest optimization is not repeating work. Keep one solver alive across a
-sweep: changing alpha, beta, the rates, or dynamic pressure reuses the lattice,
-both operators, the factorization, and the six unit responses. See the
+Reuse one solver throughout a flight-condition sweep. Changes to angle of
+attack, sideslip, body rates or dynamic pressure preserve the lattice, both
+operators, the factorization and all six unit responses. See the cache
 invalidation table in [Solver Workflow](./solver-workflow.md).
 
-The second cheapest is not computing what you will not read. `OutputSelection`
-in `GradientCalculator` skips whole adjoint solves; the request interface in
-[Selective Analysis](./selective-analysis.md) skips assembly stages too.
+Limit the calculation to the outputs you need. `GradientCalculator` uses
+`OutputSelection` to skip adjoint solves. [Selective
+Analysis](./selective-analysis.md) can also skip matrix assembly stages.
 
 ## The three symmetry accelerations
 
 All three require surfaces explicitly duplicated about a plane, and they are
 independent of one another.
 
-<Figure number={1} caption={<>Work counters for lift and far-field induced drag on an 8 × 32 half-wing mesh mirrored about <i>y</i> = 0, each bar relative to the full solve. Mirror reuse halves the kernel evaluations and changes nothing else; half-wing mode also halves the unknowns and the Trefftz interactions and cuts operator storage to a quarter.</>}>
+<Figure number={1} caption={<>Work counters for <i>C</i><sub>L</sub> and Trefftz <i>C</i><sub>Di</sub> on an 8 × 32 half-wing mesh mirrored about <i>y</i> = 0, relative to the full solve. Mirror reuse halves the kernel evaluations and nothing else. Half-wing mode also halves the unknowns and the Trefftz interactions and cuts operator storage to a quarter.</>}>
     <SymmetryWorkFigure />
 </Figure>
 
@@ -69,20 +69,18 @@ costs a quarter of the full factorization, and neither half is worse conditioned
 than the full matrix. The transpose has the same structure, so adjoint solves
 benefit too.
 
-<Figure number={2} caption={<>The full system of a mirrored lattice, the two uncoupled half-size systems the symmetric factorization solves instead, and the single one half-wing mode keeps. LU cost grows as the cube of the size.</>}>
+<Figure number={2} caption={<>The mirror-symmetric system [<i>P</i> <i>Q</i>; <i>Q</i> <i>P</i>], its decoupling into <i>P</i> + <i>Q</i> and <i>P</i> − <i>Q</i> under the symmetric factorization, and the single symmetric block <i>P</i> + <i>Q</i> that half-wing mode keeps. The two half-size factorizations cost a quarter of the full one, and half-wing mode's single factorization costs an eighth.</>}>
     <SymmetricBlocksFigure />
 </Figure>
 
-The structure holds for an undeflected mirrored lattice at any flight condition
-— angles and rates only enter the right-hand side — and for symmetrically
-deflected controls. It does **not** hold for antisymmetric deflections such as
-an aileron, for partially duplicated geometry, or for a half-wing model. Those
-fall back to the full LU silently, with results bit-identical to having the
-setting off. `symmetric_factorization_applies()` tells you which was used.
+This block structure holds for a mirrored lattice with either zero or
+symmetric control deflections. Flight angles and rates affect only the
+right-hand side. Antisymmetric deflections, partial duplication and half-wing
+models prevent this factorization. The solver then follows the standard LU
+path. Check `symmetric_factorization_applies()` to see which path ran.
 
-Results under the half-size path agree with the full factorization to the
-rounding of the elimination, not bit for bit. That is the one acceleration here
-that is not exact.
+The two smaller factorizations change the order of elimination. Results can
+therefore differ from a full factorization by roundoff.
 
 Off by default.
 
@@ -93,10 +91,9 @@ semispan's panels and factors $A_{\text{same}} + A_{\text{reflected}}$, so there
 is no second set of unknowns at all. Reflected sources still influence the
 stored half, as images.
 
-It carries real restrictions — zero sideslip, zero roll and yaw rate, symmetric
-control reflection signs, and no antisymmetric derivatives — and it never
-silently falls back. [Selective Analysis](./selective-analysis.md) has the
-complete list.
+Half-wing mode requires zero sideslip, roll rate and yaw rate, with symmetric
+deflections. It rejects requests for antisymmetric derivatives. See [Selective
+Analysis](./selective-analysis.md) for the full requirements.
 
 Neither mirror reuse nor symmetric factorization has any effect in half-wing
 mode; there are no mirror pairs left to exploit.
@@ -137,11 +134,10 @@ thread-independence property above.
 
 Off by default, so a standard build is single-threaded.
 
-## Measuring instead of guessing
+## Work counters and benchmarks {#measuring-instead-of-guessing}
 
-`AnalysisResult::work` reports what a request actually did. It is the tool for
-confirming that a request avoids work, which is a different question from how
-long it took:
+Use `AnalysisResult::work` to check which operations a request performed.
+These counters measure work independently of wall-clock time.
 
 | Field | Counts |
 | --- | --- |
@@ -155,8 +151,8 @@ long it took:
 | `mach_interactions`, `geometry_interactions` | derivative-stage work |
 | `alpha_derivative_panels`, `beta_derivative_panels` | per-input derivative work |
 
-A cache hit reports zero work. Re-evaluating an identical request is the
-simplest way to see the caching behave:
+To verify a cache hit, repeat a request with identical inputs. The work
+counters should read zero.
 
 ```rust
 let first = analysis.evaluate(condition, request)?;
@@ -184,11 +180,10 @@ reference wing, and how they were measured, see
 
 ## Build settings
 
-The workspace sets `lto = "fat"` and `codegen-units = 1` for release builds.
-That matters here for a specific reason: the influence kernel is defined in a
-different module from the assembly loop that calls it $N^2$ times, and without
-fat LTO it is not reliably inlined. The loop then loses the instruction-level
-parallelism that hides its divide and square-root latency.
+Release builds in this workspace use `lto = "fat"` and `codegen-units = 1`.
+These settings help the compiler inline the influence kernel across module
+boundaries. The assembly loop calls it $N^2$ times, so overlapping independent
+operations can reduce the cost of divisions and square roots.
 
 Cargo ignores a library's profile settings when it is consumed as a dependency,
 so those settings govern only this workspace's own examples, benchmarks, and
@@ -201,5 +196,5 @@ lto = "fat"
 codegen-units = 1
 ```
 
-Always benchmark in release mode. The debug build of a kernel called $N^2$ times
-is not slower by a constant factor you can reason past.
+Benchmark release builds. Compiler optimizations can change the relative cost
+of assembly and factorization.

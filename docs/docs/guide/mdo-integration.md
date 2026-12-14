@@ -7,35 +7,37 @@ import { PhiloteArchitectureFigure } from "@site/src/components/figures/MdoInteg
 
 # MDO Integration
 
-Zephyr provides a native Rust aerodynamic solver and analytical gradients.
-The optional `philote` feature exposes two explicit gRPC disciplines:
-`MeshDiscipline` maps section parameters to a structured mesh and reference
-quantities, and `VlmDiscipline` maps a mesh and operating condition to aerodynamic
-functions. The VLM discipline can solve trim internally while retaining its
-explicit interface.
+The optional `philote` feature exposes two explicit gRPC disciplines.
+`MeshDiscipline` converts section parameters into a structured mesh and
+reference quantities. `VlmDiscipline` computes aerodynamic outputs and
+analytical derivatives for a given mesh and flight condition. It can solve
+trim internally while retaining an explicit interface.
 
-<Figure number={1} caption={<>The two disciplines are separate servers, and neither calls the other: the framework connects the mesh discipline's outputs to the VLM discipline's inputs. Each returns analytical partials with its outputs; what lies outside the aerodynamics stays in the framework.</>}>
+<Figure number={1} caption={<><code>MeshDiscipline</code> (section parameters to mesh and reference quantities) and <code>VlmDiscipline</code> (mesh and flight condition to aerodynamic functions) run as separate gRPC servers with no direct link. The framework connects them and chains their analytical partials; everything outside the aerodynamics stays in the framework.</>}>
     <PhiloteArchitectureFigure />
 </Figure>
 
 ## Explicit servers
+
+Run each server in a separate terminal.
 
 ```bash
 cargo run --features philote --example philote_mesh_server
 cargo run --features philote --example philote_vlm_server
 ```
 
-The two chain: the mesh discipline turns a section parameterization into the
-node mesh the VLM discipline takes. [The mesh discipline](#the-mesh-discipline)
-is described at the end of this page; the rest is about the VLM discipline.
+If your model already provides nodes, connect them directly to the VLM
+discipline. For a section-based design, connect the outputs of [the mesh
+discipline](#the-mesh-discipline) to the corresponding VLM inputs.
 
-Every example under `examples/` drives the VLM discipline from Python. The
-[Examples](../examples/basic-analysis.md) section walks through them.
+[Basic Analysis](../examples/basic-analysis.md) shows how to configure the VLM
+discipline and run it from Python.
 
 ## Options at a glance
 
-Every option of the VLM discipline, by what it configures. Set them before
-`setup`. The sections below say where a later change is accepted.
+Configure the VLM discipline before calling `setup`. The table groups options
+by purpose. The sections below identify which settings you can change after
+setup.
 
 | Option | Default | Sets |
 | --- | --- | --- |
@@ -93,9 +95,8 @@ trailing edge and `j` along the span. In NumPy that is an array of shape
 [Control Surfaces](./control-surfaces.md) explains the model behind these
 fields.
 
-Options are incremental. One omitted from a request keeps the value it had, so
-a later request can change a single setting without repeating the rest. Three
-rules complete the picture:
+Each request updates only the options it specifies. Omitted options retain
+their current values.
 
 - A request is applied whole or not at all. An unknown option name, a value
   that is not clearly of its type (`"ture"` for a boolean, `2.5` for a count),
@@ -150,19 +151,22 @@ their physical effect. Geometry derivatives include moving control hinge axes.
 {"declared_partials": {"CD": ["Wing", "alpha"], "Ch_flap": ["control_flap"]}}
 ```
 
-Only those pairs are declared and returned; an input no pair names is treated
-as fixed, and its derivative work is skipped. With trim the pairs kept are still
-totals through the trimmed state. An empty map restores every pair.
+The discipline returns only the requested pairs and skips derivative
+calculations for inputs absent from the map. With trim enabled, each
+derivative includes the response of the trimmed state. An empty map restores
+all pairs.
 
 ## Hinge moments and control geometry
 
-`Ch_<control>` is the hinge moment of a declared control as a coefficient of
-$q\,S\,c$, and `hinge_moment_<control>` the same in N m. It is the moment of
-the loads on the control's panels about its hinge line, weighted by the
-control's gain: the generalized force conjugate to the command, so a name
-shared by several surfaces (or by both halves of a mirrored one) reports their
-sum. An antisymmetric control therefore reports the moment that resists the
-antisymmetric command.
+Request `hinge_moment_<control>` for the dimensional hinge moment in N·m or
+`Ch_<control>` for its coefficient normalized by $q\,S\,c$. Each panel
+contributes its moment about the local hinge axis, weighted by the control
+gain.
+
+The result is the generalized force conjugate to the command. A shared command
+sums contributions from every surface it drives, including mirrored copies.
+For an antisymmetric command, the signs of the gains determine how the two
+halves contribute.
 
 `control_geometry_inputs` (boolean, default `false`, set before setup) makes
 each declared control's own definition an input:
@@ -204,8 +208,8 @@ a file.
 
 ## Strip loads
 
-`strip_loads` (boolean, default `false`, set before setup) adds the distributed
-loads a structural discipline consumes, with derivatives:
+Set `strip_loads` to `true` before setup to request distributed loads and
+their derivatives for structural coupling. The default is `false`.
 
 | Output | Length | Contents |
 | --- | --- | --- |
@@ -226,8 +230,8 @@ available with the `analysis_*` options or with image planes.
 
 ### Profile drag
 
-Built with the crate's `bora` feature as well, the discipline can attach a
-lift-matched two-dimensional profile drag to every strip:
+With the `bora` feature enabled, you can add two-dimensional profile drag at
+each strip's lift coefficient.
 
 ```json
 {
@@ -302,11 +306,10 @@ needs seven more inputs: `mass`, `inertia_xx`, `inertia_yy`, `inertia_zz`,
 taken as the centre of gravity, and the airspeed follows from the dynamic
 pressure and the density.
 
-Both follow the trimmed state when trim is configured, and both declare no
-partials: a derivative of a derivative is a second-order sensitivity the
-library does not compute. They are the library's linearized derivatives, which
-hold the induced velocity fixed; for the exact first derivatives of the
-coefficients, use the discipline's own partials.
+With trim enabled, both reports use the converged state. Neither declares
+partials. The stability report uses the frozen-induced-velocity convention.
+For exact first derivatives of the aerodynamic coefficients, request the
+discipline's coefficient partials.
 
 ## Solver accelerations
 
@@ -373,13 +376,11 @@ same request as the complete surface and control configuration, before setup:
 }
 ```
 
-Selected `alpha`, `beta`, `roll_rate`, `pitch_rate`, `yaw_rate`, or control
-commands become outputs. A solved rate is in the normalized units of the rate
-inputs. Supply unselected operating variables as inputs; supply no physical
-input for solved variables.
-All solved variables are exposed even if `outputs` selects only one function.
-Registry and trim settings are fixed after setup; create a new discipline to
-change them.
+Each selected angle, rate or control command becomes an output, even if
+`outputs` selects only one aerodynamic quantity. Supply only the remaining
+operating variables as inputs. Solved rates use the same normalization as
+prescribed rates. To change the variable registry or trim settings after
+setup, create a new discipline.
 
 Forces always act at bound-vortex centers, with every bound leg included in the
 control-point normalwash. The `consistent_forces` option is still declared so
@@ -490,12 +491,14 @@ residuals, iteration count, and scaled singular-value ratio.
 
 ### Trim on one semispan
 
-`trim` combines with the `analysis_*` options. The Newton iteration then runs on
-the selective analysis, and with `"analysis_mode": "half_wing"` on one semispan
-of a symmetric aircraft. The outputs are the ones `analysis_outputs` names plus
-the solved states, and the partials are the pairs `analysis_gradients` names,
-each a total through the trim; a solved state may be named there as an output,
-and `trim_target_<quantity>` and `external_<load>` as inputs.
+Combine `trim` with `analysis_*` to run the Newton iteration in the selected
+mode. With `"analysis_mode": "half_wing"`, the solve uses one semispan of a
+symmetric aircraft.
+
+The discipline returns the solved states alongside the quantities in
+`analysis_outputs`. Each pair in `analysis_gradients` includes the trim
+response. A solved state can serve as an output, and `trim_target_<quantity>`
+or `external_<load>` can serve as an input.
 
 A half-wing trim is a longitudinal one: it solves for `alpha`, `pitch_rate` and
 symmetric controls, and balances `CL`, `CD`, `Cm`, `Fx`, `Fz` or `My`. Setup
@@ -505,10 +508,9 @@ complete configuration and the full list of restrictions.
 
 ## The mesh discipline
 
-`MeshDiscipline` builds the node mesh of one surface from values at its
-spanwise stations, and the reference quantities that go with it. Its `mesh`
-output has the layout of the VLM discipline's node input, so the two connect
-directly.
+`MeshDiscipline` interpolates the section parameters of one surface to produce
+a node mesh and reference quantities. Connect its `mesh` output directly to
+the corresponding surface input of the VLM discipline.
 
 | Option | Default | Sets |
 | --- | --- | --- |
@@ -566,8 +568,8 @@ See [Mesh Trim](../examples/mesh-trim.md) for a walk-through, and
 [Trimmed Sizing](../examples/philote-optimization.md) for the SciPy
 driver.
 
-For the explicit wire example, start a fresh VLM server and run this in another
-terminal:
+To run the gRPC example, start a fresh VLM server and run the client in a
+second terminal.
 
 ```bash
 cargo run --features philote --example philote_trim_client

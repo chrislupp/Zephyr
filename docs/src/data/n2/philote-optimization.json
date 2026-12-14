@@ -5,7 +5,7 @@
       "name": "SLSQP",
       "type": "driver",
       "inputs": [
-        "objective"
+        "CD"
       ],
       "outputs": [
         "halfspan",
@@ -91,19 +91,6 @@
           ]
         }
       ]
-    },
-    {
-      "id": "objective",
-      "name": "objective",
-      "type": "explicit",
-      "inputs": [
-        "halfspan",
-        "tail_chord",
-        "CD"
-      ],
-      "outputs": [
-        "objective"
-      ]
     }
   ],
   "connections": [
@@ -111,16 +98,14 @@
       "source": "opt.halfspan",
       "sink": [
         "geometry.halfspan",
-        "weight.halfspan",
-        "objective.halfspan"
+        "weight.halfspan"
       ]
     },
     {
       "source": "opt.tail_chord",
       "sink": [
         "geometry.tail_chord",
-        "weight.tail_chord",
-        "objective.tail_chord"
+        "weight.tail_chord"
       ]
     },
     {
@@ -161,11 +146,7 @@
     },
     {
       "source": "aero.CD",
-      "sink": "objective.CD"
-    },
-    {
-      "source": "objective.objective",
-      "sink": "opt.objective"
+      "sink": "opt.CD"
     }
   ]
 }

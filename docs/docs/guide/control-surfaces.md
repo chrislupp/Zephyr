@@ -7,18 +7,17 @@ import { MaterialHingeFigure, NormalRotationFigure } from "@site/src/components/
 
 # Control Surfaces
 
-A deflection in Zephyr rotates the **flow boundary condition**, not the mesh.
-Panels affected by a command have their normals rotated about the hinge axis;
-the lattice geometry and the wake stay where they were. That is the standard
-quasi-steady VLM treatment, it is linear in nothing (the rotation is exact), and
-it is what the control derivatives differentiate.
+A control command rotates the **panel normals** about the hinge axis. This
+changes the flow tangency condition while leaving the mesh and wake fixed. The
+quasi-steady model uses the full rotation angle, and the analytical
+derivatives account for that rotation.
 
-<Figure number={1} caption="A deflection δ with the hinge at 0.7 c on six uniform panels, angle exaggerated. The panels stay on the chord line; only the normals aft of the hinge turn, and the panel straddling the hinge turns by the fraction of it that lies aft. The dashed line is the flap position the geometry does not take.">
+<Figure number={1} caption={<>Deflection model, with the hinge at 0.7<i>c</i> on six uniform panels and <i>δ</i> exaggerated. The panels and wake stay on the chord line; only the normals aft of the hinge rotate, by <i>δ</i>, and the panel containing the hinge rotates in proportion to its aft fraction. The dashed flap position is never represented geometrically.</>}>
   <NormalRotationFigure />
 </Figure>
 
-Deflections live in `FlightCondition::control_deflections`, an ordered list of
-`(name, radians)` pairs:
+Set deflections in `FlightCondition::control_deflections` as an ordered list
+of `(name, radians)` pairs.
 
 ```rust
 use zephyr_vlm::solver::FlightCondition;
@@ -33,17 +32,16 @@ let condition = FlightCondition {
 };
 ```
 
-It is a list rather than a map on purpose: rotations compose, so the order
-matters. Commands are applied in list order, and within one panel in definition
-order. Keep that order fixed across an optimization or a sweep, or you are
-differentiating a different function each iteration.
+Rotations about different axes can depend on their order. Zephyr applies
+commands in list order, then uses definition order within each panel. Keep
+both orders fixed throughout a sweep or optimization.
 
-An omitted command is zero. An unknown name is an error, not a no-op.
+Omitted commands default to zero. Unknown names return an error.
 
 ## Section geometry: `ControlSurfaceDefinition`
 
-This is AVL's `CONTROL`, attached to the sections that bound the deflecting
-span.
+In a section model, define the control on the sections bounding its span, as
+in AVL's `CONTROL` records.
 
 ```rust
 use zephyr_vlm::core::Vec3;
@@ -67,28 +65,27 @@ outboard.add_control_surface(elevator);
 | --- | --- |
 | `name` | the command. Definitions sharing a name across surfaces are one command. |
 | `hinge_x_fraction` | hinge position as a fraction of local chord. **Negative** means a leading-edge control: panels *ahead* of the hinge deflect. |
-| `hinge_vector` | hinge axis. Zero falls back to the strip's spanwise unit vector, which is what you want for an ordinary trailing-edge flap. |
+| `hinge_vector` | Hinge axis. A zero vector selects the strip's spanwise unit vector. |
 | `sign` | the deflection sign on the mirrored copy: `+1` symmetric (flap, elevator), `-1` antisymmetric (aileron, rudder on a duplicated fin). |
 | `gain` | rotation per radian of command. |
 
-Two things about this interface routinely surprise people:
+The section definitions determine the active span and the gain on each panel.
 
-**Both bounding sections need the definition.** A command is realized on the
-interval between two sections only if *both* carry a definition with that name.
-A definition on one section alone is silently inert for that interval. Hinge
-fraction and gain are then interpolated across the interval.
+**Define the control at both ends of each interval.** Zephyr interpolates
+hinge fraction and gain between sections with matching control names. If
+either section lacks the definition, the control has no effect on that
+interval.
 
-**Partial panels get partial gain.** A panel straddling the hinge line receives
-a gain scaled by the fraction of its chordwise extent that lies aft of the
-hinge (Figure 1). This keeps the response continuous as the hinge moves, but it also means
-the effective hinge is smeared over one panel. Align a chordwise panel edge with
-the hinge when the derivative matters.
+**Panel overlap scales the gain.** If the hinge crosses a panel, Zephyr
+scales the gain by the fraction of the panel chord on the deflected side
+(Figure 1). This keeps the response continuous as the hinge moves. Align
+a panel edge with the hinge to resolve the change in deflection more
+precisely.
 
 ## Direct meshes: `MeshControlSurface`
 
-For a direct mesh there is no chord fraction to speak of, because the mesh may
-already be deformed. Hinges are therefore given in **material mesh
-coordinates**.
+For a direct mesh, specify the hinge in **material mesh coordinates** so it
+follows the mesh as it bends and twists.
 
 ```rust
 use zephyr_vlm::geometry::MeshControlSurface;
@@ -114,7 +111,7 @@ the deformed chord. The consequence is the useful one: the hinge rides along
 with bending and twist, and no re-derivation of a chord fraction is needed when
 the structure deflects.
 
-<Figure number={2} caption="The flap of the example above: hinge 3.0 on strips 1 to 5 of a 4 × 6 mesh. Drawn in grid indices, then after an arbitrary deformation. The hinge stays on node row 3 and the same panels deflect.">
+<Figure number={2} caption={<>Material hinge: coordinate 3.0 on strips 1 to 5 of a 4 × 6 mesh, in grid indices and on an arbitrarily deformed mesh. The hinge stays on node row 3, and the same panels deflect under any deformation.</>}>
   <MaterialHingeFigure />
 </Figure>
 
@@ -143,20 +140,18 @@ Repeated entries of the same name in one `FlightCondition` list are legal for
 backward compatibility. A named derivative then varies every entry of that name
 together, and the derivative of an omitted command appends it at zero.
 
-## Deflected or deformed — pick one
+## Applying controls to a deformed mesh {#deflected-or-deformed--pick-one}
 
-This matters when an external code owns the mesh. Hand Zephyr the
-structurally deformed mesh **before** control actuation and put the deflection
-in the flight condition. Zephyr rotates the normals.
+If a structural solver supplies the mesh, pass the deformed nodes **before**
+control actuation. Set the control deflection in the flight condition so
+Zephyr can rotate the panel normals.
 
-If your structural model has already physically rotated the control-surface
-nodes, do **not** also command the deflection here — you would apply it twice.
-Supply the deflected mesh and omit the command.
+If the structural solver has already rotated the control nodes, omit the
+command to avoid applying the deflection twice.
 
 ## Derivatives
 
-Control derivatives are analytical, from the same adjoint machinery as
-everything else. Nothing is finite-differenced.
+Zephyr computes control derivatives analytically using the adjoint.
 
 | Call | Returns |
 | --- | --- |
@@ -170,7 +165,7 @@ everything else. Nothing is finite-differenced.
 Mesh-node and section-geometry gradients also work at nonzero deflection, and
 the mesh gradients include the hinge axis moving with the mesh.
 
-### The control's own geometry
+### Hinge and gain derivatives {#the-controls-own-geometry}
 
 A mesh control's gain and hinge line are inputs of the selective analysis.
 `ControlGain` and `ControlHinge` name a surface of the `MeshInput` and a
@@ -239,8 +234,8 @@ reference area and chord. It is positive in the direction of a positive
 command, so a loaded trailing-edge flap deflected down reports a negative
 value: the air resists it. Multiply by $q\,S\,c$ for a moment in N m.
 
-It is the generalized force conjugate to the command, which settles the cases
-that a moment about one physical hinge leaves open:
+The hinge moment is the generalized force conjugate to the command. This
+definition also covers commands that drive several hinges.
 
 - A name shared by several surfaces reports their sum, and so does a mirrored
   surface, each copy with its own sign.
@@ -253,14 +248,13 @@ A hinge moment has analytical derivatives with respect to every input of the
 selective analysis, in full and half-wing mode, for direct meshes and
 section-based aircraft. Profile drag does not enter it.
 
-`ControlDerivatives::hinge_moment`, in the report of
-`StabilityDerivativeCalculator`, is a different field and is still always
-zero.
+The stability report's `ControlDerivatives::hinge_moment` field always returns
+zero. Request `Output::HingeMoment` for the computed value.
 
 ## Through Philote
 
-The VLM discipline carries all of this over gRPC, so a Python or OpenMDAO
-model has it without Rust:
+Python and OpenMDAO clients can request the following quantities from the VLM
+discipline.
 
 | Discipline name | What it is |
 | --- | --- |

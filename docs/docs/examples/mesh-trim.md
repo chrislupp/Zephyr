@@ -9,16 +9,16 @@ import { MeshTrimSetupFigure, MeshTrimSweepFigure } from "@site/src/components/f
 
 # Mesh Trim
 
-A deformed wing and tail trimmed to vertical-force and pitching-moment
-equilibrium by solving for angle of attack and elevator, followed by exact
-derivatives of the converged mapping.
+Solve for the angle of attack and elevator deflection that balance vertical
+force and pitching moment on a deformed wing and tail. Then compute the
+sensitivity of the trimmed solution to changes in the inputs.
 
 ## Running it
 
 <Tabs groupId="language" queryString>
 <TabItem value="python" label="Python">
 
-Start a fresh VLM discipline server, then run the script in a second terminal:
+Start a fresh VLM server. Run the Python script in a second terminal.
 
 ```bash
 cargo run --release --features philote --example philote_vlm_server
@@ -38,7 +38,7 @@ cargo run --example mesh_trim
 </TabItem>
 </Tabs>
 
-## What it does
+## Implementation {#what-it-does}
 
 <Tabs groupId="language" queryString>
 <TabItem value="python" label="Python">
@@ -244,48 +244,42 @@ fn main() -> zephyr_vlm::Result<()> {
 </TabItem>
 </Tabs>
 
-<Figure number={1} caption="The trim problem. Left, the two mirrored meshes with the elevator shaded behind its hinge. Right, the two equations in side view: the aerodynamic vertical force must cancel the prescribed −1200 N, and the pitching moment about x = 0.3 m must vanish. The solve returns alpha = 0.0638 rad and elevator = −0.0573 rad in three iterations.">
+<Figure number={1} caption={<>Wing–tail trim. Left: the two mirrored meshes, with the elevator shaded aft of its hinge. Right: the balances in side view, <i>F</i><sub>z</sub> + <i>F</i><sub>z,ext</sub> = 0 with <i>F</i><sub>z,ext</sub> = −1200 N, and <i>M</i><sub>y</sub> = 0 about <i>x</i> = 0.3 m. Newton converges in three iterations to <i>α</i> = 0.0638 rad, <i>δ</i><sub>e</sub> = −0.0573 rad.</>}>
   <MeshTrimSetupFigure />
 </Figure>
 
 ## The problem
 
-Both surfaces are deformed half models with a quadratic dihedral term; the tail
-carries the elevator. Two unknowns, two equations — the system must be square,
-with exactly one independent variable per unique balance quantity.
+Each surface is a mirrored half model with a quadratic dihedral term. The tail
+carries the elevator. The two independent trim variables match the two balance
+equations.
 
-Each trim variable stops being an input and becomes an output: the discipline
-takes no `alpha` and no `control_elevator`, and returns both. Each balance adds
-a target input, `trim_target_Fz` and `trim_target_My`, and a dimensional balance
-also adds the six `external_*` loads. In Rust the same pieces are a
-`MeshTrimProblem`, the targets, and the external-load array passed to
+The discipline returns `alpha` and `control_elevator` as solved outputs.
+Supply `trim_target_Fz`, `trim_target_My` and all six `external_*` loads. In
+Rust, pass the `MeshTrimProblem`, targets and external-load array to
 `MeshTrimSolver::solve`.
 
-The balances are **dimensional**: each row is aerodynamic load plus prescribed
-external load minus target. With an external $F_z$ of $-1200$ N and a zero
-target, the trim drives the aerodynamic $F_z$ to $+1200$ N. The `1000.0` values
-are residual scales in the quantity's own units, not targets.
+Each dimensional residual equals the aerodynamic load plus the external load
+minus the target. With an external $F_z$ of $-1200$ N and a zero target, the
+aerodynamic force must reach $+1200$ N. The two values of `1000.0` scale the
+residuals in N and N·m, respectively.
 
-External loads use body axes and mathematical right-hand moments about the
-configured reference point, so `Mx` and `Mz` carry none of the conventional
-`Cl`/`Cn` sign flips. Getting that wrong is the most likely way to trim to
-something you did not intend.
+Express external loads in body axes and take moments about the configured
+reference point using the right-hand rule. The sign reversals for `Cl` and
+`Cn` do not apply to `Mx` and `Mz`.
 
-Speed, Mach, dynamic pressure, and the rates stay prescribed. This case enforces
-two of the six equilibrium equations, not aircraft equilibrium.
+Airspeed, Mach number, dynamic pressure and body rates remain fixed. This case
+enforces only two of the six equilibrium equations.
 
 ## Reading the result
 
-A trim that does not converge is an error, not a status — `run_compute` raises,
-and `MeshTrimSolver::solve` returns `Err` — and it never returns an approximate
-derivative.
+If trim fails, `run_compute` raises an exception and `MeshTrimSolver::solve`
+returns `Err`. Neither interface returns derivatives for an unconverged state.
 
-In Rust, `solution.values` is all twelve `AeroQuantity` values in order —
-coefficients first, then dimensional loads — and `diagnostics.residuals` are
-the **unscaled** residuals, in physical units, which is what you want when
-deciding whether a converged solve is actually tight enough.
-`diagnostics.singular_value_ratio` is the conditioning of the scaled Jacobian;
-a very small value means the controls are nearly redundant for these balances.
+In Rust, `solution.values` contains the six coefficients followed by the six
+dimensional loads. Check `diagnostics.residuals` for the **unscaled** errors
+in physical units. A small `diagnostics.singular_value_ratio` indicates that
+the scaled Jacobian is close to singular.
 
 ## Derivatives through trim
 
@@ -293,25 +287,22 @@ Every partial the trimmed discipline reports includes the response of the
 converged trim. In Rust, `MeshTrimSolution::compute_partials` returns the same
 blocks.
 
-The first of the two printed derivatives is the one worth staring at. $C_D$ has
-**no** direct dynamic-pressure derivative — coefficients are dimensionless. It
-is nonzero here because raising the dynamic pressure changes the trimmed angle
-of attack through the dimensional $F_z$ balance, and the drag follows.
+At a fixed operating state, $C_D$ has zero direct derivative with respect to
+dynamic pressure. At trim, changing dynamic pressure shifts the angle of
+attack required to balance $F_z$. That change in angle of attack gives a
+nonzero drag sensitivity.
 
-Solved trim states are outputs too, which is why
-$\partial\alpha/\partial F_{z,\text{external}}$ is available alongside the
-functions you asked for.
+Because the solved states are outputs, you can also request
+$\partial\alpha/\partial F_{z,\text{external}}$.
 
-<Figure number={2} caption="The derivative checked against re-solving. Dots are trims re-solved at thirteen external loads; the dashed line is the tangent at −1200 N with the slope the partials report, −5.35e−5 rad/N for alpha and 4.82e−5 rad/N for the elevator.">
+<Figure number={2} caption={<>Trimmed <i>α</i> and <i>δ</i><sub>e</sub> against <i>F</i><sub>z,ext</sub>. Dots: thirteen independent re-trims. Dashed: the tangent at −1200 N from the reported partials, ∂<i>α</i>/∂<i>F</i><sub>z,ext</sub> = −5.35×10⁻⁵ rad/N and ∂<i>δ</i><sub>e</sub>/∂<i>F</i><sub>z,ext</sub> = 4.82×10⁻⁵ rad/N.</>}>
   <MeshTrimSweepFigure />
 </Figure>
 
-Geometry partials are the expensive ones, so skip them when the geometry is
-fixed. Through the discipline, list the node inputs in `fixed_inputs` — the
-discipline then neither declares nor computes their partials. In Rust, pass
-`false` as the third argument of `compute_partials`.
-`compute_partials_adjoint` computes the same thing with transpose solves — the
-cheaper direction when there are many inputs and few functions.
+For fixed geometry, list the node inputs in `fixed_inputs` to skip their
+derivatives. In Rust, pass `false` as the third argument to
+`compute_partials`. For many inputs and few outputs,
+`compute_partials_adjoint` can reduce the cost by using transpose solves.
 
 ## Variations
 

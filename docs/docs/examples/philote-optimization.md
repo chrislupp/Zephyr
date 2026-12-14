@@ -8,12 +8,12 @@ import N2 from "@site/src/components/N2";
 
 # Trimmed Sizing
 
-A SciPy SLSQP optimizer sizing a wing and tail through the explicit Philote
-gRPC discipline, with trim solved inside each aerodynamic evaluation.
+SciPy's SLSQP optimizer varies wing semispan and tail chord. At each design,
+Zephyr solves for the angle of attack and elevator deflection that balance
+vertical force and pitching moment.
 
-This is the end-to-end demonstration of the MDO path: a Python optimizer, a
-Rust server, analytical design gradients, and a trim solve the optimizer never
-sees inside.
+The Python driver receives trimmed outputs and analytical derivatives from the
+Rust server through Philote. SLSQP operates on the two sizing variables alone.
 
 ## Running it
 
@@ -28,15 +28,15 @@ pip install philote-mdo numpy scipy
 python examples/trim_optimization.py
 ```
 
-Sources: `examples/trim_optimization.py` (the driver) and
-`examples/philote_vlm_server.rs` (the server). Start a **fresh** server: the
-discipline's registry and trim settings are fixed after setup.
+The driver is `examples/trim_optimization.py` and the server is
+`examples/philote_vlm_server.rs`. Restart the server between configurations
+because setup fixes the variable registry and trim settings.
 
-<Figure number={1} overlay caption={<>The problem as an N2 diagram. The steps of one evaluation run down the diagonal, and a circle marks data passing from the element in its row to the element in its column: hover over or tap one to list its variables. The dashed boundary is the VLM discipline in <code>philote_vlm_server</code>, where the trim solver and the VLM solve iterate on <code>alpha</code> and the elevator at every evaluation; everything outside it is <code>trim_optimization.py</code>, and SLSQP sees only the design variables and a trimmed objective.</>}>
-  <N2 name="philote-optimization" alt="N2 diagram: SLSQP drives geometry, weight, the VLM discipline with its internal trim solver, and the objective." />
+<Figure number={1} overlay caption={<>Trimmed sizing model. SLSQP sets the wing halfspan and tail chord; the geometry and weight models feed the VLM discipline, inside which a Newton solver drives <i>F</i><sub>z</sub> + <i>F</i><sub>z,ext</sub> and <i>M</i><sub>y</sub> to zero over <i>α</i> and <i>δ</i><sub>e</sub> at every evaluation. Everything outside that group runs in <code>trim_optimization.py</code>. Only the trimmed <i>C</i><sub>D</sub> returns to the optimizer, and its partials include the trim response.</>}>
+  <N2 name="philote-optimization" alt="N2 diagram: SLSQP drives geometry and weight, which feed the VLM discipline with its internal trim solver; the trimmed drag returns to SLSQP." />
 </Figure>
 
-## The discipline it configures
+## VLM and trim settings {#the-discipline-it-configures}
 
 ```python
 OPTIONS = {
@@ -70,18 +70,18 @@ OPTIONS = {
 }
 ```
 
-Three outputs — drag for the objective, and the two balanced loads so the script
-can confirm the balance — plus the two trim states the `trim` option adds.
-`fixed_inputs` names every input the optimizer never moves, so the discipline
-neither declares nor computes those partials. Each evaluation is one
-`run_compute` and one `run_compute_partials` with the same inputs, and the
-second reuses the first's trimmed solve.
+The driver requests drag for the objective and both loads to check
+equilibrium. The `trim` option adds the two solved states to the outputs.
+`fixed_inputs` excludes constant inputs from derivative calculations.
+
+Each evaluation calls `run_compute` and `run_compute_partials` with identical
+inputs. The second call reuses the trimmed solution from the first.
 
 ## The problem
 
-Design variables: wing halfspan and tail chord. The objective is near-field
-aerodynamic drag plus a simple analytical area cost standing in for profile drag.
-Geometry bounds define the sizing range.
+SLSQP minimizes near-field drag plus an area-dependent penalty representing
+profile drag. Bounds on wing semispan and tail chord define the feasible
+design range.
 
 Every aerodynamic evaluation solves $F_z + F_{z,\text{external}} = 0$ and
 $M_y = 0$ for angle of attack and elevator. Trim is solved inside the
@@ -94,10 +94,10 @@ the chain.
 
 ## What the script checks
 
-The driver does not merely run — it verifies. It compares the analytical
-objective and trim-state gradients against independent perturbed re-solves at
-both the initial and the final design, and it requires optimization success,
-objective improvement, and converged trim at every evaluation.
+At the initial and final designs, the driver checks the objective and
+trim-state gradients against independent solutions at perturbed designs. It
+also checks that SLSQP converged, the objective decreased and every trim solve
+converged.
 
 Results and the iteration history are written to JSON. A recorded run is
 committed at `examples/trim_optimization_results.json`, including the gradient
@@ -105,21 +105,19 @@ checks and the solved operating states. That run converged in 7 iterations,
 reducing the objective from 32.481917 to 27.833541 N, with maximum $F_z$ and
 $M_y$ residuals of 6.82e-13 N and 2.35e-13 N·m.
 
-<Figure number={2} caption="The recorded run's initial and optimized designs. The tail chord goes straight to its 0.3 m lower bound; the wing halfspan shrinks from 4 m to 3.30 m.">
+<Figure number={2} caption={<>Initial and optimized planforms. The tail chord goes to its 0.3 m lower bound; the wing halfspan falls from 4 m to 3.30 m.</>}>
   <PhilotePlanformFigure />
 </Figure>
 
-<Figure number={3} caption="The recorded run, iteration by iteration. Most of the improvement comes in the first step, when the tail chord reaches its bound; the remaining iterations settle the wing halfspan at 3.30 m.">
+<Figure number={3} caption={<>Objective and design variables at each SLSQP iteration. Most of the reduction comes in the first iteration, when the tail chord reaches its bound; the remaining iterations settle the halfspan at 3.30 m.</>}>
   <PhiloteHistoryFigure />
 </Figure>
 
-## What it is not
+## Model assumptions {#what-it-is-not}
 
-A sizing demonstration with prescribed deformation and a prescribed centre of
-gravity, balancing the selected $F_z$ and $M_y$ components. It is not an
-aircraft design study: there is no structural model, no weight build-up beyond
-the analytical stand-in, no atmosphere, and no attempt at the remaining four
-equilibrium equations.
+The model prescribes deformation and centre of gravity, estimates weight
+analytically and enforces only the $F_z$ and $M_y$ balances. It omits
+structural and atmospheric models.
 
 ## A smaller wire example
 

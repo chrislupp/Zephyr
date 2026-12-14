@@ -4,10 +4,10 @@ sidebar_position: 6
 
 # VortexLatticeSolver
 
-`solver::VortexLatticeSolver` holds a lattice, two influence operators, a
-factorization, six unit responses, and the last solution. The cache behavior is
-the thing to understand; see
-[Solver Workflow](../guide/solver-workflow.md) for the full invalidation table.
+`solver::VortexLatticeSolver` caches the lattice, two influence operators, a
+matrix factorization, six unit responses and the latest solution. [Solver
+Workflow](../guide/solver-workflow.md) lists which inputs invalidate each
+entry.
 
 ```rust
 let mut solver = VortexLatticeSolver::new();
@@ -24,9 +24,9 @@ let solution = solver.solve(condition)?;
 | `set_reference_point(Vec3)` | move the moment and rate-rotation point; keeps the factorization, rebuilds the unit responses |
 | `mutate_mesh(closure)` | scoped in-place lattice mutation, invalidating everything dependent |
 
-Each of the first two discards everything cached from the other. `mutate_mesh`
-is the only supported way to change a lattice in place; mutating through any
-other route leaves caches claiming a validity they do not have.
+Both `set_aircraft` and `set_mesh` clear the solver cache. For in-place
+changes, use `mutate_mesh` so the solver can invalidate dependent
+calculations.
 
 ## Solving
 
@@ -40,8 +40,8 @@ other route leaves caches claiming a validity they do not have.
 Mach or dynamic pressure, unknown control names, and any Mach at or above 1 —
 Prandtl–Glauert has no meaning there.
 
-The two explicit methods exist so you can pay the assembly and factorization
-cost at a predictable moment rather than inside the first `solve`.
+Call `rebuild_aic` and `solve_unit_responses` explicitly to schedule assembly,
+factorization and the unit solves before the first `solve` call.
 
 ## Symmetry and accelerations
 
@@ -85,17 +85,17 @@ freestream vector, for code that needs to agree with the solver's convention.
 
 ## Two operators, not one
 
-The normalwash matrix includes **every** bound vortex at the control points; the
-velocity operator excludes each panel's **own** bound leg and is evaluated at
-the bound-force points. Including the self-bound leg is correct for the boundary
-condition and wrong for the Kutta–Joukowski force. Both are assembled in the
-same pass, and the adjoints differentiate both.
+The normalwash matrix includes every bound vortex at the control points. The
+force-velocity operator excludes each panel's own bound leg because its
+contribution at the force point is singular. Zephyr assembles both operators
+in one pass and differentiates both in the adjoint.
 
 ## `SolutionState`
 
-The combined `circulation`, all six unit responses
-(`circulation_per_u` … `circulation_per_r`), the `N × 3` `induced_velocity` in
-body axes, and `is_valid`. Anything that would silently consume a stale state
-rejects it with `ZephyrError::InvalidSolution` instead.
+`SolutionState` stores the combined `circulation`, all six unit responses
+(`circulation_per_u` through `circulation_per_r`), the `N × 3` matrix of
+body-axis induced velocities (`induced_velocity`) and `is_valid`. Methods that
+require a current solution can return `ZephyrError::InvalidSolution` for a
+stale state.
 
 [`VortexLatticeSolver` rustdoc](https://docs.rs/zephyr-vlm/latest/zephyr_vlm/solver/struct.VortexLatticeSolver.html)

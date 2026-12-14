@@ -200,9 +200,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   diagrams are [Prelude](https://chrislupp.github.io/Prelude/) files in
   `docs/src/data/n2/`, drawn with `mdo-n2`; `npm run n2` in `docs/` renders
   them.
+- Revised the README and documentation to clarify setup, units, solver reuse,
+  mesh convergence and the distinction between stability derivatives and
+  optimization gradients.
+- Every figure caption in the docs is rewritten to state the case shown and
+  its result, without instructions on how to read the figure.
 
 ### Fixed
 
+- The Trim Flight example's horizontal tail was one tapered section run from
+  a 0.6 m chord at one tip to 0.4 m at the other, an asymmetric tail where a
+  root-to-tip taper was meant. The Rust example, the Python script and the
+  figure case now taper it from a 0.6 m root to 0.4 m at each tip: the
+  trimmed alpha moves from 5.9582° to 5.9525°, and with the elevator from
+  6.3285° and −6.2680° to 6.3284° and −6.3112°.
 - The VTK Visualization page no longer suggests colouring the surface mesh by
   its `Cp` array, which is currently always zero; it says so, and its figure
   uses `Circulation`.

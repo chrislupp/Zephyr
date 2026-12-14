@@ -9,15 +9,15 @@ import { VtkProductsFigure, VtkSpanwiseFigure } from "@site/src/components/figur
 
 # VTK Visualization
 
-A solved wing written to VTK files for ParaView or VisIt, with no system VTK
-library involved.
+Export a solved wing to VTK and inspect the panel circulation, spanwise loads
+and wake in ParaView or VisIt. Neither workflow requires a system VTK library.
 
 ## Running it
 
 <Tabs groupId="language" queryString>
 <TabItem value="python" label="Python">
 
-Start a fresh VLM discipline server, then run the script in a second terminal:
+Start a fresh VLM server. Run the Python script in a second terminal.
 
 ```bash
 cargo run --release --features philote --example philote_vlm_server
@@ -39,7 +39,7 @@ cargo run --example vtk_visualization -- vtk_output
 
 The argument is the output directory and defaults to `vtk_output`.
 
-## What it writes
+## Output files {#what-it-writes}
 
 <Tabs groupId="language" queryString>
 <TabItem value="python" label="Python">
@@ -78,7 +78,7 @@ ParaView to choke on.
 </TabItem>
 </Tabs>
 
-## What it does
+## Implementation {#what-it-does}
 
 <Tabs groupId="language" queryString>
 <TabItem value="python" label="Python">
@@ -212,12 +212,11 @@ if __name__ == "__main__":
     main()
 ```
 
-`"panel_outputs": True` is what makes this possible: it adds arrays per
-surface to the discipline's outputs, among them `Wing_circulation` with one
-value per panel in the node order, and `Wing_span_loading` with one value per
-strip. They declare no partials; they are for plotting and post-processing. The discipline
-reports the half the nodes describe, so the script mirrors the mesh and both
-arrays itself.
+Set `"panel_outputs": True` to request per-surface arrays. `Wing_circulation`
+contains one value per panel and `Wing_span_loading` one per strip. These
+arrays are for post-processing and have no partials. The server returns the
+half defined by the input nodes, so the script mirrors both the mesh and the
+arrays.
 
 </TabItem>
 <TabItem value="rust" label="Rust">
@@ -294,11 +293,11 @@ panel normals instead, as AVL does, and leaves the geometry flat. The two
 lattices therefore differ slightly: the script prints $C_L = 0.5596$, against
 0.5597 for the Rust wing.
 
-<Figure number={1} caption={<>The surface mesh coloured by its <code>Circulation</code> array, drawn in plan view from the example's solution, with the Rust export's wake lines, one per strip, running ten reference chords downstream (drawn here for their first 2 m) and coloured by the strip's total circulation. Both halves are present because the wing is mirrored.</>}>
+<Figure number={1} caption={<>Plan view of the exported surface mesh, coloured by its <code>Circulation</code> cell data, with the Rust export's wake polylines, one per strip, coloured by strip circulation. The wake extends ten reference chords downstream; only its first 2 m are drawn.</>}>
   <VtkProductsFigure />
 </Figure>
 
-<Figure number={2} caption={<>Left: the <code>SpanLoading</code> array for the same solution. Right: the same divided by the strip chord, the local section lift coefficient: near 0.6 inboard, falling toward the tips.</>}>
+<Figure number={2} caption={<>Left: the <code>SpanLoading</code> array. Right: <code>SpanLoading</code> divided by the local chord, the section lift coefficient, which is about 0.6 inboard and falls toward the tips.</>}>
   <VtkSpanwiseFigure />
 </Figure>
 
@@ -336,19 +335,17 @@ let options = VtkExportOptions {
 | `export_spanwise_distributions` | `true` | include the spanwise-loads product |
 | `binary_format` | `true` | base64 binary arrays rather than ASCII |
 
-Binary is the default and is what you want for anything large. ASCII is
-readable, diffable, and worth switching to when you are checking a field by eye.
-Both parse back with `vtkio`.
+Binary is the default and is compact for large meshes. Use ASCII to inspect
+individual values or compare files line by line. `vtkio` reads both formats.
 
 The surface mesh's `Cp` array is currently always zero:
 `HorseshoeVortex::delta_cp` is never filled, so colour by `Circulation`
 instead, as Figure 1 does.
 
-Two arrays in the spanwise-loads product are currently always zero —
-`InducedAlpha` and its `InducedVelocity`, because `StripLoads::induced_angle`
-and `StripLoads::induced_velocity` are never filled. Per-panel induced velocity
-*is* real, and reaches the velocity-field product's `InducedVelocity` from
-`SolutionState::induced_velocity`.
+In the spanwise loads file, `InducedAlpha` and `InducedVelocity` are zero
+because the corresponding `StripLoads` fields are unpopulated. For panel
+velocities, use the velocity field file. Its `InducedVelocity` array comes
+from `SolutionState::induced_velocity`.
 
 Array names, for colouring in a viewer: the surface mesh carries `Cp`,
 `Circulation`, `Normal`, `Surface`, and `Strip` as cell data; the spanwise loads
@@ -358,6 +355,5 @@ velocity field carries `InducedVelocity`, `TotalVelocity`, and
 
 ## Viewing
 
-The files open in ParaView or VisIt. The surface mesh is the one to colour by
-`Circulation`; the spanwise loads are lines you plot along the span; the
-wake shows the trailing geometry the Trefftz integration sees.
+In ParaView or VisIt, colour the surface mesh by `Circulation`, plot the strip
+loads along the span and inspect the trailing legs in the wake file.

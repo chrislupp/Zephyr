@@ -7,40 +7,44 @@
 
 # Zephyr VLM
 
-Zephyr is a safe, Rust-only vortex-lattice-method library for aircraft
-geometry, aerodynamic analysis, stability and control derivatives, trim,
-eigenmodes, analytical/adjoint gradients, AVL input, and VTK output.
+Zephyr is a vortex lattice solver written in safe Rust. It computes
+aerodynamic loads, stability and control derivatives, trim states and
+rigid-body modes. Analytical gradients support design optimization and coupled
+simulations. Zephyr reads AVL geometry and mass files and exports results to
+VTK.
 
-The package is named `zephyr-vlm` and imported as `zephyr_vlm`. The Rust API
-is a breaking replacement for the former C++ API. Tagged releases are
-published to crates.io by the release workflow.
+Install `zephyr-vlm` from crates.io and import it as `zephyr_vlm`. The Rust
+API replaces the earlier C++ interface.
 
 ## Status
 
-Aerodynamic results are checked against independent OptVL 2.1.1 fixtures,
-including full and symmetric section wings, a wing–tail configuration, and
-680-panel uCRM geometry. The old v0.2.0 oracle remains useful for unaffected
-span geometry and dynamics, but its aerodynamic values contain port errors.
+The test suite compares aerodynamic results with independent OptVL 2.1.1
+reference cases for full and symmetric wings, a wing–tail configuration and a
+680-panel uCRM wing. Legacy C++ fixtures remain useful for span geometry and
+dynamics. Known errors in the original port limit their use for aerodynamic
+loads.
 
-Normalwash includes every bound vortex at the control points; force velocities
-exclude the self-bound leg and are evaluated at the bound-force points.
-Moments use those same points. The solver retains separate control and force
-velocity operators, and the adjoints differentiate both. Section cosine spacing
-and CLAF follow AVL CSPACER. Direct node meshes retain quarter/three-quarter
-panel placement and physically twisted nodes, so importing sections and
-supplying twisted nodes need not produce identical lattices.
+Zephyr evaluates normalwash at the control points using every bound vortex.
+For forces and moments, it evaluates velocity at the bound-vortex force points
+and excludes each panel's own bound leg. The adjoint differentiates both
+velocity operators.
+
+Section models follow AVL's CSPACER and CLAF conventions. Direct meshes use
+the supplied node positions, including twist, with bound vortices at quarter
+chord and control points at three-quarter chord. The two representations can
+produce different lattices for the same nominal wing.
 
 The crate has no C, C++, or Python runtime dependency. Philote is optional.
 
 ## Units and axes
 
-Zephyr uses double precision throughout. Geometry is expressed in a
-right-handed body frame with x aft, y starboard, and z up. The following unit
-distinction is deliberate:
+Zephyr uses double precision throughout. In its right-handed body frame, x
+points aft, y to starboard and z up.
 
 - Section twist and surface incidence are in **degrees**.
-- Flight angles, angular rates, control deflections, trim variables, and
-  derivatives are in **radians**.
+- Flight angles and control deflections are in **radians**, including when
+  solved in trim. Their derivatives are per radian. Section twist derivatives
+  are per degree.
 - Length, area, mass, density, and dynamic pressure use a consistent unit
   system selected by the caller.
 - Aerodynamic coefficients and normalized body rates are dimensionless.
@@ -64,26 +68,29 @@ To follow unreleased work instead, depend on the repository:
 zephyr-vlm = { git = "https://github.com/chrislupp/Zephyr.git" }
 ```
 
-The default `vtk` feature uses the pure-Rust `vtkio` crate. A minimal build is
-available with `default-features = false`; visualization functions then return
+The default `vtk` feature uses the pure-Rust `vtkio` crate. With
+`default-features = false`, export functions return
 `ZephyrError::FeatureDisabled`.
 
-The optional `parallel` feature distributes influence assembly and geometry
-reverse sweeps, including the selective half-wing analysis used by Philote.
-Set `RAYON_NUM_THREADS` before starting the process. Fewer than 128 circulation
-unknowns use serial loops; LU factorization remains serial. Geometry partial
-sums use fixed row groups and ordered accumulation, independent of pool size.
-For a ten-thread Philote server:
+Enable `parallel` to distribute influence assembly and geometry reverse sweeps
+across threads, including in Philote's selective half-wing analysis. Set
+`RAYON_NUM_THREADS` before starting the process. Systems with fewer than 128
+circulation unknowns run serially. LU factorization is always serial. Fixed
+row groups and ordered accumulation keep the results independent of thread
+count.
+
+The following command starts a Philote server with ten threads.
 
 ```bash
 RAYON_NUM_THREADS=10 cargo run --release --features philote,parallel \
   --example philote_vlm_server 127.0.0.1:50053
 ```
 
-The optional `bora` feature adds `zephyr_vlm::viscous`: lift-matched strip
-profile drag from the [`bora-foil`](https://crates.io/crates/bora-foil) port of
-NeuralFoil, with analytic pullbacks through `StripLoadAdjoint` to the mesh
-nodes, flight angles, controls, airspeed and Kulfan (CST) section weights.
+The optional `bora` feature adds `zephyr_vlm::viscous`. It evaluates strip
+profile drag at the local lift coefficient using
+[`bora-foil`](https://crates.io/crates/bora-foil), a Rust port of NeuralFoil.
+`StripLoadAdjoint` propagates drag sensitivities to mesh nodes, flight angles,
+controls, airspeed and Kulfan (CST) section weights.
 
 ## Basic analysis
 
@@ -127,12 +134,12 @@ assert!(results.coefficients.lift > 0.0);
 
 ## Controls in external optimizations and coupled simulations
 
-A `SurfaceMesh` can carry `MeshControlSurface` definitions. Pass the structurally
-deformed mesh **before control actuation** and put each command's deflection in
-`FlightCondition::control_deflections`, in radians. Zephyr rotates the flow
-boundary-condition normals; it does not rotate mesh nodes or the wake. If the
-caller already physically deflected the mesh, omit the corresponding control
-actuation here.
+Add `MeshControlSurface` definitions to a `SurfaceMesh`. Supply the
+structurally deformed mesh **before control actuation** and set the
+deflections in radians in `FlightCondition::control_deflections`. Zephyr
+rotates the panel normals while leaving the nodes and wake fixed. If the mesh
+already includes a physical deflection, omit that command to avoid applying it
+twice.
 
 ```rust
 use zephyr_vlm::geometry::MeshControlSurface;
@@ -142,27 +149,32 @@ let flap = MeshControlSurface::trailing_edge("flap", 1..6, vec![3.0; 7]);
 // wing.controls.push(flap);
 ```
 
-Hinge coordinates are **material mesh coordinates**, not chord fractions:
-`0` is the leading edge, `nx` the trailing edge, and `i + f` interpolates between
-node rows `i` and `i + 1`. Provide `ny + 1` coordinates, including inactive
-stations. The hinge follows mesh bending and twist. Control coverage uses the
-mean panel overlap at the two span stations; mesh derivatives hold those
-material coordinates and the active span interval fixed. Align panel edges with
-the hinge when practical. Hinge-line and gain derivatives are available
-(`Input::ControlHinge`, `Input::ControlGain`, and the Philote discipline's
-`control_geometry_inputs`), as are hinge moments (`Output::HingeMoment`,
-`Ch_<control>`); span-extent design derivatives are not exposed.
+Specify the hinge in **material mesh coordinates**. The leading edge is `0`,
+the trailing edge is `nx` and `i + f` interpolates between node rows `i` and
+`i + 1`. Provide `ny + 1` coordinates, including inactive stations. The hinge
+follows the mesh as it bends and twists.
 
-`gain` specifies rotation per command using the right-hand rule about the hinge
-from station `j` to `j + 1`. `duplicate_sign` is +1 for symmetric deflection and
--1 for antisymmetric deflection on a mirrored mesh. Matching names on several
-surfaces share a command. Separate meshes and names give independent left/right
-commands; multiple definitions can also mix flap/aileron commands. Set
-`leading_edge = true` for panels ahead of a hinge. Commands compose in the order
-of the flight-condition list, then definition order on each panel. Keep that
-order fixed during optimization. Omitted commands mean zero; unknown names are
-errors. For legacy repeated names, a named derivative varies all matching
-entries together; the derivative of an omitted command appends it at zero.
+Zephyr averages the panel overlap at the two span stations. Align panel edges
+with the hinge where practical. Mesh derivatives hold the hinge coordinates
+and active span interval fixed. To differentiate the hinge line or gain, use
+`Input::ControlHinge` and `Input::ControlGain` or Philote's
+`control_geometry_inputs`. Span limits remain fixed. Request hinge moments
+with `Output::HingeMoment` or `Ch_<control>`.
+
+`gain` sets rotation per unit command, positive by the right-hand rule about
+the hinge from station `j` to `j + 1`. On a mirrored mesh, set
+`duplicate_sign` to +1 for symmetric deflection or −1 for antisymmetric
+deflection. Set `leading_edge = true` for panels ahead of the hinge.
+
+Controls with the same name share a command across surfaces. Use separate
+meshes and names for independent left and right commands. Multiple definitions
+can mix flap and aileron commands. Zephyr applies commands in flight-condition
+order, then in definition order on each panel. Keep both orders fixed during
+optimization.
+
+Omitted commands default to zero. Unknown names return an error. For repeated
+names, a named derivative varies all matching entries together. For an omitted
+command, the derivative uses a zero command appended to the list.
 
 - `GradientCalculator::compute_control_gradients` returns derivatives per radian
   for all named commands, honoring `OutputSelection`, including near-field and
@@ -195,36 +207,33 @@ JSON array (or a JSON-encoded string over the wire):
 ]
 ```
 
-`hinge` accepts a constant or a `ny + 1` array. Optional `leading_edge` defaults
-to false. Set surface names and dimensions in the same options request. Each
-unique name declares a scalar input `control_<name>` in radians, with analytical
-partials for every selected output, on the ordinary path and on the selective
-`analysis_*` path alike. Philote orders commands
-alphabetically. Supply these inputs on every
-evaluation, including zero values. They participate in solution caching and can
-be included in `fixed_inputs`; fixing a command suppresses its partials while
-retaining its deflection and its effect on mesh derivatives. Native callers can
-also populate `SurfaceOption::controls` directly.
+`hinge` accepts a scalar or an array of `ny + 1` coordinates. `leading_edge`
+defaults to false. Set the surface names and dimensions in the same options
+request.
 
-Beyond the coefficients, the discipline's options expose the rest of the
-library: dimensional loads, induced and far-field drag, hinge moments
-(`Ch_<control>`), hinge lines and gains as inputs
-(`control_geometry_inputs`), per-strip forces and moments with partials
-(`strip_loads`, with Bora profile drag under the `bora` feature), panel arrays
-(`panel_outputs`), image planes (`y_symmetry`, `z_symmetry`), stability
-derivatives and dynamic modes (`stability_outputs`, `dynamic_modes`), and named
-partial pairs (`declared_partials`). See
-[the MDO integration guide](docs/docs/guide/mdo-integration.md).
+Each unique name adds a scalar input `control_<name>` in radians. Philote
+applies the commands alphabetically. Supply every command on each evaluation,
+including zero deflections. The solution cache includes the command values.
+
+Both the standard and selective interfaces provide analytical control
+derivatives. Listing a command in `fixed_inputs` suppresses its partials while
+preserving the deflection and its effect on mesh derivatives. Native callers
+can populate `SurfaceOption::controls` directly.
+
+The [MDO integration guide](docs/docs/guide/mdo-integration.md) covers
+dimensional loads, induced drag, hinge moments, strip and panel data, image
+planes, stability derivatives and dynamic modes. It also explains how to
+request individual derivative pairs with `declared_partials`.
 
 ## Optional trim in the explicit Philote discipline
 
-`VlmDiscipline` remains an explicit component. Configure its `trim` option
-before setup to solve selected `alpha`, `beta`, body rates, and control commands
-internally.
-Each solved variable becomes an output, while unselected operating variables
-remain inputs. All declared function gradients include the converged trim
-response, including derivatives with respect to deformed mesh nodes, targets,
-external loads, dynamic pressure, and prescribed commands. Trim is off by default.
+Set `trim` before setup to solve for selected angles, body rates or control
+commands inside `VlmDiscipline`. Each solved variable becomes an output. The
+remaining operating variables stay inputs.
+
+The discipline retains its explicit interface. All declared gradients include
+the response of the converged trim to changes in mesh nodes, targets, external
+loads, dynamic pressure and prescribed commands. Trim is disabled by default.
 
 ```json
 {"trim": {
@@ -250,21 +259,18 @@ lift at zero angle of attack. Dimensional moments follow the right-hand rule
 about the configured reference point; Mx/Mz remove the conventional Cl/Cn sign
 flips. External loads must use the same axes and reference point.
 
-The core `MeshTrimSolver` is available without Philote. Run
-`cargo run --example mesh_trim` for a deformed wing/tail trim and analytical
-sensitivities. For the explicit wire workflow, start
-`cargo run --features philote --example philote_vlm_server`, then run
-`cargo run --features philote --example philote_trim_client` in another terminal.
-The [MDO integration guide](docs/docs/guide/mdo-integration.md) describes control
-mixers, numerical options, gradient semantics, and external coupling.
+For a native Rust example with a deformed wing and tail, run `cargo run
+--example mesh_trim`. To run the same case over gRPC, start `cargo run
+--features philote --example philote_vlm_server`, then run `cargo run
+--features philote --example philote_trim_client` in a second terminal. See
+[MDO integration](docs/docs/guide/mdo-integration.md) for control mixers,
+numerical options, derivatives and external coupling.
 
-An optimization demonstration uses SciPy SLSQP through the explicit Philote
-RPCs. It sizes wing halfspan and tail chord; each aerodynamic evaluation solves
-`Fz + external_Fz = 0` and `My = 0` for alpha and elevator. Design-dependent
-weight, deformed mesh coordinates, and reference dimensions enter the analytical
-design gradient. The objective is near-field aerodynamic drag plus a simple
-analytical area cost representing profile drag. Geometry bounds define the
-sizing range. Trim is solved inside the discipline throughout optimization.
+The SciPy SLSQP example varies wing semispan and tail chord within prescribed
+bounds to minimize near-field drag plus an area penalty representing profile
+drag. At each evaluation, Zephyr solves `Fz + external_Fz = 0` and `My = 0`
+for angle of attack and elevator deflection. The design gradient includes
+changes in weight, deformed node positions and reference dimensions.
 
 Start a fresh server:
 
@@ -272,23 +278,23 @@ Start a fresh server:
 cargo run --release --features philote --example philote_vlm_server
 ```
 
-Then, in another terminal, run the Python driver, which talks to the server
-through the Philote Python client:
+Run the Python driver in another terminal.
 
 ```bash
 pip install philote-mdo numpy scipy
 python examples/trim_optimization.py
 ```
 
-The script verifies analytical objective and trim-state gradients against
-independent perturbed re-solves at the initial and final designs. It requires
-optimization success, objective improvement, and converged trim throughout all
-evaluations, and writes the result and iteration history to JSON. A recorded
-run converged in 7 iterations, reducing the objective from 32.481917 to
-27.833541 N. Maximum Fz/My residuals were 6.82e-13 N and 2.35e-13 N*m. The
-[recorded results](examples/trim_optimization_results.json) include gradient
-checks and the solved operating states. This is a simple sizing demonstration
-with prescribed deformation and CG, balancing the selected Fz/My components.
+The driver checks objective and trim-state gradients against perturbed
+solutions at the initial and final designs. It verifies optimizer success,
+objective improvement and trim convergence at every evaluation, then writes
+the iteration history and gradient checks to JSON.
+
+The [recorded run](examples/trim_optimization_results.json) reduced the
+objective from 32.481917 to 27.833541 N in seven iterations. Maximum residuals
+were 6.82e-13 N in vertical force and 2.35e-13 N·m in pitching moment. The
+model prescribes deformation and centre of gravity and enforces only these two
+balances.
 
 ## AVL and mass files
 
@@ -332,20 +338,17 @@ println!("dCL/dalpha = {}", lift.by_alpha);
 
 ## Shape optimization in OpenMDAO
 
-`examples/chord_optimization.py` minimizes the far-field induced drag of a
-rectangular wing over the six B-spline control points of its chord distribution
-and its angle of attack, subject to a lift constraint and a planform-area
-constraint. The wing converges
-to the elliptical planform lifting-line theory predicts, which makes the run a
-check on the analytical gradients as much as an optimization.
+`examples/chord_optimization.py` minimizes Trefftz-plane induced drag at fixed
+lift and planform area. Starting from a rectangular wing, IPOPT varies six
+B-spline control points for the chord distribution and the angle of attack.
+The optimized planform approaches the ellipse predicted by lifting-line
+theory.
 
-The optimizer is IPOPT, through OpenMDAO's pyOptSparse driver. The analysis is
-two Zephyr
-disciplines behind gRPC — `MeshDiscipline` mapping section parameters to a
-structured mesh and its reference quantities, `VlmDiscipline` mapping that mesh
-and a flight condition to `CL` and `CDi` — each reporting analytical partials,
-so OpenMDAO assembles the total derivatives across both by the chain rule.
-Nothing is finite-differenced.
+OpenMDAO's pyOptSparse driver runs IPOPT. Two Zephyr disciplines supply the
+analysis over gRPC. `MeshDiscipline` maps section parameters to a structured
+mesh and reference quantities. `VlmDiscipline` uses that mesh and the flight
+condition to compute `CL` and `CDi`. OpenMDAO combines the analytical partials
+from both disciplines to obtain the total derivatives.
 
 ```bash
 cargo run --release --features philote --example philote_mesh_server
@@ -357,24 +360,21 @@ python examples/chord_optimization.py
 Pass `--check-partials` to compare the total derivatives across both
 disciplines against finite differences of the same chain before optimizing.
 
-A recorded run is committed at
-[`examples/chord_optimization_results.json`](examples/chord_optimization_results.json):
-induced drag falls 4.06 % at constant lift and area, in 29 IPOPT iterations and
-well under a second, with both constraints satisfied to machine precision. The converged drag lands 2.1 % below the lifting-line
-minimum, which is Trefftz-plane discretization error at that resolution rather
-than physics; the
-[documentation sheet](docs/docs/examples/chord-optimization.mdx) says where it
-comes from and plots both the planform and the driver's convergence.
+In the [recorded run](examples/chord_optimization_results.json), induced drag
+fell 4.06 % in 29 IPOPT iterations at constant lift and area. Both constraints
+were satisfied to machine precision. The computed drag was 2.1 % below the
+lifting-line minimum because of Trefftz-plane discretization error. The [chord
+optimization example](docs/docs/examples/chord-optimization.mdx) explains the
+error and plots the planform and convergence history.
 
 ## Selective outputs and half-wing analysis
 
-`analysis::Analysis` accepts explicit output and derivative requests. Unrequested
-force calculations, Trefftz interactions, detailed arrays, and derivative stages
-are skipped. An optional `SolverMode::HalfWing` solves only the original half's
-unknowns while accounting for reflected influences. Full geometry is the default;
-existing APIs keep their current behavior.
-`MeshTrimSolver::solve_selective` trims on the same analysis, so a longitudinal
-trim of a symmetric aircraft can run on one semispan as well.
+Use `analysis::Analysis` to request individual outputs and derivatives. It
+skips unnecessary force calculations, Trefftz interactions, detail arrays and
+derivative stages. The default mode solves the full geometry. For a symmetric
+model, `SolverMode::HalfWing` solves one semispan while accounting for the
+reflected sources. `MeshTrimSolver::solve_selective` supports longitudinal
+trim on the same reduced system.
 
 See [the selective analysis guide](docs/docs/guide/selective-analysis.md) for the request API,
 symmetry restrictions, reference conventions, caching, and Philote options. Run
@@ -399,23 +399,18 @@ cargo clippy --all-targets --all-features -- -D warnings
 RUSTDOCFLAGS="-D warnings" cargo doc --all-features --no-deps
 ```
 
-The repository also contains native Rust examples, each with a Python script
-that solves the same case through the Philote discipline, Criterion scaling
-benchmarks, committed parity fixtures, and a manifest mapping the non-Philote
-0.2.0 CTest cases to Rust replacements.
+The repository includes Rust and Python examples, Criterion benchmarks,
+regression fixtures and a manifest linking the original non-Philote CTest
+cases to their Rust counterparts.
 
 ## Origins
 
-Zephyr started as a port of [AVL](https://web.mit.edu/drela/Public/web/avl/),
-the vortex-lattice program by Mark Drela and Harold Youngren. The port took
-[OptVL](https://github.com/joanibal/optvl), by Josh Anibal, as its starting
-point instead of AVL itself, because OptVL already restructures AVL as a
-pared-down library. That left little of AVL's interactive program to separate
-from the analysis code. The first implementation was a C++ library, which
-release v0.2.0 still holds. Zephyr is its Rust successor, and it replaces
-OptVL's automatically differentiated routines with hand-derived analytical
-adjoints. It keeps AVL's geometry and mass file formats and its conventions.
-Like AVL and OptVL, it is distributed under the GPL.
+Zephyr began as a C++ port of [OptVL](https://github.com/joanibal/optvl), Josh
+Anibal's library adaptation of
+[AVL](https://web.mit.edu/drela/Public/web/avl/), the vortex lattice program
+by Mark Drela and Harold Youngren. The Rust implementation retains AVL's
+geometry and mass file formats and conventions. It replaces OptVL's
+automatically differentiated routines with hand-derived analytical adjoints.
 
 ## License
 

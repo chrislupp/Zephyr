@@ -344,7 +344,8 @@ fn trim_flight() -> Result<()> {
     tail.set_chordwise_panel_count(3);
     tail.set_spanwise_panel_count(8);
     uniform(&mut tail);
-    tail.add_section(Section::new(Vec3::new(4.0, -1.5, 0.0), 0.6, 0.0));
+    tail.add_section(Section::new(Vec3::new(4.0, -1.5, 0.0), 0.4, 0.0));
+    tail.add_section(Section::new(Vec3::new(4.0, 0.0, 0.0), 0.6, 0.0));
     tail.add_section(Section::new(Vec3::new(4.0, 1.5, 0.0), 0.4, 0.0));
     let mut aircraft = Aircraft::new("Wing-tail trim example");
     aircraft.set_reference_area(15.0);

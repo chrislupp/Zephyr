@@ -4,10 +4,9 @@ sidebar_position: 9
 
 # AVL Input Files
 
-Zephyr reads AVL geometry (`.avl`) and mass (`.mass`) files, so an existing
-model can be analyzed without being transcribed. The readers produce ordinary
-`Aircraft` and `MassProperties` values — there is no separate "AVL mode", and
-nothing downstream knows where the geometry came from.
+Load an existing AVL model from its geometry (`.avl`) and mass (`.mass`)
+files. The readers produce the same `Aircraft` and `MassProperties` types
+you would use to build the model in Rust.
 
 ```rust
 use zephyr_vlm::io::{AvlReader, MassReader};
@@ -33,7 +32,7 @@ Blank lines and lines beginning with `#` or `!` are dropped before parsing.
 Keywords are matched on their first four characters, case-insensitively, as AVL
 does, so `SURFACE`, `SURF`, and `Surface` are the same token.
 
-The header is positional, in this order:
+The header fields must appear in the following order.
 
 1. configuration title
 2. Mach number
@@ -43,7 +42,7 @@ The header is positional, in this order:
 6. optionally `CDp`, a constant profile-drag coefficient — recognized only if
    the next line is not a `SURFACE` or `BODY` keyword
 
-Then any number of `SURFACE` and `BODY` blocks.
+Any number of `SURFACE` and `BODY` blocks can follow the header.
 
 ### Surface keywords
 
@@ -77,8 +76,8 @@ discretization of the interval that begins at this section. Incidence is in
 | `CONTROL` | `name gain hinge_x hx hy hz [sign]`; `sign` defaults to 1 |
 | `DESIGN` | `name weight`, recorded as design-variable metadata |
 
-A control definition is realized only on intervals where **both** bounding
-sections carry it — see [Control Surfaces](./control-surfaces.md).
+Define a control on **both** sections bounding each interval it spans. See
+[Control Surfaces](./control-surfaces.md).
 
 ### Spacing numbers
 
@@ -97,11 +96,10 @@ sections — and stored on the `Aircraft`. **They do not contribute to the
 solution.** There is no body source or doublet model; see
 [Geometry](./geometry.md).
 
-### Deviations worth knowing
+### Differences from AVL {#deviations-worth-knowing}
 
-- A failed `AFILE` load is an error, not a silent fall back to a flat plate.
-  Degrading camber while reporting success would change the flow the solve runs
-  on.
+- If the reader cannot load an `AFILE`, parsing fails. Check the path
+  relative to the geometry file.
 - `NOWAKE` and `NOLOAD` are recorded but do not currently change a result.
 - Mach number from the header becomes the solver's current Mach when the
   aircraft is installed with `set_aircraft`.
@@ -117,10 +115,9 @@ a `FlightCondition`, and trim is set up through [Trim](./trim.md).
 `MassReader` returns a `MassFileData`: unit multipliers, default gravity and
 density, and a list of components.
 
-Lines are classified in the same order as the legacy reader, which matters more
-than it looks: a comment is stripped **before** classification, so an `=` or a
-number inside a trailing comment cannot turn a real mass component into a unit
-assignment.
+The reader strips comments before classifying a line. An `=` sign or number in
+a trailing comment therefore has no effect on how the reader interprets a mass
+component.
 
 | Line form | Meaning |
 | --- | --- |
@@ -150,8 +147,8 @@ multipliers and therefore return SI. The individual `MassComponent` records do
 not: they stay in file units, with only the active `*` scale and `+` offset
 applied to their positions. Mixing the two is the mistake to avoid.
 
-If your geometry is not in SI, that conversion is yours to undo — the readers
-never touch the geometry file's units.
+The geometry reader preserves the original length units. If your model uses a
+different unit system, convert the mass properties to match.
 
 Products of inertia are stored positive, matching
 [Dynamic Modes](./dynamic-modes.md), and `MassProperties::inertia_tensor()`
