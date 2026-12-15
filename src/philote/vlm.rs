@@ -116,7 +116,7 @@ const OUTPUTS: [&str; 6] = ["CL", "CD", "CY", "Cl", "Cm", "Cn"];
 
 /// Every option the discipline declares, with its Philote type.
 ///
-/// philote-mdo's option types are bool/int/float/str/dict; the per-surface
+/// Philote supports bool/int/float/str/dict options. The per-surface
 /// lists, `controls` and `trim` are declared `str` even when written as JSON
 /// arrays or objects, since those forms are decoded from the same field.
 const OPTIONS: [(&str, &str); 30] = [

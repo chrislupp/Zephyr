@@ -25,7 +25,8 @@
 #![cfg(feature = "vtk")]
 
 use approx::assert_abs_diff_eq;
-use vtkio::model::{DataSet, IOBuffer, Piece};
+use base64::prelude::{BASE64_STANDARD, Engine as _};
+use roxmltree::{Document, Node};
 use zephyr_vlm::aero::ForceCalculator;
 use zephyr_vlm::core::Vec3;
 use zephyr_vlm::geometry::{Aircraft, Section, Surface};
@@ -65,27 +66,69 @@ fn solved_wing() -> (
     (aircraft, solver, solution, results, condition)
 }
 
+fn binary_payload(array: Node<'_, '_>) -> Vec<u8> {
+    assert_eq!(array.attribute("format"), Some("binary"));
+    let bytes = BASE64_STANDARD.decode(array.text().unwrap()).unwrap();
+    let (header, payload) = bytes.split_at(8);
+    assert_eq!(
+        u64::from_le_bytes(header.try_into().unwrap()),
+        payload.len() as u64
+    );
+    payload.to_vec()
+}
+
 #[test]
-fn all_four_default_products_round_trip_through_vtkio() {
+fn all_four_products_have_matching_ascii_and_binary_arrays() {
     let (aircraft, solver, solution, results, condition) = solved_wing();
     let directory = tempfile::tempdir().unwrap();
-    VtkExporter::export_all(
-        directory.path(),
-        solver.mesh(),
-        &solution,
-        &results,
-        &condition,
-        aircraft.reference_chord(),
-        VtkExportOptions::default(),
-    )
-    .unwrap();
+    for (format, binary_format) in [("ascii", false), ("binary", true)] {
+        VtkExporter::export_all(
+            directory.path().join(format),
+            solver.mesh(),
+            &solution,
+            &results,
+            &condition,
+            aircraft.reference_chord(),
+            VtkExportOptions {
+                binary_format,
+                ..VtkExportOptions::default()
+            },
+        )
+        .unwrap();
+    }
     for name in [
         "surface_mesh.vtu",
         "spanwise_loads.vtp",
         "wake.vtp",
         "velocity_field.vtp",
     ] {
-        vtkio::Vtk::import(directory.path().join(name)).unwrap();
+        let read =
+            |format| std::fs::read_to_string(directory.path().join(format).join(name)).unwrap();
+        let ascii = read("ascii");
+        let binary = read("binary");
+        let ascii = Document::parse(&ascii).unwrap();
+        let binary = Document::parse(&binary).unwrap();
+        let mut arrays = binary.descendants().filter(|n| n.has_tag_name("DataArray"));
+        for reference in ascii.descendants().filter(|n| n.has_tag_name("DataArray")) {
+            let array = arrays.next().unwrap();
+            for key in ["Name", "NumberOfComponents"] {
+                assert_eq!(reference.attribute(key), array.attribute(key));
+            }
+            let scalar = reference.attribute("type").unwrap();
+            let binary_type = if scalar == "Int64" { "UInt64" } else { scalar };
+            assert_eq!(array.attribute("type"), Some(binary_type));
+            let mut expected = Vec::new();
+            for value in reference.text().unwrap().split_whitespace() {
+                match scalar {
+                    "Float64" => expected.extend(value.parse::<f64>().unwrap().to_le_bytes()),
+                    "Int64" => expected.extend(value.parse::<i64>().unwrap().to_le_bytes()),
+                    "UInt8" => expected.push(value.parse::<u8>().unwrap()),
+                    other => panic!("unexpected VTK scalar type {other}"),
+                }
+            }
+            assert_eq!(binary_payload(array), expected, "{name}");
+        }
+        assert!(arrays.next().is_none());
     }
 }
 
@@ -101,15 +144,37 @@ fn surface_arrays_and_topology_are_present() {
         ..VtkExportOptions::default()
     };
     VtkExporter::export_surface_mesh(&path, solver.mesh(), &solution, options).unwrap();
-    let vtk = vtkio::Vtk::import(&path).unwrap();
-    let DataSet::UnstructuredGrid { pieces, .. } = vtk.data else {
-        panic!("expected an unstructured grid");
-    };
-    let Piece::Inline(piece) = &pieces[0] else {
-        panic!("expected inline VTK data");
-    };
-    assert_eq!(piece.cells.num_cells(), solver.mesh().vortex_count());
-    let names: Vec<_> = piece.data.cell.iter().map(|array| array.name()).collect();
+    let xml = std::fs::read_to_string(path).unwrap();
+    let doc = Document::parse(&xml).unwrap();
+    assert_eq!(
+        doc.root_element().attribute("type"),
+        Some("UnstructuredGrid")
+    );
+    let piece = doc.descendants().find(|n| n.has_tag_name("Piece")).unwrap();
+    let cells = piece
+        .attribute("NumberOfCells")
+        .unwrap()
+        .parse::<usize>()
+        .unwrap();
+    assert_eq!(cells, solver.mesh().vortex_count());
+    let types = piece
+        .descendants()
+        .find(|n| n.attribute("Name") == Some("types"))
+        .unwrap();
+    assert!(
+        types
+            .text()
+            .unwrap()
+            .split_whitespace()
+            .eq(std::iter::repeat_n("9", cells))
+    );
+    let names: Vec<_> = piece
+        .children()
+        .find(|n| n.has_tag_name("CellData"))
+        .unwrap()
+        .children()
+        .filter_map(|n| n.attribute("Name"))
+        .collect();
     assert_eq!(names, ["Cp", "Circulation", "Surface", "Strip", "Normal"]);
 }
 
@@ -236,23 +301,31 @@ fn wake_length_and_conditional_arrays_follow_options() {
         },
     )
     .unwrap();
-    let vtk = vtkio::Vtk::import(path).unwrap();
-    let DataSet::PolyData { pieces, .. } = vtk.data else {
-        panic!("expected polydata");
-    };
-    let Piece::Inline(piece) = &pieces[0] else {
-        panic!("expected inline VTK data");
-    };
-    let IOBuffer::F64(points) = &piece.points else {
-        panic!("expected f64 points");
-    };
+    let xml = std::fs::read_to_string(path).unwrap();
+    let doc = Document::parse(&xml).unwrap();
+    assert_eq!(doc.root_element().attribute("type"), Some("PolyData"));
+    let array = doc
+        .descendants()
+        .find(|n| n.has_tag_name("Points"))
+        .unwrap()
+        .first_element_child()
+        .unwrap();
+    assert_eq!(array.attribute("type"), Some("Float64"));
+    let points: Vec<_> = binary_payload(array)
+        .chunks_exact(8)
+        .map(|chunk| f64::from_le_bytes(chunk.try_into().unwrap()))
+        .collect();
     let displacement = Vec3::new(
         points[3] - points[0],
         points[4] - points[1],
         points[5] - points[2],
     );
     assert_abs_diff_eq!(displacement.norm(), 6.0, epsilon = 1.0e-12);
-    assert!(piece.data.cell.is_empty());
+    let cells = doc
+        .descendants()
+        .find(|n| n.has_tag_name("CellData"))
+        .unwrap();
+    assert!(cells.first_element_child().is_none());
 }
 
 #[test]
@@ -277,4 +350,26 @@ fn spanwise_and_velocity_outputs_respect_array_flags() {
     assert!(!velocity_text.contains("Name=\"InducedVelocity\""));
     assert!(!velocity_text.contains("Name=\"Surface\""));
     assert!(velocity_text.contains("Name=\"TotalVelocity\""));
+}
+
+#[test]
+fn export_preserves_an_existing_temporary_file() {
+    let (_, solver, solution, _, _) = solved_wing();
+    let directory = tempfile::tempdir().unwrap();
+    let temp = directory
+        .path()
+        .join(format!(".wing.{}.tmp.vtu", std::process::id()));
+    std::fs::write(&temp, "existing").unwrap();
+    let output = directory.path().join("wing.vtu");
+    assert!(
+        VtkExporter::export_surface_mesh(
+            &output,
+            solver.mesh(),
+            &solution,
+            VtkExportOptions::default()
+        )
+        .is_err()
+    );
+    assert_eq!(std::fs::read_to_string(temp).unwrap(), "existing");
+    assert!(!output.exists());
 }

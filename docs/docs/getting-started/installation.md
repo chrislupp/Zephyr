@@ -13,7 +13,7 @@ server over gRPC. Both workflows use Rust to build the solver.
 ## Python and Philote
 
 The VLM server accepts requests from any
-[Philote-MDO](https://github.com/MDO-Standards/Philote-Python) client,
+[Philote](https://github.com/MDO-Standards/Philote-Python) client,
 including a Python script or an OpenMDAO model using Philote's component
 wrapper. To build and start the server, run the following commands.
 
@@ -60,10 +60,10 @@ or BLAS.
 
 | Feature | Default | What it adds |
 | --- | --- | --- |
-| `vtk` | on | VTK XML export through the pure-Rust `vtkio` crate |
+| `vtk` | on | VTK XML export in pure Rust |
 | `parallel` | off | Multithreaded influence assembly and geometry reverse sweeps with `rayon` |
 | `geometry-products` | off | Forward and reverse products with mesh-node directions for aeroelastic coupling |
-| `philote` | off | Philote-MDO gRPC disciplines, pulling in `tonic` and a `tokio` runtime |
+| `philote` | off | Philote gRPC disciplines, pulling in `tonic` and a `tokio` runtime |
 | `bora` | off | Lift-matched strip profile drag from the `bora-foil` crate (NeuralFoil with analytic gradients), with adjoints |
 
 To omit VTK support, disable the default features.

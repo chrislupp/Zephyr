@@ -23,7 +23,7 @@ run `cargo doc --open` in a checkout.
 | `dynamics` | `MassProperties`, `FlightState`, `EigenmodeAnalysis` |
 | `io` | `AvlReader`, `MassReader` |
 | `visualization` | `VtkExporter`, behind the default `vtk` feature |
-| `philote` | Philote-MDO gRPC disciplines, behind the non-default `philote` feature |
+| `philote` | Philote gRPC disciplines, behind the non-default `philote` feature |
 | `error` | `ZephyrError`, `Result`, `ParseLocation` |
 
 ## Core types

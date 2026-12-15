@@ -68,7 +68,7 @@ To follow unreleased work instead, depend on the repository:
 zephyr-vlm = { git = "https://github.com/chrislupp/Zephyr.git" }
 ```
 
-The default `vtk` feature uses the pure-Rust `vtkio` crate. With
+The default `vtk` feature writes VTK XML in pure Rust. With
 `default-features = false`, export functions return
 `ZephyrError::FeatureDisabled`.
 

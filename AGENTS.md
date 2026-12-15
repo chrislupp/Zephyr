@@ -33,7 +33,7 @@ src/
   trim/           constraints, presets, Newton solver
   dynamics/       mass properties and eigenmode analysis
   io/             AVL geometry and mass readers
-  visualization/  feature-gated vtkio exports
+  visualization/  feature-gated VTK XML exports
 tests/            feature tests and frozen v0.2.0 parity fixtures
 examples/         native Rust workflows and CSV scaling runner
 benches/          Criterion benchmark

@@ -22,7 +22,7 @@
     control over the information you may find at these locations.
 */
 
-//! Philote-MDO gRPC disciplines exposing the solver to an MDO framework.
+//! Philote gRPC disciplines exposing the solver to an MDO framework.
 //!
 //! Enabled by the non-default `philote` feature. Two explicit disciplines are
 //! provided, and they chain: [`MeshDiscipline`] turns a section-based

@@ -115,6 +115,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The documentation now uses Philote as the project name. The package name
+  remains `philote-mdo`.
 - The VLM Philote discipline's options are incremental: one omitted from a
   request keeps its value. Previously a request without the surface options
   reset every surface to an unnamed 1-by-1 panel and dropped every declared
@@ -222,6 +224,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Stability Modes example page says that its moment reference sits just
   behind the neutral point, so the wing it analyses is slightly unstable in
   pitch, rather than implying a positive static margin.
+
+### Security
+
+- Updated the documentation build to use a patched `css-what`. It now
+  requires Node.js 20.19 or later on the 20.x line, or 22.12 or later.
+- Updated `h2`, `serde_json`, `tokio` and `rustix` to patched releases.
+- The VTK exporter now writes binary arrays directly, removing the vulnerable
+  `quick-xml` and `lz4_flex` dependencies pulled in by `vtkio`. It also refuses
+  to overwrite an existing file or follow a link at its temporary path.
 
 ## [0.8.0] - 2026-12-06
 
@@ -672,7 +683,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   on an 8-performance-core M1 Pro. The default build remains single-threaded.
   `faer/rayon` is deliberately not enabled, since gemm's cache blocking differs
   between its sequential and parallel paths and would perturb the LU's last ULP.
-- Philote-MDO disciplines behind a non-default `philote` feature, built on the
+- Philote disciplines behind a non-default `philote` feature, built on the
   `philote-mdo` crate: `VlmDiscipline` maps node meshes plus a flight condition
   to the six force and moment coefficients, and `MeshDiscipline` maps a
   section parameterization to a node mesh and reference quantities. Both

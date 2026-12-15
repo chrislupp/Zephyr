@@ -308,8 +308,8 @@ lattices therefore differ slightly: the script prints $C_L = 0.5596$, against
 VTK export is behind the default `vtk` feature. In a build without it,
 `is_available()` returns `false` and every export function returns
 `ZephyrError::FeatureDisabled` — which is why the example checks first instead of
-failing. The underlying crate is the pure-Rust `vtkio`; there is no system VTK
-dependency either way.
+failing. Zephyr writes VTK XML in pure Rust and requires no system VTK
+installation.
 
 ### Options
 
@@ -336,7 +336,7 @@ let options = VtkExportOptions {
 | `binary_format` | `true` | base64 binary arrays rather than ASCII |
 
 Binary is the default and is compact for large meshes. Use ASCII to inspect
-individual values or compare files line by line. `vtkio` reads both formats.
+individual values or compare files line by line. ParaView reads both formats.
 
 The surface mesh's `Cp` array is currently always zero:
 `HorseshoeVortex::delta_cp` is never filled, so colour by `Circulation`

@@ -22,9 +22,10 @@
     control over the information you may find at these locations.
 */
 
-//! Atomic `.vtu` and `.vtp` export with optional `vtkio` support.
+//! Atomic `.vtu` and `.vtp` export in ASCII or inline binary VTK XML.
 
 use std::fmt::Write as _;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use crate::aero::AerodynamicResults;
@@ -424,81 +425,28 @@ fn temporary_sibling(path: &Path) -> Result<PathBuf> {
 
 fn write_product(path: &Path, product: Product, binary: bool) -> Result<()> {
     let temporary = temporary_sibling(path)?;
-    let result = if binary {
-        write_binary(&temporary, product)
-    } else {
-        let xml = ascii_xml(&product);
-        std::fs::write(&temporary, xml).map_err(|error| ZephyrError::io(&temporary, error))
-    };
-    if let Err(error) = result {
+    if binary {
+        let extension = match product.kind {
+            ProductKind::Unstructured => "vtu",
+            ProductKind::Poly => "vtp",
+        };
+        if path.extension().and_then(|s| s.to_str()) != Some(extension) {
+            return Err(ZephyrError::InvalidGeometry(format!(
+                "VTK output path needs a .{extension} extension"
+            )));
+        }
+    }
+    let xml = product_xml(&product, binary);
+    // Never follow a pre-existing link at the temporary path or truncate another export.
+    let mut file = std::fs::File::create_new(&temporary)
+        .map_err(|error| ZephyrError::io(&temporary, error))?;
+    let result = file.write_all(xml.as_bytes());
+    drop(file);
+    if let Err(error) = result.and_then(|()| std::fs::rename(&temporary, path)) {
         let _ = std::fs::remove_file(&temporary);
-        return Err(error);
+        return Err(ZephyrError::io(path, error));
     }
-    std::fs::rename(&temporary, path).map_err(|error| ZephyrError::io(path, error))
-}
-
-#[cfg(feature = "vtk")]
-fn write_binary(path: &Path, product: Product) -> Result<()> {
-    use vtkio::model::{
-        Attribute, Attributes, ByteOrder, CellType, Cells, DataSet, IOBuffer, PolyDataPiece,
-        UnstructuredGridPiece, Version, VertexNumbers, Vtk,
-    };
-
-    let attributes = |arrays: Vec<Array>| {
-        arrays
-            .into_iter()
-            .map(|array| {
-                Attribute::scalars(array.name, array.components as u32).with_data(array.data)
-            })
-            .collect()
-    };
-    let data = Attributes {
-        point: attributes(product.point_data),
-        cell: attributes(product.cell_data),
-    };
-    let (connectivity, offsets) = connectivity(&product.cells);
-    let data = match product.kind {
-        ProductKind::Unstructured => DataSet::inline(UnstructuredGridPiece {
-            points: IOBuffer::F64(product.points),
-            cells: Cells {
-                cell_verts: VertexNumbers::XML {
-                    connectivity,
-                    offsets,
-                },
-                types: product
-                    .cell_kinds
-                    .iter()
-                    .map(|kind| match kind {
-                        CellKind::Quad => CellType::Quad,
-                    })
-                    .collect(),
-            },
-            data,
-        }),
-        ProductKind::Poly => DataSet::inline(PolyDataPiece {
-            points: IOBuffer::F64(product.points),
-            lines: (!product.cells.is_empty()).then_some(VertexNumbers::XML {
-                connectivity,
-                offsets,
-            }),
-            data,
-            ..PolyDataPiece::default()
-        }),
-    };
-    Vtk {
-        version: Version::new((1, 0)),
-        title: "Zephyr VLM".into(),
-        byte_order: ByteOrder::LittleEndian,
-        file_path: None,
-        data,
-    }
-    .export(path)
-    .map_err(|error| ZephyrError::io(path, std::io::Error::other(error)))
-}
-
-#[cfg(not(feature = "vtk"))]
-fn write_binary(_path: &Path, _product: Product) -> Result<()> {
-    Err(ZephyrError::FeatureDisabled("vtk"))
+    Ok(())
 }
 
 fn connectivity(cells: &[Vec<u64>]) -> (Vec<u64>, Vec<u64>) {
@@ -511,7 +459,7 @@ fn connectivity(cells: &[Vec<u64>]) -> (Vec<u64>, Vec<u64>) {
     (connectivity, offsets)
 }
 
-fn ascii_xml(product: &Product) -> String {
+fn product_xml(product: &Product, binary: bool) -> String {
     let mut xml = String::new();
     let vtk_type = match product.kind {
         ProductKind::Unstructured => "UnstructuredGrid",
@@ -541,77 +489,133 @@ fn ascii_xml(product: &Product) -> String {
             );
         }
     }
-    write_arrays(&mut xml, "PointData", &product.point_data);
-    write_arrays(&mut xml, "CellData", &product.cell_data);
+    write_arrays(&mut xml, "PointData", &product.point_data, binary);
+    write_arrays(&mut xml, "CellData", &product.cell_data, binary);
     let _ = writeln!(xml, "      <Points>");
-    write_data_array(&mut xml, "", 3, &product.points, 8);
+    write_data_array(&mut xml, "", 3, Values::Float64(&product.points), binary);
     let _ = writeln!(xml, "      </Points>");
     let (connectivity, offsets) = connectivity(&product.cells);
-    match product.kind {
-        ProductKind::Unstructured => {
-            let _ = writeln!(xml, "      <Cells>");
-            write_integer_array(&mut xml, "connectivity", &connectivity, "Int64");
-            write_integer_array(&mut xml, "offsets", &offsets, "Int64");
-            let types: Vec<_> = product.cell_kinds.iter().map(|_| 9_u64).collect();
-            write_integer_array(&mut xml, "types", &types, "UInt8");
-            let _ = writeln!(xml, "      </Cells>");
+    let topology = match product.kind {
+        ProductKind::Unstructured => Some("Cells"),
+        ProductKind::Poly if !product.cells.is_empty() => Some("Lines"),
+        ProductKind::Poly => None,
+    };
+    if let Some(tag) = topology {
+        let _ = writeln!(xml, "      <{tag}>");
+        write_data_array(
+            &mut xml,
+            "connectivity",
+            1,
+            Values::Indices(&connectivity),
+            binary,
+        );
+        write_data_array(&mut xml, "offsets", 1, Values::Indices(&offsets), binary);
+        if matches!(product.kind, ProductKind::Unstructured) {
+            let types: Vec<_> = product
+                .cell_kinds
+                .iter()
+                .map(|kind| match kind {
+                    CellKind::Quad => 9, // VTK_QUAD
+                })
+                .collect();
+            write_data_array(&mut xml, "types", 1, Values::UInt8(&types), binary);
         }
-        ProductKind::Poly if !product.cells.is_empty() => {
-            let _ = writeln!(xml, "      <Lines>");
-            write_integer_array(&mut xml, "connectivity", &connectivity, "Int64");
-            write_integer_array(&mut xml, "offsets", &offsets, "Int64");
-            let _ = writeln!(xml, "      </Lines>");
-        }
-        ProductKind::Poly => {}
+        let _ = writeln!(xml, "      </{tag}>");
     }
     let _ = writeln!(xml, "    </Piece>\n  </{vtk_type}>\n</VTKFile>");
     xml
 }
 
-fn write_arrays(xml: &mut String, tag: &str, arrays: &[Array]) {
+fn write_arrays(xml: &mut String, tag: &str, arrays: &[Array], binary: bool) {
     if arrays.is_empty() {
         let _ = writeln!(xml, "      <{tag}/>");
         return;
     }
-    let _ = writeln!(xml, "      <{tag}>");
+    if binary {
+        let _ = writeln!(xml, "      <{tag} Scalars=\"{}\">", arrays[0].name);
+    } else {
+        let _ = writeln!(xml, "      <{tag}>");
+    }
     for array in arrays {
-        write_data_array(xml, array.name, array.components, &array.data, 8);
+        write_data_array(
+            xml,
+            array.name,
+            array.components,
+            Values::Float64(&array.data),
+            binary,
+        );
     }
     let _ = writeln!(xml, "      </{tag}>");
+}
+
+enum Values<'a> {
+    Float64(&'a [Scalar]),
+    Indices(&'a [u64]),
+    UInt8(&'a [u8]),
 }
 
 fn write_data_array(
     xml: &mut String,
     name: &str,
     components: usize,
-    data: &[Scalar],
-    indent: usize,
+    data: Values<'_>,
+    binary: bool,
 ) {
-    let spaces = " ".repeat(indent);
-    let name = if name.is_empty() {
-        String::new()
-    } else {
-        format!(" Name=\"{name}\"")
+    let scalar_type = match data {
+        Values::Float64(_) => "Float64",
+        Values::Indices(_) if binary => "UInt64",
+        Values::Indices(_) => "Int64",
+        Values::UInt8(_) => "UInt8",
     };
+    let format = if binary { "binary" } else { "ascii" };
+    let _ = write!(xml, "        <DataArray type=\"{scalar_type}\"");
+    if !name.is_empty() {
+        let _ = write!(xml, " Name=\"{name}\"");
+    }
     let _ = write!(
         xml,
-        "{spaces}<DataArray type=\"Float64\"{name} \
-         NumberOfComponents=\"{components}\" format=\"ascii\">"
+        " NumberOfComponents=\"{components}\" format=\"{format}\">"
     );
-    for value in data {
-        let _ = write!(xml, " {value:.17e}");
+    if binary {
+        #[cfg(feature = "vtk")]
+        match data {
+            Values::Float64(values) => write_binary(xml, values.iter().map(|v| v.to_le_bytes())),
+            Values::Indices(values) => write_binary(xml, values.iter().map(|v| v.to_le_bytes())),
+            Values::UInt8(values) => write_binary(xml, values.iter().map(|v| [*v])),
+        }
+    } else {
+        match data {
+            Values::Float64(values) => {
+                for value in values {
+                    let _ = write!(xml, " {value:.17e}");
+                }
+            }
+            Values::Indices(values) => {
+                for value in values {
+                    let _ = write!(xml, " {value}");
+                }
+            }
+            Values::UInt8(values) => {
+                for value in values {
+                    let _ = write!(xml, " {value}");
+                }
+            }
+        }
+        xml.push(' ');
     }
-    let _ = writeln!(xml, " </DataArray>");
+    let _ = writeln!(xml, "</DataArray>");
 }
 
-fn write_integer_array(xml: &mut String, name: &str, data: &[u64], scalar_type: &str) {
-    let _ = write!(
-        xml,
-        "        <DataArray type=\"{scalar_type}\" Name=\"{name}\" \
-         NumberOfComponents=\"1\" format=\"ascii\">"
-    );
-    for value in data {
-        let _ = write!(xml, " {value}");
+#[cfg(feature = "vtk")]
+fn write_binary<const N: usize>(xml: &mut String, values: impl ExactSizeIterator<Item = [u8; N]>) {
+    use base64::prelude::{BASE64_STANDARD, Engine as _};
+
+    // VTK inline binary encodes the UInt64 byte count and payload as one base64 block.
+    let size = values.len() * N;
+    let mut bytes = Vec::with_capacity(8 + size);
+    bytes.extend_from_slice(&(size as u64).to_le_bytes());
+    for value in values {
+        bytes.extend_from_slice(&value);
     }
-    let _ = writeln!(xml, " </DataArray>");
+    BASE64_STANDARD.encode_string(bytes, xml);
 }

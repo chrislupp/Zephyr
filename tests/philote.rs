@@ -22,7 +22,7 @@
     control over the information you may find at these locations.
 */
 
-//! Tests for the Philote-MDO disciplines.
+//! Tests for the Philote disciplines.
 //!
 //! The load-bearing cases difference each discipline's own `compute` and check
 //! the declared partials against it. A discipline that reports a wrong Jacobian
