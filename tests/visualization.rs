@@ -27,6 +27,7 @@
 use approx::assert_abs_diff_eq;
 use base64::prelude::{BASE64_STANDARD, Engine as _};
 use roxmltree::{Document, Node};
+use zephyr_vlm::ZephyrError;
 use zephyr_vlm::aero::ForceCalculator;
 use zephyr_vlm::core::Vec3;
 use zephyr_vlm::geometry::{Aircraft, Section, Surface};
@@ -350,6 +351,42 @@ fn spanwise_and_velocity_outputs_respect_array_flags() {
     assert!(!velocity_text.contains("Name=\"InducedVelocity\""));
     assert!(!velocity_text.contains("Name=\"Surface\""));
     assert!(velocity_text.contains("Name=\"TotalVelocity\""));
+}
+
+#[test]
+fn binary_surface_export_rejects_a_polydata_extension_before_writing() {
+    let (_, solver, solution, _, _) = solved_wing();
+    let directory = tempfile::tempdir().unwrap();
+    let error = VtkExporter::export_surface_mesh(
+        directory.path().join("wing.vtp"),
+        solver.mesh(),
+        &solution,
+        VtkExportOptions::default(),
+    )
+    .unwrap_err();
+
+    assert!(matches!(error, ZephyrError::InvalidGeometry(message) if message.contains(".vtu")));
+    assert!(directory.path().read_dir().unwrap().next().is_none());
+}
+
+#[test]
+fn failed_rename_removes_the_temporary_file_and_preserves_the_destination() {
+    let (_, solver, solution, _, _) = solved_wing();
+    let directory = tempfile::tempdir().unwrap();
+    let output = directory.path().join("wing.vtu");
+    // A file cannot replace a directory, even when the parent is writable.
+    std::fs::create_dir(&output).unwrap();
+    let error = VtkExporter::export_surface_mesh(
+        &output,
+        solver.mesh(),
+        &solution,
+        VtkExportOptions::default(),
+    )
+    .unwrap_err();
+
+    assert!(matches!(error, ZephyrError::Io { path, .. } if path == output));
+    assert!(output.is_dir());
+    assert_eq!(directory.path().read_dir().unwrap().count(), 1);
 }
 
 #[test]
