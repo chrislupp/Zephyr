@@ -4,8 +4,8 @@ sidebar_position: 16
 
 # VtkExporter
 
-`visualization::VtkExporter` writes VTK XML products through the pure-Rust
-`vtkio` crate. There is no system VTK dependency.
+`visualization::VtkExporter` writes VTK XML files in pure Rust. There is no
+system VTK dependency.
 
 The default `vtk` feature enables all exporters. Without it, `is_available()`
 returns `false` and exports return `ZephyrError::FeatureDisabled("vtk")`.
@@ -74,7 +74,7 @@ The spanwise product's `InducedAlpha` and `InducedVelocity` are currently
 | `binary_format` | `true` | base64 binary arrays rather than ASCII |
 
 Binary is the default. Choose ASCII to inspect field values or compare files
-line by line. `vtkio` reads both formats.
+line by line. ParaView reads both formats.
 
 The index arrays are the quickest way to confirm the panel and strip ordering
 described in [Conventions](../getting-started/conventions.md).

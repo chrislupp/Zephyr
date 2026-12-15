@@ -28,7 +28,7 @@ system VTK or BLAS to locate. The source forbids `unsafe`.
 | --- | --- | --- |
 | `vtk` | on | VTK XML export through the pure-Rust `vtkio` crate |
 | `parallel` | off | Multithreaded influence assembly and geometry reverse sweeps, through `rayon` |
-| `philote` | off | Philote-MDO gRPC disciplines, pulling in `tonic` and a `tokio` runtime |
+| `philote` | off | Philote gRPC disciplines, pulling in `tonic` and a `tokio` runtime |
 | `bora` | off | Lift-matched strip profile drag from the `bora-foil` crate (NeuralFoil with analytic gradients), with adjoints |
 
 A minimal build drops `vtkio`:
