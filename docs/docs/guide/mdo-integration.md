@@ -230,8 +230,9 @@ available with the `analysis_*` options or with image planes.
 
 ### Profile drag
 
-With the `bora` feature enabled, you can add two-dimensional profile drag at
-each strip's lift coefficient.
+The default Rust build and VLM Docker image include Bora. To add
+two-dimensional profile drag at each strip's lift coefficient, enable
+`strip_loads` and configure `profile_drag` before setup.
 
 ```json
 {

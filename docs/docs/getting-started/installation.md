@@ -80,7 +80,7 @@ With the [Rust toolchain](#toolchain) installed, run the VLM server directly.
 ```bash
 git clone --branch develop https://github.com/chrislupp/Zephyr.git
 cd Zephyr
-cargo run --release --features philote,bora,parallel --example philote_vlm_server
+cargo run --release --features philote,parallel --example philote_vlm_server
 ```
 
 The server listens on `127.0.0.1:50051` by default. To change the address,
@@ -131,12 +131,18 @@ or BLAS.
 | Feature | Default | What it adds |
 | --- | --- | --- |
 | `vtk` | on | VTK XML export in pure Rust |
+| `bora` | on | Lift-matched strip profile drag from the `bora-foil` crate (NeuralFoil with analytic gradients), with adjoints |
 | `parallel` | off | Multithreaded influence assembly and geometry reverse sweeps with `rayon` |
 | `geometry-products` | off | Forward and reverse products with mesh-node directions for aeroelastic coupling |
 | `philote` | off | Philote gRPC disciplines, pulling in `tonic` and a `tokio` runtime |
-| `bora` | off | Lift-matched strip profile drag from the `bora-foil` crate (NeuralFoil with analytic gradients), with adjoints |
 
-To omit VTK support, disable the default features.
+To omit Bora and its HDF5 reader while keeping VTK export, enable only `vtk`.
+
+```bash
+cargo add zephyr-vlm --no-default-features --features vtk
+```
+
+To omit both Bora and VTK, disable all default features.
 
 ```bash
 cargo add zephyr-vlm --no-default-features
@@ -162,14 +168,16 @@ fixed order.
 cargo add zephyr-vlm --features parallel
 ```
 
-Enable `bora` to include profile drag. The `zephyr_vlm::viscous` module
+The default `bora` feature makes profile drag available. You choose when
+to apply it to the strip loads. The `zephyr_vlm::viscous` module
 evaluates [`bora-foil`](https://crates.io/crates/bora-foil) at each strip's
 lift coefficient. `StripLoadAdjoint` propagates the resulting drag
-sensitivities. Only this feature requires the network weights and HDF5 reader.
+sensitivities.
 
-```bash
-cargo add zephyr-vlm --features bora
-```
+When deploying a Rust binary that uses profile drag away from the build
+machine, copy the `data/` directory from the matching `bora-foil` crate and
+set `BORA_DATA_DIR` to the directory containing the `.h5` files. The VLM
+Docker image already includes these files.
 
 ### Following unreleased work
 

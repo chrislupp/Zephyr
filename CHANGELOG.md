@@ -120,6 +120,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Rust builds now enable `bora` alongside `vtk` by default. Profile drag
+  still runs only when requested. To keep VTK export and omit Bora's
+  model weights and HDF5 reader, use `--no-default-features --features vtk`.
 - The documentation now uses Philote as the project name. The package name
   remains `philote-mdo`.
 - The VLM Philote discipline's options are incremental: one omitted from a
