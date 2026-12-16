@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Docker images for the Philote VLM and mesh servers. GitHub Actions tests
+  both on Linux AMD64 and ARM64 and publishes them to Docker Hub as
+  `chrislupp/zephyr` and `chrislupp/zephyr-mesh`. The VLM image includes
+  parallel execution and Bora profile drag. Local builds can omit Bora
+  with `--build-arg BORA=false`.
 - Trim runs in half-wing mode. `MeshTrimSolver::solve_selective` converges
   the same Newton iteration on the selective `Analysis` in a `SolverMode`, so
   `SolverMode::HalfWing` trims a symmetric aircraft on one semispan, and

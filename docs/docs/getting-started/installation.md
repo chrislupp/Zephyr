@@ -7,30 +7,100 @@ import TabItem from "@theme/TabItem";
 
 # Installation
 
-You can call Zephyr directly from Rust or connect a Python script to a Zephyr
-server over gRPC. Both workflows use Rust to build the solver.
+For Python or OpenMDAO, run the Zephyr VLM server with Docker or Cargo.
+To call Zephyr directly from Rust, [add the crate](#rust) to your project.
 
 ## Python and Philote
 
 The VLM server accepts requests from any
 [Philote](https://github.com/MDO-Standards/Philote-Python) client,
 including a Python script or an OpenMDAO model using Philote's component
-wrapper. To build and start the server, run the following commands.
+wrapper. Choose Docker or Cargo to start the server, then
+[run the Python client](#run-the-python-client).
+
+### Run the server with Docker
+
+With Docker, you can run the VLM server on `localhost:50051` without
+cloning Zephyr or installing Rust. Docker selects the image for your
+platform, Linux on AMD64 or ARM64.
 
 ```bash
-git clone https://github.com/chrislupp/Zephyr.git
+docker run --pull=always --rm --init -p 127.0.0.1:50051:50051 chrislupp/zephyr:next
+```
+
+The [Python example](#run-the-python-client) supplies its own mesh.
+If your model needs to generate mesh nodes from section parameters, start
+the mesh server in another terminal.
+
+```bash
+docker run --pull=always --rm --init -p 127.0.0.1:50052:50052 chrislupp/zephyr-mesh:next
+```
+
+To restart either server, press Ctrl+C and repeat its `docker run` command.
+
+The VLM image includes [Bora profile drag](../guide/mdo-integration.md#profile-drag)
+and parallel execution. Set `strip_loads` and `profile_drag` in your client to
+compute profile drag. Existing inviscid analyses need no changes. To limit
+the number of worker threads, pass `-e RAYON_NUM_THREADS=4` to `docker run`
+before the image name.
+
+Both images use the same tags. `next` tracks tested builds of `develop`.
+After a stable release, `latest` tracks the newest stable build. For
+reproducible runs, use the full release tag without the leading `v` on
+both images. Prereleases keep their `-alpha.N`, `-beta.N` or `-rc.N` suffix.
+
+<details>
+<summary>Build the images locally</summary>
+
+From the root of a Zephyr checkout, build either image and run it locally.
+
+```bash
+docker build -t zephyr:dev .
+docker run --rm --init -p 127.0.0.1:50051:50051 zephyr:dev
+```
+
+```bash
+docker build --target mesh-server -t zephyr-mesh:dev .
+docker run --rm --init -p 127.0.0.1:50052:50052 zephyr-mesh:dev
+```
+
+To omit Bora and its model weights, build the VLM image with
+`--build-arg BORA=false`.
+
+```bash
+docker build --build-arg BORA=false -t zephyr:inviscid .
+```
+
+</details>
+
+### Build the server with Rust
+
+With the [Rust toolchain](#toolchain) installed, run the VLM server directly.
+
+```bash
+git clone --branch develop https://github.com/chrislupp/Zephyr.git
 cd Zephyr
-cargo run --release --features philote --example philote_vlm_server
+cargo run --release --features philote,bora,parallel --example philote_vlm_server
 ```
 
 The server listens on `127.0.0.1:50051` by default. To change the address,
 pass it as a command-line argument. A second server, `philote_mesh_server`,
 converts section parameters to mesh nodes and defaults to `127.0.0.1:50052`.
 
-In a second terminal, install the Python client and run the first example.
+### Run the Python client
+
+Leave the server running. In another terminal, install the Python client
+and NumPy.
 
 ```bash
-pip install philote-mdo numpy
+python -m pip install philote-mdo numpy
+```
+
+Run the Python snippet in the [Quick Start](./quickstart.md) for a single
+analysis. If you have a checkout, you can also run an angle-of-attack
+sweep from the repository root.
+
+```bash
 python examples/basic_analysis.py
 ```
 

@@ -1,0 +1,9 @@
+# Only send the sources and Cargo targets needed by the server build.
+*
+!Cargo.toml
+!Cargo.lock
+!README.md
+!LICENSE
+!src/
+!examples/philote_*.rs
+!benches/analysis_scaling.rs
