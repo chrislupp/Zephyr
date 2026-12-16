@@ -27,7 +27,7 @@ mod common;
 use approx::assert_abs_diff_eq;
 use zephyr_vlm::ZephyrError;
 use zephyr_vlm::core::{DEGREES_TO_RADIANS, SpacingType, SymmetryType, Vec3, VecX};
-use zephyr_vlm::geometry::{Aircraft, Section, Surface};
+use zephyr_vlm::geometry::{Aircraft, MeshControlSurface, Section, Surface};
 use zephyr_vlm::solver::{
     FlightCondition, InfluenceMatrixBuilder, SymmetryConfig, VortexLattice, VortexLatticeSolver,
     horseshoe_vortex_velocity,
@@ -603,4 +603,61 @@ fn solution_condition_tracks_the_valid_solution() {
     solver.solve(&cruise).unwrap();
     solver.set_mesh(&rectangular_mesh(2, 4)).unwrap();
     assert!(solver.solution_condition().is_none());
+}
+
+#[test]
+fn moving_the_reference_point_invalidates_the_solution_but_keeps_the_aic() {
+    let mut mesh = rectangular_mesh(2, 8);
+    mesh.surfaces[0]
+        .controls
+        .push(MeshControlSurface::trailing_edge(
+            "flap",
+            0..8,
+            vec![1.5; 9],
+        ));
+    let condition = FlightCondition {
+        alpha: 0.05,
+        pitch_rate: 0.1,
+        ..FlightCondition::default()
+    };
+    let mut solver = VortexLatticeSolver::new();
+    solver.set_mesh(&mesh).unwrap();
+    let original = solver.solve(&condition).unwrap();
+    solver.set_reference_point(mesh.reference.moment_reference_point);
+    assert_eq!(solver.solution_condition(), Some(&condition));
+    assert!(solver.are_unit_responses_valid());
+
+    let point = Vec3::new(1.0, 0.0, 0.0);
+    solver.set_reference_point(point);
+    assert!(solver.is_aic_valid());
+    assert!(!solver.are_unit_responses_valid());
+    assert!(!solver.solution().is_valid);
+    assert!(solver.solution_condition().is_none());
+    assert!(matches!(
+        solver.control_circulation_derivative(&condition, "flap"),
+        Err(ZephyrError::InvalidSolution)
+    ));
+    #[cfg(feature = "geometry-products")]
+    assert!(matches!(
+        zephyr_vlm::gradients::MeshLinearization::new(&solver, &condition),
+        Err(ZephyrError::InvalidSolution)
+    ));
+
+    let updated = solver.solve(&condition).unwrap();
+    assert_ne!(updated.circulation, original.circulation);
+    assert_eq!(solver.solution_condition(), Some(&condition));
+    mesh.reference.moment_reference_point = point;
+    let mut fresh = VortexLatticeSolver::new();
+    fresh.set_mesh(&mesh).unwrap();
+    let expected = fresh.solve(&condition).unwrap();
+    assert_eq!(solver.reference_quantities(), fresh.reference_quantities());
+    assert_eq!(updated.circulation, expected.circulation);
+    assert_eq!(
+        solver
+            .control_circulation_derivative(&condition, "flap")
+            .unwrap(),
+        fresh
+            .control_circulation_derivative(&condition, "flap")
+            .unwrap()
+    );
 }

@@ -210,6 +210,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Moving the reference point on a `VortexLatticeSolver` invalidates the
+  solution and its derivatives until the next solve. Previously, a body
+  rate could leave circulation from the old point marked valid. The solver
+  keeps the influence matrix and its factorization for reuse.
 - The Trim Flight example's horizontal tail was one tapered section run from
   a 0.6 m chord at one tip to 0.4 m at the other, an asymmetric tail where a
   root-to-tip taper was meant. The Rust example, the Python script and the
