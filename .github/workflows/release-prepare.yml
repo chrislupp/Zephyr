@@ -220,6 +220,30 @@ jobs:
           printf '[Unreleased]: %s/compare/%s...HEAD\n[%s]: %s/releases/tag/%s\n' \
             "$REPOSITORY" "$TAG" "$VERSION" "$REPOSITORY" "$TAG" >> CHANGELOG.md
 
+      # The install page names the Docker minor series and the git tag of the
+      # release it documents. Rewriting both before the snapshot puts the
+      # frozen docs on this release, and the merge back into develop does the
+      # same for the live ones. A prerelease leaves them alone: it publishes
+      # no series tag and takes no snapshot.
+      - name: Point the install page at this release
+        if: steps.labels.outputs.is_release == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.base_version }}
+        run: |
+          PAGE=docs/docs/getting-started/installation.md
+          SERIES="${VERSION%.*}"
+          sed -i -E \
+            -e "s#(chrislupp/zephyr(-mesh)?):[0-9]+\.[0-9]+\$#\1:${SERIES}#" \
+            -e "s#(git clone --branch )v[0-9]+\.[0-9]+\.[0-9]+ #\1v${VERSION} #" \
+            "$PAGE"
+          IMAGES=$(grep -cE "chrislupp/zephyr(-mesh)?:${SERIES//./\\.}\$" "$PAGE" || true)
+          if [ "$IMAGES" -ne 2 ] ||
+            ! grep -qF "git clone --branch v${VERSION} " "$PAGE"; then
+            echo "::error::$PAGE does not name the ${SERIES} images and the v${VERSION} tag."
+            exit 1
+          fi
+          grep -nE 'chrislupp/zephyr|git clone' "$PAGE"
+
       - name: Set up Node.js
         if: steps.labels.outputs.is_release == 'true'
         uses: actions/setup-node@v4
