@@ -2,17 +2,18 @@
 sidebar_position: 4
 ---
 
+import Figure from "@site/src/components/figures/Figure";
+import { SolverPipelineFigure } from "@site/src/components/figures/SolverWorkflow";
+
 # Solver Workflow
 
-`VortexLatticeSolver` is a stateful object that holds a lattice, two influence
-operators, a factorization, six unit responses, and the last solution. Nearly
-all of the performance available in this library comes from understanding what
-of that survives a change and what does not.
+Reuse one `VortexLatticeSolver` for a sweep at fixed geometry and Mach number.
 
-The short version: **keep one solver alive for as long as the geometry and Mach
-hold still.**
+The solver caches the lattice, two influence operators, the matrix
+factorization, six unit responses and the last solution. The inputs you change
+determine which of these it must recompute.
 
-## The sequence
+## Solving a flight condition {#the-sequence}
 
 ```rust
 let mut solver = VortexLatticeSolver::new();
@@ -22,28 +23,25 @@ let results = ForceCalculator::new()
     .compute_for_aircraft(aircraft, solver.mesh(), &solution, condition);
 ```
 
-`set_aircraft` meshes a section model; `set_mesh` takes a `MeshInput` directly.
-Each discards everything cached from the other, and each adopts the reference
-quantities and moment reference point of what it was given — `set_aircraft` also
-adopts the aircraft's Mach number as the solver's current Mach.
+`set_aircraft` generates a lattice from sections. `set_mesh` accepts a
+`MeshInput` directly. Both clear the cache and set the reference dimensions
+and moment reference point. `set_aircraft` also sets the solver's Mach number
+from the aircraft.
 
-`solve` does as little as it can get away with:
+On each call, `solve` checks the inputs and updates the cache in this order.
 
-1. Validate the condition. Non-finite angles, rates, Mach or dynamic pressure
-   are rejected, as are negative Mach and dynamic pressure, unknown control
-   names, and any Mach at or above 1 — Prandtl–Glauert has no meaning there, and
-   returning the incompressible answer silently would hand back plausible
-   numbers for a condition the method cannot model.
+1. Validate the flight condition. Angles, rates, Mach number and dynamic
+   pressure must be finite. Mach must be at least zero and less than one.
+   Dynamic pressure must be nonnegative and control names must be defined.
 2. If Mach changed, invalidate the influence matrices.
 3. If the influence matrices are stale, assemble both of them and factor the
    normalwash matrix.
-4. If the unit responses are stale, solve the six of them in one batched
-   back-substitution.
-5. Combine them for this condition, or — if controls are deflected — solve the
-   control-adjusted system.
+4. Recompute stale unit responses in one batched back-substitution.
+5. Combine the responses for the current flight condition. If controls are
+   deflected, solve the system with the rotated normals.
 
-`rebuild_aic` and `solve_unit_responses` are public if you want to pay those
-costs at a predictable moment rather than inside the first `solve`.
+To control when assembly and factorization occur, call `rebuild_aic` and
+`solve_unit_responses` before the first solve.
 
 ## The six unit responses
 
@@ -57,16 +55,20 @@ $$
 + r\,\boldsymbol{\Gamma}_r
 $$
 
-Once they are in hand, a change of alpha, beta, or any rate costs six scaled
-vector adds — no triangular solve at all. They are also exactly what the
-stability derivatives are assembled from, which is why
-`StabilityDerivativeCalculator::compute` needs no extra solves.
+For an undeflected lattice, changing angle of attack, sideslip or a body rate
+requires only six scaled vector additions to update circulation.
+`StabilityDerivativeCalculator::compute` reuses the same responses for angle
+and rate derivatives.
 
-`SolutionState` carries the combined circulation, all six responses, the induced
-velocity, and an `is_valid` flag. Anything that would silently consume a stale
-state rejects it instead.
+`SolutionState` stores the combined circulation, all six responses, induced
+velocity and an `is_valid` flag. Check that the state still matches the solver
+and flight condition before using it.
 
-## What invalidates what
+## Cache invalidation {#what-invalidates-what}
+
+<Figure number={1} caption={<>Cache invalidation across the stages of a solve. A change rebuilds the stage it points to and every stage downstream; <i>α</i>, <i>β</i> and the rates reach only the combination of unit responses. Deflected controls take a separate branch, factored from the rotated normals.</>}>
+    <SolverPipelineFigure />
+</Figure>
 
 | Change | Lattice | Influence matrices and LU | Unit responses | Deflected LU |
 | --- | --- | --- | --- | --- |
@@ -79,33 +81,29 @@ state rejects it instead.
 | `mutate_mesh` | mutated | **rebuilt** | **rebuilt** | **rebuilt** |
 | `set_aircraft` / `set_mesh` | **regenerated** | **rebuilt** | **rebuilt** | **rebuilt** |
 
-Dynamic pressure never enters the solve: circulation is computed against a unit
-freestream, and dynamic pressure appears only where a dimensional load is
-formed. That is why an alpha sweep at several dynamic pressures costs exactly
-one factorization.
+The circulation solve uses a unit freestream. Dynamic pressure scales
+dimensional loads, so changing it alone leaves the factorization and
+circulation intact.
 
-`mutate_mesh` takes a closure over the `VortexLattice` and invalidates
-everything dependent on it afterwards. It is the supported way to nudge a
-lattice in place; mutating through any other route leaves caches claiming
-validity they do not have.
+To edit the lattice in place, pass a closure to `mutate_mesh`. The solver then
+invalidates all cached quantities that depend on the lattice.
 
 ## Deflected controls
 
-With a nonempty deflection list, the panel normals are rotated and a second
-matrix is built and factored from the rotated normals. That factorization is
-cached against the rotated normals themselves, so sweeping alpha at a fixed
-deflection reuses it, and returning to the same deflection later reuses it
-again. Changing a deflection refactors.
+With a nonempty deflection list, the solver rotates the panel normals and
+factors a second influence matrix. An angle-of-attack sweep at fixed
+deflection reuses this factorization. If the effective normals change, the
+solver replaces the cached factors.
 
-A deflected solve therefore costs about one extra factorization per distinct
-deflection state — which is why a trim iteration over alpha and elevator is
-dominated by the elevator steps, not the alpha steps.
+Each distinct deflection state typically requires another factorization. In a
+trim solve over angle of attack and elevator deflection, elevator updates
+therefore account for most of the cost.
 
 ## Symmetry and the two accelerations
 
-`set_symmetry` installs image planes (`SymmetryConfig`) that contribute
-influence without adding unknowns. It is the cheapest form of symmetry and the
-least capable: the geometry and strip-load adjoints do not support it.
+`set_symmetry` adds the influence of image planes (`SymmetryConfig`) without
+adding unknowns. Geometry and strip-load adjoints require explicit
+duplication.
 
 For lattices built from explicitly duplicated surfaces, two opt-in
 accelerations are available, both off by default:
@@ -119,12 +117,12 @@ accelerations are available, both off by default:
   half-size factorizations cost a quarter of the full one. Results agree with
   the full factorization to the rounding of the elimination, not bit for bit.
 
-The symmetric form does not hold for antisymmetric deflections such as an
-aileron, for partially duplicated geometry, or for a half-wing model; those
-cases fall back to the full LU silently.
-`symmetric_factorization_applies()` reports which happened for the last solve.
+For antisymmetric deflections, partial duplication or a half-wing model, the
+solver uses the full LU factorization. Call
+`symmetric_factorization_applies()` to check which factorization the last
+solve used.
 
-[Performance](./performance.md) covers both in more detail, along with the
+[Tuning Performance](./performance.md) covers both in more detail, along with the
 `parallel` feature and the half-wing mode.
 
 ## Inspecting the solver
@@ -141,14 +139,12 @@ cases fall back to the full LU silently.
 | `reference_quantities()` / `reference_point()` | normalization in force |
 | `current_mach()` | the Mach the matrices were assembled at |
 
-These are the entry points for building something the library does not provide.
-The adjoint machinery uses nothing else.
+The adjoint uses these entry points to operate on the solver's cached
+matrices. They are also available for custom analyses.
 
-## When not to use this object
+## Selective analysis {#when-not-to-use-this-object}
 
-`VortexLatticeSolver` always computes a complete solution: both influence
-operators, all six unit responses, the full circulation. If you only need two
-coefficients and one derivative, that is more work than you asked for. The
-request-driven interface in [Selective Analysis](./selective-analysis.md) skips
-the stages a request does not reach, and can solve only one semispan of a
-symmetric model.
+`VortexLatticeSolver` computes both influence operators, all six unit
+responses and the full circulation. If you need only selected coefficients or
+derivatives, [Selective Analysis](./selective-analysis.md) can skip unused
+calculations. It can also solve a symmetric model on one semispan.

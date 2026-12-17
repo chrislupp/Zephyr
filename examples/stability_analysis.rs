@@ -23,7 +23,7 @@
 */
 
 use zephyr_vlm::aero::StabilityDerivativeCalculator;
-use zephyr_vlm::core::{DEGREES_TO_RADIANS, Vec3};
+use zephyr_vlm::core::{DEGREES_TO_RADIANS, SpacingType, Vec3};
 use zephyr_vlm::dynamics::{EigenmodeAnalysis, FlightState, MassProperties};
 use zephyr_vlm::geometry::{Aircraft, Section, Surface};
 use zephyr_vlm::solver::{FlightCondition, VortexLatticeSolver};
@@ -32,6 +32,8 @@ fn main() -> zephyr_vlm::Result<()> {
     let mut wing = Surface::new("Wing");
     wing.set_chordwise_panel_count(4);
     wing.set_spanwise_panel_count(12);
+    wing.set_chordwise_spacing(SpacingType::Uniform);
+    wing.set_spanwise_spacing(SpacingType::Uniform);
     wing.add_section(Section::new(Vec3::new(0.0, -4.0, 0.0), 1.2, 0.0));
     wing.add_section(Section::new(Vec3::new(0.0, 4.0, 0.0), 1.2, 0.0));
     let mut aircraft = Aircraft::new("Stability example");

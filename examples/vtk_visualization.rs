@@ -25,7 +25,7 @@
 use std::path::PathBuf;
 
 use zephyr_vlm::aero::ForceCalculator;
-use zephyr_vlm::core::{DEGREES_TO_RADIANS, Vec3};
+use zephyr_vlm::core::{DEGREES_TO_RADIANS, SpacingType, Vec3};
 use zephyr_vlm::geometry::{Aircraft, Section, Surface};
 use zephyr_vlm::solver::{FlightCondition, VortexLatticeSolver};
 use zephyr_vlm::visualization::{VtkExportOptions, VtkExporter, is_available};
@@ -43,6 +43,8 @@ fn main() -> zephyr_vlm::Result<()> {
     let mut wing = Surface::new("Tapered wing");
     wing.set_chordwise_panel_count(6);
     wing.set_spanwise_panel_count(16);
+    wing.set_chordwise_spacing(SpacingType::Uniform);
+    wing.set_spanwise_spacing(SpacingType::Uniform);
     wing.set_y_duplicate(0.0);
     wing.add_section(Section::new(Vec3::new(0.0, 0.0, 0.0), 1.0, 2.0));
     wing.add_section(Section::new(Vec3::new(0.25, 5.0, 0.0), 0.5, -1.0));

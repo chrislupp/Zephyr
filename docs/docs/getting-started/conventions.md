@@ -2,15 +2,18 @@
 sidebar_position: 3
 ---
 
+import Figure from "@site/src/components/figures/Figure";
+import { ConventionsAxesFigure, ConventionsMomentsFigure, ConventionsOrderingFigure } from "@site/src/components/figures/Conventions";
+
 # Conventions
 
-A vortex-lattice result is only as meaningful as the frame, the units, and the
-signs it is reported in. This sheet states all three in one place. Everything
-here is the library's actual behavior, not a recommendation.
+Zephyr uses AVL's body axes and geometry units. When comparing results with
+AVL, pay particular attention to the reference length for rolling and yawing
+moments.
 
 ## Axes
 
-Geometry lives in a right-handed body frame:
+The body axes form a right-handed frame.
 
 | Axis | Direction |
 | --- | --- |
@@ -18,30 +21,33 @@ Geometry lives in a right-handed body frame:
 | `y` | starboard |
 | `z` | up |
 
-Angular rates are the body-axis components of the same frame: roll about `x`,
-pitch about `y`, yaw about `z`, each positive by the right-hand rule. Rates act
-about the solver's reference point, which is the aircraft's moment reference
-point unless you override it with `VortexLatticeSolver::set_reference_point`.
+Roll, pitch and yaw rates follow the right-hand rule about `x`, `y` and `z`,
+respectively. The centre of rotation defaults to the aircraft's moment
+reference point. To change it, call
+`VortexLatticeSolver::set_reference_point`.
 
-The freestream direction is a unit vector built from angle of attack and
-sideslip:
+Angle of attack $\alpha$ and sideslip $\beta$ define the freestream unit
+vector.
 
 $$
 \hat{\mathbf{V}}_\infty =
 \begin{pmatrix} \cos\alpha\cos\beta \\ \sin\beta \\ \sin\alpha\cos\beta \end{pmatrix}
 $$
 
-Because `x` is aft and `z` is up, positive $\alpha$ tilts the onset flow
-upward across the wing, which is the sign that produces positive lift.
+Positive $\alpha$ gives the freestream an upward component. Positive $\beta$
+gives it a starboard component.
+
+<Figure number={1} caption={<>Body axes in plan and side view: <i>x</i> aft, <i>y</i> starboard, <i>z</i> up, with the flow angles exaggerated. Positive <i>α</i> gives the onset flow a +<i>z</i> component and positive <i>β</i> a +<i>y</i> component.</>}>
+  <ConventionsAxesFigure />
+</Figure>
 
 ## Units
 
-Zephyr is unit-agnostic and converts nothing. Pick one consistent system for
-length, area, mass, density, and dynamic pressure and stay in it. Everything is
-double precision.
+Zephyr uses double precision throughout. Supply length, area, mass, density
+and dynamic pressure in a consistent system of units.
 
-One split is deliberate and is worth memorizing, because it is the one that
-silently produces a wrong answer:
+Geometry angles follow the AVL file convention. Flight angles and control
+deflections use radians.
 
 | Quantity | Unit |
 | --- | --- |
@@ -49,42 +55,38 @@ silently produces a wrong answer:
 | `alpha`, `beta` | **radians** |
 | Body rates | dimensionless (below) |
 | Control deflections | **radians** |
-| Trim variables | **radians** |
-| Every derivative with respect to an angle | **per radian** |
+| Trim variables | same units as the corresponding inputs |
+| Flight-angle and control derivatives | **per radian** |
 | Section twist derivatives | **per degree** |
 
-Degrees survive on the geometry side because that is what AVL geometry files
-carry, and reading a file should not change the numbers in it.
-`core::DEGREES_TO_RADIANS` and `RADIANS_TO_DEGREES` are provided for the
-conversions you will write anyway.
+Use `core::DEGREES_TO_RADIANS` and `RADIANS_TO_DEGREES` to convert between the
+two conventions.
 
 ## Body rates
 
-`FlightCondition::roll_rate`, `pitch_rate`, and `yaw_rate` are the components of
-an angular-velocity vector that is added to a **unit** freestream when the
-boundary condition is formed:
+`FlightCondition::roll_rate`, `pitch_rate`, and `yaw_rate` define the angular
+velocity $\boldsymbol{\omega}$. At each control point, the rotational
+velocity adds to the **unit** freestream.
 
 $$
 \mathbf{V}_i = \hat{\mathbf{V}}_\infty + \boldsymbol{\omega} \times (\mathbf{r}_i - \mathbf{r}_{\text{ref}})
 $$
 
-So a rate of 1.0 means an angular velocity of one radian per the time the
-freestream takes to cover one length unit of the geometry: $\Omega \ell / V_\infty$
-with $\ell$ equal to one length unit. The rate derivatives in
-`StabilityDerivatives` are per unit of that same quantity.
+A rate of 1.0 corresponds to one radian of rotation in the time it takes the
+freestream to travel one geometry length unit. In $\Omega \ell / V_\infty$,
+$\ell$ is one length unit. `StabilityDerivatives` reports derivatives with
+respect to this normalized rate.
 
-`EigenmodeAnalysis` converts them to a dimensional system with the conventional
-half-span and half-chord factors, $b/2V$ laterally and $c/2V$ longitudinally, so
-there it reads them as derivatives with respect to $\hat p = pb/2V$,
-$\hat q = qc/2V$, and $\hat r = rb/2V$. The two readings agree only when the
-relevant reference length is two geometry length units; check the scaling for
-your own model before taking absolute mode frequencies from a hand-assembled
-`StabilityDerivatives`.
+`EigenmodeAnalysis` assumes derivatives with respect to $\hat p = pb/2V$,
+$\hat q = qc/2V$ and $\hat r = rb/2V$. The two conventions coincide only when
+the reference span (roll and yaw) or chord (pitch) equals two geometry length
+units. Check the scaling before using a manually assembled
+`StabilityDerivatives` to predict mode frequencies.
 
 ## Reference quantities
 
-Coefficients are normalized by what you supply, never by anything inferred from
-the planform:
+Supply the reference quantities explicitly. Zephyr uses them to normalize the
+coefficients.
 
 | Field | Used for |
 | --- | --- |
@@ -93,13 +95,13 @@ the planform:
 | `reference_span` | aspect ratio and span efficiency only |
 | `moment_reference_point` | the point all moments are taken about |
 
-The second row differs from AVL, which normalizes rolling and yawing moments by
-span. Zephyr uses the reference chord for all three moment coefficients. When
-comparing `Cl` or `Cn` against AVL output, scale by $c_{\text{ref}}/b_{\text{ref}}$.
+Zephyr normalizes all three moment coefficients by the reference chord. AVL
+uses the span for roll and yaw. To express Zephyr's `Cl` and `Cn` in AVL's
+convention, multiply them by $c_{\text{ref}}/b_{\text{ref}}$.
 
-`Aircraft` carries these for section-based geometry;
-`geometry::ReferenceQuantities` carries the same four for a direct mesh, and
-`ReferenceQuantities::from(&aircraft)` extracts them.
+For section geometry, set these quantities on `Aircraft`. For a direct mesh,
+use `geometry::ReferenceQuantities`. You can copy the values from an existing
+model with `ReferenceQuantities::from(&aircraft)`.
 
 ## Forces and moments
 
@@ -109,7 +111,7 @@ velocity. Strip moments are taken about the strip quarter chord and then
 transferred to the moment reference point.
 
 `AerodynamicResults::body_force` and `body_moment` are coefficient vectors in
-body axes. `coefficients` is the conventional six:
+body axes. The `coefficients` field reports the six aerodynamic coefficients.
 
 | Field | Definition |
 | --- | --- |
@@ -120,33 +122,40 @@ body axes. `coefficients` is the conventional six:
 | `pitch` | $C_m$, the right-hand moment about `y` |
 | `yaw` | $C_n$, the **negated** right-hand moment about `z` |
 
-Lift and drag are stability-axis quantities, obtained by rotating the body force
-about `y` through $\alpha$ alone; sideslip is not rotated out. The two sign
-flips on `roll` and `yaw` are the conventional aerodynamic signs: a positive
-`roll` is right-wing-down, a positive `yaw` is nose-right.
+Zephyr resolves lift and drag in stability axes by rotating the body force
+about `y` through $\alpha$ only. Positive `roll` lowers the right wing and
+positive `yaw` turns the nose to the right.
 
-Where the library reports **dimensional** loads — `trim::AeroQuantity::Fx`
-through `Mz` and the Philote discipline's `Fx`–`Mz` outputs — it uses body axes
-and mathematical right-hand moments, so `Mx` and `Mz` do *not* carry those sign
-flips. External loads handed to the trim solver must use the same axes and the
-same moment reference point.
+<Figure number={2} caption={<>Positive moment coefficients (solid) against right-hand moments about the body axes (dashed). <i>C</i><sub>l</sub> and <i>C</i><sub>n</sub> are the negated right-hand moments about <i>x</i> and <i>z</i>; <i>C</i><sub>m</sub> is the right-hand moment about <i>y</i>.</>}>
+  <ConventionsMomentsFigure />
+</Figure>
+
+**Dimensional loads** (`trim::AeroQuantity::Fx` through `Mz` and the
+corresponding Philote outputs) use body axes and right-hand moments. The sign
+reversals for `Cl` and `Cn` do not apply to `Mx` and `Mz`. Use the same axes
+and moment reference point for external loads in trim.
 
 ## Panel and strip ordering
 
-A lattice is a flat list of horseshoe vortices and a flat list of spanwise
-strips. Within a surface, panels run chordwise inside each strip, and strips run
-spanwise. Across the lattice, each input surface is followed immediately by its
-mirrored copy when `y_duplicate` is set. `VortexLattice::surface_info` gives the
-contiguous vortex and strip ranges for every generated surface, including
-mirrors; `SurfaceMeshInfo::original_surface_index` points back to the surface a
-mirror came from, indexing `surface_info` rather than `Aircraft::surfaces`.
+Panels run chordwise within each strip, and strips run spanwise within each
+surface. With `y_duplicate`, the mirrored surface immediately follows its
+source.
 
-That ordering is stable and is what every array in the library is indexed by:
-circulation, induced velocity, strip loads, mesh-node gradients, and strip-load
-cotangents.
+`VortexLattice::surface_info` lists the contiguous vortex and strip ranges for
+each generated surface. For a mirror,
+`SurfaceMeshInfo::original_surface_index` identifies the source in
+`surface_info`. This index can differ from the surface index in
+`Aircraft::surfaces`.
+
+<Figure number={3} caption={<>Lattice order of a 3 × 3 wing with <code>y_duplicate</code>. Panels run chordwise within a strip and strips run outboard from the root; the mirror follows its source, so strip 3 is the mirror's root strip.</>}>
+  <ConventionsOrderingFigure />
+</Figure>
+
+Circulation and induced velocity follow panel order. Strip loads and their
+cotangents follow strip order.
 
 ## Compressibility
 
-A subsonic Prandtl–Glauert correction is applied through the influence
-coefficients, driven by `FlightCondition::mach`. There is no transonic or
-supersonic model; see [Validity and Limits](../guide/limitations.md).
+`FlightCondition::mach` sets the subsonic Prandtl–Glauert correction to the
+influence coefficients. See [Validity and Limits](../guide/limitations.md) for
+the model's range of applicability.

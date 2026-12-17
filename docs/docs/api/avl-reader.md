@@ -4,12 +4,11 @@ sidebar_position: 15
 
 # AVL and Mass Readers
 
-`io::AvlReader` parses AVL geometry files into an `Aircraft`; `io::MassReader`
-parses AVL mass files into a `MassFileData`. Both produce ordinary library
-types — nothing downstream knows where the geometry came from.
+`io::AvlReader` reads AVL geometry files into `Aircraft`.
+`io::MassReader` reads AVL mass files into `MassFileData`.
 
-The guide sheet, [AVL Input Files](../guide/avl-files.md), lists every supported
-keyword and the deviations from AVL. This sheet is the type reference.
+[AVL Input Files](../guide/avl-files.md) lists the supported keywords and
+differences from AVL.
 
 ```rust
 use zephyr_vlm::io::{AvlReader, MassReader};
@@ -30,10 +29,8 @@ let mass = MassReader::read_path("aircraft.mass")?.total_properties();
 Keywords are matched on their first four characters, case-insensitively.
 Blank lines and lines starting with `#` or `!` are dropped before parsing.
 
-A failed `AFILE` load is an **error**, not a silent fall back to a flat plate:
-degrading the camber while reporting success would change the flow the solve
-runs on. `read_path` attaches the source path to errors raised by the text
-parser, so a message always names the file.
+If an `AFILE` cannot be loaded, parsing fails. `read_path` includes the source
+path in the error.
 
 Surfaces, sections, airfoils, bodies, controls, and design-variable metadata are
 all populated. `BODY` blocks are stored but **do not affect the solution**.

@@ -646,3 +646,214 @@ async fn acceleration_options_change_after_trim_setup_and_invalidate_the_trim() 
     );
     assert_eq!(d.symmetric_factorization_applies().unwrap(), Some(false));
 }
+
+// ============================================================================
+// Far-field outputs and body-rate states through the trimmed mapping
+// ============================================================================
+
+/// Compare `exact` against centered differences of the re-converged
+/// discipline, for one element of each named input and every output.
+async fn assert_reconverged(
+    d: &VlmDiscipline,
+    inputs: &ArrayMap,
+    exact: &philote_mdo::PartialMap,
+    cases: &[(&str, usize, f64)],
+) {
+    let outputs = d.compute(inputs).await.unwrap();
+    for &(name, index, h) in cases {
+        let mut plus = inputs.clone();
+        let mut minus = inputs.clone();
+        plus.get_mut(name).unwrap()[index] += h;
+        minus.get_mut(name).unwrap()[index] -= h;
+        let p = d.compute(&plus).await.unwrap();
+        let m = d.compute(&minus).await.unwrap();
+        for output in outputs.keys() {
+            let expected = (p[output][0] - m[output][0]) / (2.0 * h);
+            let actual = exact[&(output.clone(), name.into())][index];
+            assert!(
+                (actual - expected).abs() < 5e-7 + 3e-5 * expected.abs(),
+                "d{output}/d{name}[{index}]: {actual} != {expected}"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn far_field_outputs_carry_the_trim_response_in_their_partials() {
+    let mut config = configuration();
+    config.insert(
+        "outputs".into(),
+        json!(["CL", "Fz", "CDi_near", "CL_far", "CY_far", "CDi", "e"]),
+    );
+    let d = discipline(&config);
+    let inputs = inputs();
+    let exact = d.compute_partials(&inputs).await.unwrap();
+    let outputs = d.compute(&inputs).await.unwrap();
+    // Seven functions and the two solved states.
+    assert_eq!(outputs.len(), 9);
+    assert!(outputs["CDi"][0] > 0.0 && outputs["e"][0] > 0.0);
+    assert!(exact.contains_key(&("CDi".into(), "trim_target_Fz".into())));
+    assert!(exact.contains_key(&("e".into(), "external_My".into())));
+    assert!(!exact.keys().any(|(_, input)| input == "alpha"));
+    assert_eq!(exact, d.compute_partials(&inputs).await.unwrap());
+    assert_reconverged(
+        &d,
+        &inputs,
+        &exact,
+        &[
+            ("Wing", 17, 1e-5),
+            ("Tail", 28, 1e-5),
+            ("dynamic_pressure", 0, 1e-3),
+            ("trim_target_Fz", 0, 1e-3),
+            ("trim_target_My", 0, 1e-3),
+            ("external_Fz", 0, 1e-3),
+            ("external_My", 0, 1e-3),
+            ("control_flap", 0, 1e-5),
+            ("control_tab", 0, 1e-5),
+            ("mach", 0, 1e-5),
+            ("beta", 0, 1e-5),
+            ("pitch_rate", 0, 1e-5),
+            ("moment_ref_x", 0, 1e-5),
+            ("reference_area", 0, 1e-5),
+            ("reference_span", 0, 1e-5),
+        ],
+    )
+    .await;
+
+    // The trimmed far-field values are those of the untrimmed discipline
+    // evaluated at the converged operating condition.
+    let mut untrimmed = configuration();
+    untrimmed.insert("trim".into(), json!({"enabled": false}));
+    untrimmed.insert("outputs".into(), json!(["CDi", "e"]));
+    let reference = discipline(&untrimmed);
+    let mut at_trim = inputs.clone();
+    at_trim.retain(|n, _| !n.starts_with("external_") && !n.starts_with("trim_target_"));
+    at_trim.insert("alpha".into(), outputs["alpha"].clone());
+    at_trim.insert(
+        "control_elevator".into(),
+        outputs["control_elevator"].clone(),
+    );
+    let expected = reference.compute(&at_trim).await.unwrap();
+    for name in ["CDi", "e"] {
+        assert!(
+            (outputs[name][0] - expected[name][0]).abs() < 1e-12,
+            "{name}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn far_field_outputs_alone_follow_a_mixed_coefficient_trim() {
+    let mut config = configuration();
+    config.insert("outputs".into(), json!(["CDi", "e"]));
+    let trim = config.get_mut("trim").unwrap();
+    trim["variables"] = json!(["alpha", "control_pitch"]);
+    trim["balances"] = json!([{"quantity":"CL"}, {"quantity":"Cm"}]);
+    trim["initial_guess"] = json!({"alpha":0.03, "control_pitch":0.0});
+    trim["bounds"] = json!({"alpha":[-0.3, 0.3], "control_pitch":[-0.4, 0.4]});
+    trim["variable_scales"] = json!({"alpha":0.1, "control_pitch":0.2});
+    trim["mixer"] = json!({"commands":["control_pitch"], "surfaces":["elevator", "tab"], "matrix":[[1.0], [-0.4]], "offsets":[0.01, 0.02], "bounds":{"elevator":[-0.3, 0.3]}});
+    config.insert("fixed_inputs".into(), json!(["Tail", "mach"]));
+    let mut i = inputs();
+    i.remove("control_tab");
+    i.retain(|n, _| !n.starts_with("external_") && !n.starts_with("trim_target_"));
+    i.insert("trim_target_CL".into(), array(vec![0.5]));
+    i.insert("trim_target_Cm".into(), array(vec![-0.03]));
+    let d = discipline(&config);
+    let exact = d.compute_partials(&i).await.unwrap();
+    let outputs = d.compute(&i).await.unwrap();
+    // Two functions, the two states, and the two surfaces the mixer drives.
+    assert_eq!(outputs.len(), 6);
+    assert!(
+        !exact
+            .keys()
+            .any(|(_, n)| ["Tail", "mach"].contains(&n.as_str()))
+    );
+    assert_reconverged(
+        &d,
+        &i,
+        &exact,
+        &[
+            ("Wing", 17, 1e-5),
+            ("trim_target_CL", 0, 1e-5),
+            ("trim_target_Cm", 0, 1e-5),
+            ("control_flap", 0, 1e-5),
+            ("reference_chord", 0, 1e-5),
+            ("moment_ref_x", 0, 1e-5),
+        ],
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn a_body_rate_is_a_trim_state_and_an_output() {
+    use zephyr_vlm::trim::{MeshTrimProblem, TrimBalance, TrimVariable};
+    let mesh = fixture::mesh();
+    let c = fixture::condition();
+    let mut config = configuration();
+    config.insert("outputs".into(), json!(["CL", "Cn", "CDi"]));
+    config.insert(
+        "trim".into(),
+        json!({"variables": ["alpha", "roll_rate"],
+               "balances": [{"quantity": "CL"}, {"quantity": "Cl"}],
+               "initial_guess": {"alpha": 0.03}}),
+    );
+    let d = discipline(&config);
+    let meta = d.get_variable_definitions().unwrap();
+    let rate = meta.iter().find(|m| m.name == "roll_rate").unwrap();
+    assert_eq!(
+        rate.r#type,
+        philote_mdo::philote_info::VariableType::KOutput as i32
+    );
+    assert_eq!(rate.units, "");
+    assert_eq!(
+        meta.iter().find(|m| m.name == "alpha").unwrap().units,
+        "rad"
+    );
+
+    let problem = MeshTrimProblem {
+        variables: vec![
+            TrimVariable::new("alpha", 0.0),
+            TrimVariable::new("roll_rate", 0.0),
+        ],
+        balances: vec![
+            TrimBalance::new(AeroQuantity::CL, 1.0),
+            TrimBalance::new(AeroQuantity::Cl, 1.0),
+        ],
+        ..MeshTrimProblem::default()
+    };
+    let targets = fixture::targets(&mesh, &c, &problem, &[0.0; 6]);
+    let mut i = inputs();
+    i.retain(|n, _| {
+        !n.starts_with("external_") && !n.starts_with("trim_target_") && n != "roll_rate"
+    });
+    i.insert("control_elevator".into(), array(vec![0.06]));
+    i.insert("trim_target_CL".into(), array(vec![targets[0]]));
+    i.insert("trim_target_Cl".into(), array(vec![targets[1]]));
+    let exact = d.compute_partials(&i).await.unwrap();
+    let outputs = d.compute(&i).await.unwrap();
+    assert_eq!(outputs.len(), 5);
+    fixture::close(outputs["alpha"][0], c.alpha);
+    fixture::close(outputs["roll_rate"][0], c.roll_rate);
+    assert!(!exact.keys().any(|(_, input)| input == "roll_rate"));
+    assert_reconverged(
+        &d,
+        &i,
+        &exact,
+        &[
+            ("Wing", 17, 1e-5),
+            ("trim_target_CL", 0, 1e-5),
+            ("trim_target_Cl", 0, 1e-6),
+            ("beta", 0, 1e-5),
+            ("yaw_rate", 0, 1e-5),
+            ("control_elevator", 0, 1e-5),
+            ("moment_ref_y", 0, 1e-5),
+        ],
+    )
+    .await;
+
+    // A value supplied for a solved rate has no effect, as for any solved state.
+    i.insert("roll_rate".into(), array(vec![0.4]));
+    let supplied = d.compute(&i).await.unwrap();
+    assert_eq!(supplied["roll_rate"], outputs["roll_rate"]);
+}

@@ -1,0 +1,214 @@
+/* Shared marks for the documentation figures. Every colour is a site token, so
+   the figures follow the light and dark themes. The accent is the only hue:
+   series are told apart by weight, dash and marker as well as by tone. */
+
+.svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    font-family: var(--z-sans);
+    font-feature-settings: "tnum" 1;
+    overflow: visible;
+}
+
+.svg line,
+.svg path,
+.svg polyline,
+.svg polygon,
+.svg rect,
+.svg circle {
+    vector-effect: non-scaling-stroke;
+}
+
+/* Two figures side by side on a wide page, stacked on a narrow one. */
+.pair {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1.25rem 2rem;
+}
+
+@media (min-width: 880px) {
+    .pair {
+        grid-template-columns: 1fr 1fr;
+    }
+}
+
+/* ── Plot frame ─────────────────────────────────────────────────────────── */
+
+.axis {
+    stroke: var(--z-ink);
+    stroke-width: 1;
+    fill: none;
+}
+
+.tick {
+    stroke: var(--z-line-strong);
+    stroke-width: 1;
+}
+
+.grid {
+    stroke: var(--z-line);
+    stroke-width: 1;
+}
+
+.label {
+    font-size: 13.5px;
+    fill: var(--z-ink-2);
+}
+
+.small {
+    font-size: 12px;
+    fill: var(--z-ink-3);
+}
+
+.strong {
+    font-size: 13.5px;
+    fill: var(--z-ink);
+    font-weight: 600;
+}
+
+.accentText {
+    font-size: 13.5px;
+    fill: var(--z-accent-ink);
+    font-weight: 600;
+}
+
+.mono {
+    font-family: var(--z-mono);
+    font-size: 12.5px;
+    fill: var(--z-ink-2);
+}
+
+.monoStrong {
+    font-family: var(--z-mono);
+    font-size: 12.5px;
+    fill: var(--z-ink);
+}
+
+/* ── Series tones ───────────────────────────────────────────────────────── */
+
+.ink {
+    fill: none;
+    stroke: var(--z-ink);
+    stroke-width: 1.75;
+}
+
+.accent {
+    fill: none;
+    stroke: var(--z-accent);
+    stroke-width: 1.75;
+}
+
+.muted {
+    fill: none;
+    stroke: var(--z-ink-3);
+    stroke-width: 1.5;
+}
+
+.faint {
+    fill: none;
+    stroke: var(--z-line-strong);
+    stroke-width: 1.5;
+}
+
+.dashed {
+    stroke-dasharray: 5 4;
+}
+
+.dotted {
+    stroke-dasharray: 1.5 3.5;
+}
+
+.inkFill {
+    fill: var(--z-ink);
+    stroke: none;
+}
+
+.accentFill {
+    fill: var(--z-accent);
+    stroke: none;
+}
+
+.mutedFill {
+    fill: var(--z-ink-3);
+    stroke: none;
+}
+
+.surfaceFill {
+    fill: var(--z-surface);
+    stroke-width: 1.5;
+}
+
+.accentSoft {
+    fill: var(--z-accent-soft);
+    stroke: none;
+}
+
+.raised {
+    fill: var(--z-raised);
+    stroke: var(--z-line-strong);
+    stroke-width: 1;
+}
+
+/* ── Geometry ───────────────────────────────────────────────────────────── */
+
+.panel {
+    fill: none;
+    stroke: var(--z-line-strong);
+    stroke-width: 1;
+}
+
+.panelFilled {
+    stroke: var(--z-surface);
+    stroke-width: 0.75;
+}
+
+.ghost {
+    fill: none;
+    stroke: var(--z-line-strong);
+    stroke-width: 1;
+    stroke-dasharray: 3 3;
+}
+
+.outline {
+    fill: none;
+    stroke: var(--z-ink);
+    stroke-width: 1.5;
+}
+
+.highlight {
+    fill: var(--z-accent-soft);
+    stroke: var(--z-accent);
+    stroke-width: 1;
+}
+
+/* ── Diagrams ───────────────────────────────────────────────────────────── */
+
+.box {
+    fill: var(--z-surface);
+    stroke: var(--z-line-strong);
+    stroke-width: 1;
+}
+
+.boxAccent {
+    fill: var(--z-accent-soft);
+    stroke: var(--z-accent);
+    stroke-width: 1;
+}
+
+.boxQuiet {
+    fill: var(--z-raised);
+    stroke: none;
+}
+
+.connector {
+    fill: none;
+    stroke: var(--z-ink-3);
+    stroke-width: 1.25;
+}
+
+.connectorAccent {
+    fill: none;
+    stroke: var(--z-accent);
+    stroke-width: 1.5;
+}

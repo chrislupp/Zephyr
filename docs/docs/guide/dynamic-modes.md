@@ -2,6 +2,9 @@
 sidebar_position: 8
 ---
 
+import Figure from "@site/src/components/figures/Figure";
+import { ModeRegionsFigure } from "@site/src/components/figures/DynamicModes";
+
 # Dynamic Modes
 
 `EigenmodeAnalysis` assembles a linearized rigid-body system from stability
@@ -35,7 +38,7 @@ for mode in &modes.modes {
 }
 ```
 
-## The three systems
+## Longitudinal, lateral and full systems {#the-three-systems}
 
 | Call | Size | States |
 | --- | --- | --- |
@@ -56,7 +59,8 @@ reported eigenvalues came from, so a result can be checked independently.
 
 ## Rate derivative scaling
 
-This is the one convention to get right before reading an absolute frequency.
+Check the normalization of the rate derivatives before interpreting mode
+frequencies.
 
 The solver's body rates are nondimensionalized against a **unit freestream and
 one geometry length unit**, and `StabilityDerivatives::by_roll_rate` and friends
@@ -68,11 +72,10 @@ derivative by the conventional half-span or half-chord factor: $b/2V$ for the
 lateral rates, $c/2V$ for pitch rate. In other words, it reads the derivatives
 as being with respect to $\hat p = pb/2V$, $\hat q = qc/2V$, $\hat r = rb/2V$.
 
-Those two readings coincide only when the relevant reference length equals two
-geometry length units. For any other model, scale the rate derivatives yourself
-before handing over a `StabilityDerivatives`, or treat the resulting mode
-frequencies as relative rather than absolute. Eigenvalue *signs* and therefore
-stability conclusions are unaffected by a positive rescaling.
+The two conventions coincide only when the relevant reference length equals
+two geometry length units. Otherwise, rescale the rate derivatives to the
+convention expected by `EigenmodeAnalysis` before interpreting the
+eigenvalues.
 
 ## Mass properties
 
@@ -98,11 +101,10 @@ $$
 \end{pmatrix}
 $$
 
-`inertia_tensor()` and `set_inertia_tensor()` convert both ways, so a tensor
-from elsewhere round-trips without you having to remember the sign.
-`inverse_inertia_tensor()` is fallible and reports a singular tensor rather than
-producing garbage. The mass reader in
-[AVL Input Files](./avl-files.md) produces these directly from a `.mass` file.
+Use `inertia_tensor()` and `set_inertia_tensor()` to convert between the
+stored products of inertia and a matrix. `inverse_inertia_tensor()` returns an
+error if the matrix is singular. The [AVL mass reader](./avl-files.md) loads
+mass properties from a `.mass` file.
 
 `FlightState` carries airspeed, the angles, the normalized rates, the Euler
 attitude, density, and gravity. `dynamic_pressure()` is $\tfrac12\rho V^2$ from
@@ -127,10 +129,10 @@ classification:
 | `is_stable()` | $\mathrm{Re}(\lambda) < 0$ |
 | `is_oscillatory()` | nonzero imaginary part |
 
-`time_constant` is the time to halve, not the $1/e$ time; it differs from the
-usual definition by a factor of $\ln 2$.
+`time_constant` reports the time for the amplitude to halve. For a decaying
+mode, this is $\ln 2$ times the usual $1/e$ time.
 
-Classification is heuristic and deliberately simple:
+Zephyr classifies modes using frequency and damping thresholds.
 
 - **Longitudinal.** An oscillatory mode with frequency above 1 rad/s and damping
   ratio above 0.1 is `ShortPeriod`; an oscillatory mode below 1 rad/s is
@@ -138,15 +140,45 @@ Classification is heuristic and deliberately simple:
 - **Lateral.** Any oscillatory mode is `DutchRoll`. A real mode with damping
   below $-0.5$ is `RollSubsidence`; any other real mode is `Spiral`.
 
-Those thresholds are absolute, in rad/s, and they were chosen for
-conventionally-sized aircraft. A small UAV or a very large aircraft will be
-misclassified. The eigenvalues are always correct; only the label is a guess, so
-read `eigenvalue` rather than relying on the name when the sizing is unusual.
+<Figure number={1} caption={<>Classification regions in the complex plane for the longitudinal and lateral systems, with frequency taken as |Im <i>λ</i>|. Dots: the <code>stability_analysis</code> example's longitudinal eigenvalues, a short-period pair at −0.721 ± 1.115i and two real roots classified <code>Other</code>, which <code>name()</code> displays as Unknown.</>}>
+    <ModeRegionsFigure />
+</Figure>
+
+The frequency thresholds are absolute values in rad/s. They can misclassify
+modes on unusually small or large aircraft. In those cases, use the
+eigenvalues and eigenvectors to identify the modes. Classification has no
+effect on the computed eigenvalues.
 
 Modes are sorted deterministically, so two runs of the same case list them in
 the same order. `EigenmodeResults` offers `short_period()`, `phugoid()`,
 `dutch_roll()`, `modes_of_type(..)`, and `is_stable()`, the last being true only
 when every mode is stable.
 
-Runnable: `cargo run --example stability_analysis`. See
-[Stability Modes](../examples/stability-modes.md).
+## Through Philote
+
+The VLM discipline's `dynamic_modes` option runs the longitudinal and the
+lateral analysis on the solved state, trimmed when trim is configured, and
+returns their eigenvalues as `longitudinal_eigenvalues_real`,
+`longitudinal_eigenvalues_imag`, `lateral_eigenvalues_real` and
+`lateral_eigenvalues_imag`: four values each, in 1/s, most damped first, both
+members of a conjugate pair present and adjacent.
+
+It takes the rest of the model as seven inputs:
+
+| Input | Becomes |
+| --- | --- |
+| `mass`, `inertia_xx`, `inertia_yy`, `inertia_zz` | the `MassProperties`, with zero products of inertia |
+| `air_density`, `gravity` | the `FlightState` values of the same names |
+| `pitch_attitude` | `FlightState::theta`, in radians |
+
+The centre of gravity is the moment reference point, and the airspeed is
+$\sqrt{2q/\rho}$ from the `dynamic_pressure` input and the density. The
+flight state's angles and rates are the evaluated condition's.
+
+The discipline returns eigenvalues only. Mode names, damping ratios, the
+system matrix and the full twelve-state system are in the Rust API. The
+eigenvalues have no partials.
+
+Run [Stability Modes](../examples/stability-modes.md) with `python
+examples/stability_analysis.py` against a VLM server or with `cargo run
+--example stability_analysis`.

@@ -115,14 +115,24 @@ fn analysis_rejects_invalid_derivative_requests() {
         );
     }
 
-    let mut controlled = Analysis::from_aircraft(&controlled_wing());
+    // A deflected control does not restrict geometry derivatives; a section
+    // drag polar does.
     let section = Input::Section {
         surface: 0,
         section: 0,
         variable: GeometryVariable::Chord,
     };
     assert!(
-        controlled
+        Analysis::from_aircraft(&controlled_wing())
+            .evaluate(&deflected(), &gradient(Output::Lift, section.clone()))
+            .is_ok()
+    );
+    let mut polar = controlled_wing();
+    for section in polar.surfaces_mut()[0].sections_mut() {
+        section.set_viscous_polar([-1.0, 0.03, 0.0, 0.01, 1.0, 0.03]);
+    }
+    assert!(
+        Analysis::from_aircraft(&polar)
             .evaluate(&deflected(), &gradient(Output::Lift, section))
             .is_err()
     );

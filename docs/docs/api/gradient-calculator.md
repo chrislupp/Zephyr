@@ -4,13 +4,12 @@ sidebar_position: 13
 
 # GradientCalculator
 
-`gradients::GradientCalculator` is the working gradient interface: install
-geometry once, choose outputs, then ask for flight-condition, section-geometry,
-mesh-node, or control derivatives. Everything is analytical; there is no
-finite-difference path.
+`gradients::GradientCalculator` computes analytical derivatives with respect
+to flight conditions, section geometry, mesh nodes and controls. Set the
+geometry once and select the outputs for each calculation.
 
-The guide sheet is
-[Analytical and Adjoint Gradients](../guide/automatic-differentiation.md).
+See [Analytical and Adjoint Gradients](../guide/automatic-differentiation.md)
+for the derivation and examples.
 
 ```rust
 use zephyr_vlm::gradients::{AeroOutput, GradientCalculator, OutputSelection};
@@ -70,11 +69,9 @@ Selecting lift alone removes six adjoint solves per gradient set.
 Each is an `AeroGradients`: the six coefficient derivatives in `coefficients`
 plus `induced_drag`, indexable with `get(output)`.
 
-Moving the reference point does two independent things — it changes every moment
-arm, and, because the point is also the centre the body rates rotate about, it
-shifts the rotational onset velocity and therefore the circulation. The second
-term vanishes when all three rates are zero, so at a non-rotating condition only
-the moment outputs respond.
+Moving the reference point changes the moment arms. At nonzero body rates, it
+also shifts the centre of rotation, changing the onset velocity and
+circulation. At zero rates, only the moments change.
 
 ## Section geometry
 
@@ -110,8 +107,7 @@ order fixed across an optimization.
 
 ## Restrictions
 
-**Geometry** adjoints reject two configurations, as errors rather than silent
-approximations:
+Geometry adjoints reject the following configurations.
 
 - lattices using `SymmetryConfig` image planes — duplicate explicitly with
   `y_duplicate`;
@@ -120,8 +116,9 @@ approximations:
 
 Flight-condition and control derivatives have neither restriction.
 
-Hinge placement and control span extent are configuration; there are no
-derivatives with respect to them.
+`GradientCalculator` holds the control definition fixed. For mesh hinge and
+gain derivatives, use [`Analysis`](./analysis.md) with `Input::ControlHinge`
+or `Input::ControlGain`. Control span limits remain fixed.
 
 ## Lower-level pieces
 
@@ -138,7 +135,6 @@ derivatives with respect to them.
 | `trefftz_circulation_gradients`, `trefftz_geometry_jvp`, `trefftz_geometry_vjp` | far-field derivatives; the VJP gives every endpoint and strip-chord sensitivity of a weighted far-field output in one call |
 | `panel_normal_jvp`, `interpolated_twist_jvp` | section-to-lattice directions |
 
-`solve_batched` is the one to reach for when a single output is differentiated
-against many inputs.
+Use `solve_batched` to solve several adjoint right-hand sides together.
 
 [`GradientCalculator` rustdoc](https://docs.rs/zephyr-vlm/latest/zephyr_vlm/gradients/struct.GradientCalculator.html)

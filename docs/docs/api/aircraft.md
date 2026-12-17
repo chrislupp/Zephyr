@@ -30,9 +30,9 @@ aircraft.add_surface(wing);
 | `reference_span` | aspect ratio and span efficiency only |
 | `moment_reference_point` | the point all moments are taken about |
 
-Nothing is inferred from the planform. A wrong reference area silently rescales
-every coefficient and is the most common first mistake;
-`total_planform_area()` and `total_span()` are available to check against.
+Set the reference dimensions explicitly. An incorrect area rescales all force
+and moment coefficients. Use `total_planform_area()` and `total_span()` to
+compare the reference values with the geometry.
 
 ## Flow and symmetry
 
@@ -58,12 +58,11 @@ differentiate — see [Geometry](../guide/geometry.md).
 
 ## Aggregates
 
-`total_vortex_count()`, `total_strip_count()`, `total_planform_area()`, and
-`total_span()` report what the mesher will actually build, computed from the
-same spanwise layout the mesher uses rather than from an independent count.
+`total_vortex_count()`, `total_strip_count()`, `total_planform_area()` and
+`total_span()` use the mesher's spanwise layout.
 
-Mutating a surface through `surfaces_mut()` after a solver has been given this
-aircraft does not invalidate that solver's caches. Call `set_aircraft` again, or
-use `VortexLatticeSolver::mutate_mesh` for an in-place lattice change.
+After editing a surface through `surfaces_mut()`, call `set_aircraft` again to
+refresh the solver's copy and clear its cache. To modify the lattice in place,
+use `VortexLatticeSolver::mutate_mesh`.
 
 [`Aircraft` rustdoc](https://docs.rs/zephyr-vlm/latest/zephyr_vlm/geometry/struct.Aircraft.html)

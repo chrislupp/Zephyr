@@ -58,6 +58,8 @@ pub(crate) struct LatticeDirections {
     pub normal: Vec<Vec3>,
     pub control_axes: Vec<Vec<Vec3>>,
     pub control_gains: Vec<Vec<Scalar>>,
+    /// Of each control influence's hinge point.
+    pub control_points: Vec<Vec<Vec3>>,
     pub local_chord: Vec<Scalar>,
     pub strip_chord: Vec<Scalar>,
 }
@@ -80,6 +82,11 @@ impl LatticeDirections {
                 .iter()
                 .map(|v| vec![0.0; v.len()])
                 .collect(),
+            control_points: mesh
+                .control_influences()
+                .iter()
+                .map(|v| vec![Vec3::zeros(); v.len()])
+                .collect(),
             local_chord: vec![0.0; mesh.vortex_count()],
             strip_chord: vec![0.0; mesh.strip_count()],
         }
@@ -101,6 +108,9 @@ pub(crate) struct LatticeCotangents {
     pub control_axes: Vec<Vec<Vec3>>,
     /// With respect to each control influence's gain.
     pub control_gains: Vec<Vec<Scalar>>,
+    /// With respect to each control influence's hinge point. Only a hinge
+    /// moment reads the point; a normal rotation depends on the axis alone.
+    pub control_points: Vec<Vec<Vec3>>,
     pub local_chord: Vec<Scalar>,
     pub strip_chord: Vec<Scalar>,
 }
@@ -123,6 +133,11 @@ impl LatticeCotangents {
                 .iter()
                 .map(|v| vec![0.0; v.len()])
                 .collect(),
+            control_points: mesh
+                .control_influences()
+                .iter()
+                .map(|v| vec![Vec3::zeros(); v.len()])
+                .collect(),
             local_chord: vec![0.0; mesh.vortex_count()],
             strip_chord: vec![0.0; mesh.strip_count()],
         }
@@ -142,6 +157,12 @@ impl LatticeCotangents {
                 self.control_axes
                     .iter()
                     .zip(&direction.control_axes)
+                    .flat_map(|(cotangents, tangents)| cotangents.iter().zip(tangents)),
+            )
+            .chain(
+                self.control_points
+                    .iter()
+                    .zip(&direction.control_points)
                     .flat_map(|(cotangents, tangents)| cotangents.iter().zip(tangents)),
             )
             .map(|(cotangent, tangent)| cotangent.dot(tangent))
@@ -278,13 +299,17 @@ impl<'a> GeometryAdjointContext<'a> {
             || direction.strip_chord.len() != mesh.strip_count()
             || direction.control_axes.len() != mesh.vortex_count()
             || direction.control_gains.len() != mesh.vortex_count()
+            || direction.control_points.len() != mesh.vortex_count()
             || direction
                 .control_axes
                 .iter()
                 .zip(&direction.control_gains)
+                .zip(&direction.control_points)
                 .zip(mesh.control_influences())
-                .any(|((axes, gains), influences)| {
-                    axes.len() != influences.len() || gains.len() != influences.len()
+                .any(|(((axes, gains), points), influences)| {
+                    axes.len() != influences.len()
+                        || gains.len() != influences.len()
+                        || points.len() != influences.len()
                 })
         {
             return Err(ZephyrError::InvalidGeometry(
@@ -772,6 +797,7 @@ pub(crate) fn scatter_mesh_node_cotangents(
     let mut control_point = cotangent.control_point.clone();
     let mut normal = cotangent.normal.clone();
     let mut control_axes = cotangent.control_axes.clone();
+    let mut control_points = cotangent.control_points.clone();
     let mut local_chord = cotangent.local_chord.clone();
     let mut strip_chord = cotangent.strip_chord.clone();
     if surface.y_duplicated {
@@ -799,6 +825,12 @@ pub(crate) fn scatter_mesh_node_cotangents(
                 let mirrored_axes = control_axes[mirrored].clone();
                 for (axis, mirrored_axis) in control_axes[original].iter_mut().zip(mirrored_axes) {
                     *axis += reflected_direction(mirrored_axis);
+                }
+                let mirrored_points = control_points[mirrored].clone();
+                for (point, mirrored_point) in
+                    control_points[original].iter_mut().zip(mirrored_points)
+                {
+                    *point += reflected_direction(mirrored_point);
                 }
                 local_chord[original] += local_chord[mirrored];
             }
@@ -876,9 +908,12 @@ pub(crate) fn scatter_mesh_node_cotangents(
                     &control.hinge_vector(surface, strip_offset),
                     &control_axes[vortex_index][influence],
                 );
+                // The hinge point is the midpoint of the strip's two hinge
+                // stations, each a fixed blend of two material nodes.
+                let point = control_points[vortex_index][influence];
                 for (j, sign) in [(strip_offset, -1.0), (strip_offset + 1, 1.0)] {
                     for (k, weight) in control.weights(surface, j) {
-                        nodes[k] += sign * weight * seed;
+                        nodes[k] += weight * (sign * seed + 0.5 * point);
                     }
                 }
                 influence += 1;
@@ -886,4 +921,108 @@ pub(crate) fn scatter_mesh_node_cotangents(
         }
     }
     Ok(nodes)
+}
+
+/// Cotangents of one mesh control's own definition: its gain, and its hinge
+/// coordinate at every spanwise node station.
+///
+/// The hinge places the axis and the hinge point through the same two-node
+/// blend [`scatter_mesh_node_cotangents`] uses, and sets each panel's share of
+/// the rotation through its coverage; the gain scales that share. Coverage is
+/// piecewise linear in the hinge coordinate, with a corner where a hinge
+/// station sits exactly on a node row. There the result is the one-sided
+/// derivative toward the panels the control deflects: for the hinge moving
+/// aft on a trailing-edge control, and forward on a leading-edge one.
+pub(crate) fn scatter_mesh_control_cotangents(
+    input: &MeshInput,
+    lattice: &VortexLattice,
+    surface_index: usize,
+    control_index: usize,
+    cotangent: &LatticeCotangents,
+) -> Result<(Scalar, Vec<Scalar>)> {
+    let surface = input
+        .surfaces
+        .get(surface_index)
+        .ok_or_else(|| ZephyrError::InvalidMesh("surface index is out of range".into()))?;
+    let control = surface
+        .controls
+        .get(control_index)
+        .ok_or_else(|| ZephyrError::InvalidMesh("control index is out of range".into()))?;
+    if control.gain.abs() <= EPSILON {
+        return Err(ZephyrError::InvalidMesh(format!(
+            "control '{}' has zero gain, which leaves nothing to differentiate",
+            control.name
+        )));
+    }
+    let surface_slot: usize = input.surfaces[..surface_index]
+        .iter()
+        .map(|surface| 1 + usize::from(surface.y_duplicated))
+        .sum();
+    let info = lattice
+        .surface_info()
+        .get(surface_slot)
+        .ok_or_else(|| ZephyrError::InvalidMesh("surface lattice is missing".into()))?;
+    let duplicate = if surface.y_duplicated {
+        Some(
+            lattice
+                .surface_info()
+                .get(surface_slot + 1)
+                .ok_or_else(|| {
+                    ZephyrError::InvalidMesh("mirrored surface lattice is missing".into())
+                })?,
+        )
+    } else {
+        None
+    };
+    let node = |i: usize, j: usize| *surface.node(i, j).expect("validated mesh index");
+    // The chordwise panel a hinge station sits in. On a node row it is the
+    // panel on the deflecting side, the only one of the two whose rotation
+    // the lattice holds: its coverage is what a step to that side changes.
+    let row = |j: usize| {
+        let hinge = control.hinge[j];
+        let row = if control.leading_edge {
+            (hinge.ceil() as usize).saturating_sub(1)
+        } else {
+            hinge.floor() as usize
+        };
+        row.min(surface.nx - 1)
+    };
+    // The node-row segment a hinge station slides along.
+    let slide = |j: usize| node(row(j) + 1, j) - node(row(j), j);
+    let mut by_gain = 0.0;
+    let mut by_hinge = vec![0.0; surface.ny + 1];
+    for strip_offset in control.span.clone() {
+        for chord_offset in 0..surface.nx {
+            if control.panel_gain(chord_offset, strip_offset).abs() <= EPSILON {
+                continue;
+            }
+            // This control's slot among the panel's influences: the lattice
+            // keeps only the controls that cover the panel, in order.
+            let slot = surface.controls[..control_index]
+                .iter()
+                .filter(|other| other.panel_gain(chord_offset, strip_offset).abs() > EPSILON)
+                .count();
+            let offset = strip_offset * surface.nx + chord_offset;
+            let original = info.first_vortex_index + offset;
+            let mut axis = cotangent.control_axes[original][slot];
+            let mut point = cotangent.control_points[original][slot];
+            let mut gain = cotangent.control_gains[original][slot];
+            if let Some(duplicate) = duplicate {
+                let mirrored = duplicate.first_vortex_index + offset;
+                axis += reflected_direction(cotangent.control_axes[mirrored][slot]);
+                point += reflected_direction(cotangent.control_points[mirrored][slot]);
+                gain -= control.duplicate_sign * cotangent.control_gains[mirrored][slot];
+            }
+            by_gain += gain * control.panel_gain(chord_offset, strip_offset) / control.gain;
+            let axis = normalized_direction(&control.hinge_vector(surface, strip_offset), &axis);
+            for (j, sign) in [(strip_offset, -1.0), (strip_offset + 1, 1.0)] {
+                by_hinge[j] += (sign * axis + 0.5 * point).dot(&slide(j));
+                if chord_offset == row(j) {
+                    let direction = if control.leading_edge { 1.0 } else { -1.0 };
+                    by_hinge[j] += gain * control.gain * 0.5 * direction;
+                }
+            }
+        }
+    }
+    Ok((by_gain, by_hinge))
 }

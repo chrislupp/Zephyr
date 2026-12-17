@@ -7,6 +7,257 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Docker images for the Philote VLM and mesh servers. GitHub Actions tests
+  both on Linux AMD64 and ARM64 and publishes them to Docker Hub as
+  `chrislupp/zephyr` and `chrislupp/zephyr-mesh`. The VLM image includes
+  parallel execution and Bora profile drag. Local builds can omit Bora
+  with `--build-arg BORA=false`.
+- Trim runs in half-wing mode. `MeshTrimSolver::solve_selective` converges
+  the same Newton iteration on the selective `Analysis` in a `SolverMode`, so
+  `SolverMode::HalfWing` trims a symmetric aircraft on one semispan, and
+  returns a `SelectiveTrimSolution` whose `compute_partials` gives the same
+  trimmed totals as `MeshTrimSolution`. A half-wing trim solves for `alpha`,
+  `pitch_rate` and symmetric controls and balances `CL`, `CD`, `Cm`, `Fx`,
+  `Fz` or `My`; a lateral state, an antisymmetric control or a lateral
+  balance is an `InvalidTrim` error.
+- The VLM Philote discipline's `trim` option combines with the `analysis_*`
+  options, which setup used to refuse. The trim then runs on the selective
+  analysis, on one semispan with `analysis_mode` `half_wing`. The solved
+  states are outputs beside the selected ones, `analysis_gradients` may name
+  a solved state as an output and a balance target or external load as an
+  input, and each declared partial is a total through the trim.
+  `panel_outputs`, hinge moments and control-geometry inputs work there too.
+- `Analysis` differentiates with respect to mesh nodes and section variables
+  with controls deflected, in full and half-wing mode. The request was
+  previously rejected whenever the flight condition listed a control, even at
+  zero deflection. The derivatives include the hinge axes that move with the
+  geometry, and for the six near-field coefficients they agree with
+  `GradientCalculator`, which already carried them.
+- The VLM Philote discipline's selective `analysis_*` options accept
+  `controls`. Each control is a `control_<name>` input in radians there as on
+  the ordinary path, `analysis_gradients` accepts those names, and mesh-node
+  partials hold with the controls deflected. Far-field induced drag and span
+  efficiency are thereby available, with exact partials, on a mesh that has a
+  flap. In `half_wing` mode an antisymmetric control must stay at zero.
+- The discipline's `outputs` option accepts the induced and far-field
+  quantities `CDi_near`, `CDv`, `CL_far`, `CY_far`, `CDi` and `e` next to the
+  coefficients and dimensional resultants. They have analytical partials with
+  respect to every input, are evaluated on the state already solved for the
+  other outputs, and combine with `trim`, `fixed_inputs` and `panel_outputs`;
+  under trim their partials include the converged trim response. A trimmed
+  Trefftz-plane induced drag can therefore be an objective.
+- `roll_rate`, `pitch_rate` and `yaw_rate` are trim variables of
+  `MeshTrimProblem`, and of the discipline's `trim` option, where a solved rate
+  becomes an output like a solved angle. Its sensitivities are analytical.
+
+- Hinge moments. `Output::HingeMoment(k)` is the hinge-moment coefficient of
+  the `k`-th control name (`Analysis::control_names` lists them in that
+  order), referenced to `q S c`: the generalized force conjugate to the
+  control's command, summed over every surface carrying the name. It has
+  analytical derivatives with respect to every input, in full and half-wing
+  mode, for direct meshes and section-based aircraft. The VLM Philote
+  discipline exposes it as the outputs `Ch_<control>` and, dimensional,
+  `hinge_moment_<control>`, on the ordinary path, through trim and on the
+  selective path.
+- A mesh control's own definition is differentiable. `Input::ControlGain` and
+  `Input::ControlHinge` are the gain and the hinge line of one control of a
+  direct-mesh surface; the hinge gradient arrives as the new
+  `GradientValue::Values`, one entry per spanwise node. Where a hinge sits
+  exactly on a node row it is the one-sided derivative toward the panels the
+  control deflects: the hinge moving aft for a trailing-edge control and
+  forward for a leading-edge one. The discipline's
+  `control_geometry_inputs` option makes them the inputs
+  `<surface>_<control>_gain` and `<surface>_<control>_hinge`, with analytical
+  partials of every output on every path.
+- `StripLoadAdjoint::strip_loads` returns the strip forces and moments its
+  cotangents differentiate; `operating_cotangents` gives every functional's
+  derivative with respect to the angles, the Mach number, the rates, the
+  reference point and each control from one batched solve
+  (`StripLoadOperatingDerivatives`); and `mesh_control_cotangents` gives the
+  derivatives with respect to each mesh control's gain and hinge line
+  (`MeshControlCotangent`).
+- The VLM Philote discipline has a `strip_loads` option: per surface, the
+  resultant force on each spanwise strip and its moment about the strip's
+  quarter chord, as the array outputs `<surface>_strip_force` and
+  `<surface>_strip_moment` (and `<surface>_mirror_...` for the mirrored half
+  of a duplicated surface). They have analytical partials with respect to
+  every input, node arrays included, and through an internal trim. Distributed
+  loads therefore now travel through Philote.
+- With the crate's `bora` feature, the discipline's `profile_drag` option
+  attaches Bora's lift-matched profile drag to those strips. The strip arrays
+  include it, the new output `CDp` is its total, and `airspeed` and
+  `kinematic_viscosity` become inputs, all with analytical partials.
+- The discipline takes image planes: `y_symmetry` and `z_symmetry`, with
+  `y_symmetry_plane` and `z_symmetry_plane`. A symmetric `y` image stands in
+  for a mirrored half and a symmetric `z` image is a ground plane. Partials
+  with respect to the operating condition, the reference quantities and the
+  controls are exact, through trim as well; node arrays must be listed in
+  `fixed_inputs`, because the geometry adjoints do not represent an image.
+- The discipline has `stability_outputs` and `dynamic_modes` options. The
+  first adds the stability derivatives by angle, rate and control, the neutral
+  point and the static margin; the second the eigenvalues of the longitudinal
+  and lateral systems, from added mass, inertia, density, gravity and attitude
+  inputs. Both follow the trimmed state and declare no partials.
+- The discipline has a `declared_partials` option naming the only
+  output/input pairs to declare and return on the ordinary path, trim
+  included. An input no pair names is treated as fixed.
+- The VLM Philote discipline has a `panel_outputs` option. When set, it adds
+  four arrays per surface to the outputs: `<surface>_circulation`, the panel
+  circulation in the order of the surface's nodes;
+  `<surface>_induced_velocity`, the induced velocity at each panel's bound
+  vortex; `<surface>_span_loading`, the strip normal loading `c c_n`; and
+  `<surface>_coefficients`, the surface's own six coefficients. They describe
+  the converged state, trimmed or not, and declare no partials. The option is
+  off by default and also works with the `analysis_*` options, half-wing mode
+  included.
+- Every example now has a Python script that solves the same case through the
+  Philote VLM discipline: `basic_analysis.py`, `trim_flight.py`,
+  `stability_analysis.py`, `vtk_visualization.py`, `control_surfaces.py`,
+  `mesh_trim.py` and `selective_analysis.py`, alongside the Rust programs. The
+  published crate now carries every Python example.
+
+### Changed
+
+- Rust builds now enable `bora` alongside `vtk` by default. Profile drag
+  still runs only when requested. To keep VTK export and omit Bora's
+  model weights and HDF5 reader, use `--no-default-features --features vtk`.
+- The documentation now uses Philote as the project name. The package name
+  remains `philote-mdo`.
+- Installation runs the Docker images of the current minor release series and
+  clones the release tag, where it used the `next` images and the `develop`
+  branch. The release workflow keeps both on the release being made. Its
+  dependency for following unreleased work now names `develop`; without a
+  branch it resolved to the latest release.
+- The crate's page on crates.io links to the documentation site, and docs.rs
+  builds the API reference with every feature enabled, so the Philote
+  disciplines and the `parallel` and `geometry-products` APIs appear there.
+- `CONTRIBUTING.md` says where pull requests go, which checks to run, and how
+  the changelog, the documentation and releases are handled.
+- The VLM Philote discipline's options are incremental: one omitted from a
+  request keeps its value. Previously a request without the surface options
+  reset every surface to an unnamed 1-by-1 panel and dropped every declared
+  control, while `outputs`, `trim` and the solver settings persisted.
+  `controls`, when sent, replaces the declared controls. A different number of
+  surfaces still starts the surface configuration over. As a consequence, a
+  request that sets panel counts without `surface_names` keeps the configured
+  surface name (`Wing` by default) instead of renaming it `surface_0`, and
+  `surface_names` alone now sets the surface count.
+- Both Philote disciplines reject what they used to accept silently: an
+  unknown option name, a boolean that is not clearly one (`"ture"` was read as
+  `false`), a count that is not a whole number, a zero panel count (the mesh
+  discipline clamped it to one), and a per-surface list with more entries than
+  surfaces. A rejected request now leaves the configuration untouched instead
+  of partly applied.
+- `GradientValue` has a third variant, `Values`, so a `match` on it must
+  cover it.
+- `Analysis` refuses a section-based aircraft that declares an image plane
+  (AVL's `iYsym` or `iZsym`). Its operators never assembled the image, so it
+  used to return the loads of the lattice without it; mirror the surfaces
+  with `YDUPLICATE`, or use `VortexLatticeSolver`, which does assemble images.
+- A name in `analysis_gradients` that matches no input is reported at setup
+  instead of when the option is set, so the option can precede the surfaces
+  and controls it names.
+- The documentation leads with Python. Every example page, the Quick Start and
+  Installation show the Python script, driving the Philote discipline, by
+  default, with the Rust program a tab away; the tab chosen is remembered from
+  page to page. Installation gains a section on building the discipline server
+  and installing the Python client.
+- `examples/trim_optimization.py` talks to the VLM discipline server directly
+  through the Philote Python client. The `philote_trim_optimization` example,
+  the Rust bridge it used to send each design through, is removed. The
+  optimization itself is unchanged, and the recorded results are regenerated.
+- The basic analysis, trim flight, stability analysis and VTK visualization
+  examples now use uniform panel spacing, so that the Rust programs and the
+  Python scripts solve the same lattice and print the same numbers. Their
+  results, and the documentation figures drawn from them, change accordingly.
+- The control surfaces example reports the flap's hinge moment and its
+  derivatives with respect to the flap and the angle of attack, in both
+  languages. `examples/stability_analysis.py` requests `stability_outputs` and
+  `dynamic_modes`, and prints the linearized derivatives and the longitudinal
+  eigenvalues the Rust program prints; it now sets the dynamic pressure of
+  50 m/s at sea level, which leaves its coefficients unchanged.
+- The guides follow what the discipline exposes. MDO Integration has a table
+  of every option of both disciplines, the fields of a control, the node
+  layout, and a section on the mesh discipline. Control Surfaces documents
+  hinge moments and the derivatives with respect to a control's hinge line and
+  gain, and Loads, Stability and Control Derivatives and Dynamic Modes each
+  say how to get their results through Philote. The Control Surfaces, Stability
+  Modes, Mesh Trim and Selective Analysis example pages cover hinge moments,
+  strip loads, mode eigenvalues and half-wing trim.
+
+- The documentation start page loads the same composition at every screen
+  size. The uCRM render is now placed and sized from the content column
+  instead of the viewport, so it no longer balloons and crops on very wide
+  screens or shifts between three unrelated layouts as the window narrows.
+  The case caption, the lift and induced-drag readouts and the panel-loading
+  colour bar are gone from it.
+- The start page's capability row is rewritten around speed, exact gradients
+  and verification. Its third visual is now the uCRM wing's spanwise loading
+  from Zephyr with AVL's values on it, in place of the list of fixture names,
+  and the cards no longer carry links.
+- The captions under the start page's three capability visuals are gone;
+  each card now goes straight from its visual to its name.
+- The documentation footer links to the Copyright and License page from every
+  page, after the copyright line. The start page no longer ends with its own
+  licence and public-release line.
+- Every example page in the documentation now has figures of the problem it
+  solves and the results it gets: lattices and meshes in plan view, lift
+  curves and polars, spanwise loadings, trim solutions, eigenvalues, adjoint
+  cotangents, work counters and optimization histories. The Getting Started
+  and Guide pages gain diagrams of axes, panels, data flow and solver stages,
+  and measured plots where a page makes a quantitative claim. The figures are
+  inline SVG components that follow the site theme, and every plotted number
+  comes from the solver through `docs/figure-data`, a small program outside
+  the published crate that rebuilds each page's case and exports its data.
+- The Performance guide page is now titled Tuning Performance.
+- The Philote Optimization example page is now titled Trimmed Sizing, after
+  the problem it solves. Its address is unchanged.
+- The Chord Optimization and Trimmed Sizing example pages show their
+  models as N2 diagrams in place of the box-and-arrow flow figures. Hovering
+  over, focusing or tapping a coupling lists the variables it carries. The
+  diagrams are [Prelude](https://chrislupp.github.io/Prelude/) files in
+  `docs/src/data/n2/`, drawn with `mdo-n2`; `npm run n2` in `docs/` renders
+  them.
+- The README now links to the quick start, API reference and Philote guide.
+  The documentation covers setup, units, solver reuse, mesh convergence and
+  the distinction between stability derivatives and optimization gradients.
+- Every figure caption in the docs is rewritten to state the case shown and
+  its result, without instructions on how to read the figure.
+- The documentation build now requires Node.js 22.22.2 or later on the 22.x
+  line, 24.15 or later on the 24.x line, or 26 and later, and CI builds the
+  site on Node.js 24. `jsdom`, which renders the N2 diagrams, moved to 31.
+
+### Fixed
+
+- Moving the reference point on a `VortexLatticeSolver` invalidates the
+  solution and its derivatives until the next solve. Previously, a body
+  rate could leave circulation from the old point marked valid. The solver
+  keeps the influence matrix and its factorization for reuse.
+- The Trim Flight example's horizontal tail was one tapered section run from
+  a 0.6 m chord at one tip to 0.4 m at the other, an asymmetric tail where a
+  root-to-tip taper was meant. The Rust example, the Python script and the
+  figure case now taper it from a 0.6 m root to 0.4 m at each tip: the
+  trimmed alpha moves from 5.9582° to 5.9525°, and with the elevator from
+  6.3285° and −6.2680° to 6.3284° and −6.3112°.
+- The VTK Visualization page no longer suggests colouring the surface mesh by
+  its `Cp` array, which is currently always zero; it says so, and its figure
+  uses `Circulation`.
+- The Dynamic Modes guide quotes the short-period eigenvalue the stability
+  example prints, −0.721 ± 1.115i, instead of a value from an earlier lattice.
+- The Stability Modes example page says that its moment reference sits just
+  behind the neutral point, so the wing it analyses is slightly unstable in
+  pitch, rather than implying a positive static margin.
+
+### Security
+
+- Updated the documentation build to use a patched `css-what`.
+- Updated `h2`, `serde_json`, `tokio` and `rustix` to patched releases.
+- The VTK exporter now writes binary arrays directly, removing the vulnerable
+  `quick-xml` and `lz4_flex` dependencies pulled in by `vtkio`. It also refuses
+  to overwrite an existing file or follow a link at its temporary path.
+
 ## [0.8.0] - 2026-12-06
 
 ### Added
@@ -456,7 +707,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   on an 8-performance-core M1 Pro. The default build remains single-threaded.
   `faer/rayon` is deliberately not enabled, since gemm's cache blocking differs
   between its sequential and parallel paths and would perturb the LU's last ULP.
-- Philote-MDO disciplines behind a non-default `philote` feature, built on the
+- Philote disciplines behind a non-default `philote` feature, built on the
   `philote-mdo` crate: `VlmDiscipline` maps node meshes plus a flight condition
   to the six force and moment coefficients, and `MeshDiscipline` maps a
   section parameterization to a node mesh and reference quantities. Both

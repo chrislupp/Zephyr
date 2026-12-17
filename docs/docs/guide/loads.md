@@ -2,11 +2,14 @@
 sidebar_position: 5
 ---
 
+import Figure from "@site/src/components/figures/Figure";
+import { InducedDragConvergenceFigure } from "@site/src/components/figures/Loads";
+
 # Loads and Coefficients
 
-`ForceCalculator` turns a circulation into loads. It performs two independent
-integrations — near field and far field — and reports both, because they fail in
-different ways and the disagreement between them is diagnostic.
+`ForceCalculator` integrates loads from the solved circulation in both the
+near field and the Trefftz plane. Comparing the two estimates of induced drag
+helps assess mesh convergence.
 
 ```rust
 let results = ForceCalculator::new().compute_for_aircraft(
@@ -14,11 +17,11 @@ let results = ForceCalculator::new().compute_for_aircraft(
 );
 ```
 
-`compute_for_aircraft` takes reference quantities and the constant profile-drag
-coefficient from the `Aircraft`. `compute_with_references` is the direct-mesh
-entry point and takes a `ReferenceQuantities` instead. Both return an
-`AerodynamicResults`; an invalid solution or an empty lattice yields a default
-result with `is_valid == false` rather than an error.
+For section geometry, `compute_for_aircraft` reads the reference quantities
+and constant profile-drag coefficient from `Aircraft`. For direct meshes, pass
+`ReferenceQuantities` to `compute_with_references`. Both return
+`AerodynamicResults`. Check `is_valid` before using the results. An invalid
+solution or empty lattice sets it to `false`.
 
 ## Near field
 
@@ -41,15 +44,14 @@ it.
 Strip moments are taken about the strip quarter-chord point, then transferred to
 the moment reference point by $\mathbf{r} \times \mathbf{F}$.
 
-This path gives all six coefficients, per-strip and per-surface records, and
-near-field induced drag. It is sensitive to chordwise resolution, because it
-depends on where along the chord the load actually sits.
+Near-field integration gives all six coefficients, strip and surface loads,
+and induced drag. Its drag estimate depends on how well the panels resolve the
+chordwise load distribution.
 
 ## Far field
 
-The Trefftz-plane integration uses only the **total circulation of each strip**,
-taken at the strip's last chordwise bound vortex, and the trailing-leg geometry.
-It gives lift, side force, and induced drag:
+The Trefftz-plane calculation uses the total circulation of each strip and the
+geometry of its trailing legs to compute lift, side force and induced drag.
 
 $$
 C_L = \frac{2}{S_{\text{ref}}}\sum_s \Gamma_s \Delta y_s,
@@ -59,16 +61,20 @@ C_Y = -\frac{2}{S_{\text{ref}}}\sum_s \Gamma_s \Delta z_s,
 C_{D_i} = \frac{1}{S_{\text{ref}}}\sum_s \Gamma_s (w_{y,s}\Delta z_s - w_{z,s}\Delta y_s)
 $$
 
-and span efficiency
+The span efficiency follows from these three coefficients.
 
 $$
 e = \frac{C_L^2 + C_Y^2}{\pi\,\mathrm{AR}\,C_{D_i}},
 \qquad \mathrm{AR} = \frac{b_{\text{ref}}^2}{S_{\text{ref}}}
 $$
 
-Because it needs no chordwise information, far-field induced drag converges with
-far fewer chordwise panels than the near-field value does. **On a coarse
-lattice, trust `far_field_induced_drag` over `near_field_induced_drag`.**
+`far_field_induced_drag` depends on strip circulation and typically converges
+with fewer chordwise panels than `near_field_induced_drag`. Check convergence
+in the spanwise direction separately, especially with nonuniform spacing.
+
+<Figure number={1} caption={<>Induced drag against chordwise panel count for a wing with 30° sweep and taper 0.4, at <i>α</i> = 5° with 24 strips per side. The Trefftz-plane value changes by less than 0.1 % from 1 to 32 chordwise panels. The near-field value is 68 % above it with one panel and still 9.6 % above it at 32.</>}>
+  <InducedDragConvergenceFigure />
+</Figure>
 
 Strips of the same component see no core radius in the Trefftz sum; strips of
 different components get one, taking the larger of the two scaled lengths. A
@@ -98,16 +104,16 @@ the source chord and width across components.
 | `reference_*`, `moment_reference_point` | the normalization actually used |
 | `surface_loads` | one record per **generated** surface, mirrors included |
 
-`AerodynamicResults::aspect_ratio()` and `ideal_induced_drag()` are convenience
-functions on the reference quantities; the latter is $C_L^2/\pi\mathrm{AR}$, the
-elliptic ideal to compare against.
+Use `AerodynamicResults::aspect_ratio()` to compute the aspect ratio from
+the reference dimensions. `ideal_induced_drag()` returns the elliptical
+loading limit $C_L^2/(\pi\,\mathrm{AR})$.
 
 ## Strip and surface records
 
 `SurfaceLoads` holds a surface's coefficients, its dimensionless force and
 moment vectors, its area, and a `StripLoads` for each of its strips.
 
-`StripLoads` is where spanwise distributions come from:
+Use the following `StripLoads` fields to extract spanwise distributions.
 
 | Field | Meaning |
 | --- | --- |
@@ -118,24 +124,23 @@ moment vectors, its area, and a `StripLoads` for each of its strips.
 | `normal_span_loading` | load normal to the strip, the span-loading curve |
 | `viscous_drag` | this strip's polar contribution |
 
-`StripLoads` also declares `induced_angle` and `induced_velocity`. The force
-integration does not currently fill them; they stay zero, and the VTK
-`InducedAlpha` array is zero with them. Per-panel induced velocity is available
-in `SolutionState::induced_velocity`, an `N × 3` matrix in body axes indexed by
-panel.
+The force integration leaves `StripLoads::induced_angle` and
+`induced_velocity` at zero, so the VTK `InducedAlpha` array is also zero. For
+panel velocities, use `SolutionState::induced_velocity`, an `N × 3` matrix in
+body axes.
 
 Surfaces appear in lattice order, each original followed by its mirror, matching
 `VortexLattice::surface_info`. Strips within a surface run spanwise.
 
-A caution on normalization: strip coefficients divide by the **aircraft**
-reference area and chord, not by the strip's own. Summing `strip.coefficients`
-over a surface reproduces the surface coefficient; dividing by the strip's own
-area to get a local $c_l$ is a conversion you have to do yourself.
+Strip coefficients use the **aircraft** reference area and chord. Summing
+`strip.coefficients` over a surface gives the surface coefficients. To recover
+a local $c_l$, multiply the strip lift coefficient by the ratio of reference
+area to strip area.
 
 ## Viscous drag
 
-Two additive mechanisms, both inviscid-result-plus-correction and neither
-coupled back into the circulation:
+Both profile-drag corrections add to the inviscid drag without changing
+circulation.
 
 - `Aircraft::set_profile_drag_coefficient` adds one constant to the aircraft
   drag coefficient.
@@ -148,20 +153,27 @@ The total appears as `viscous_drag` and is also folded into `coefficients.drag`.
 `near_field_induced_drag` is the difference, so it is the quantity to compare
 against `far_field_induced_drag`.
 
-See [Geometry](./geometry.md) for the polar's quadratic fit and its deliberate
-lack of clamping outside the fitted range.
+See [Geometry](./geometry.md) for the quadratic polar and its extrapolation
+beyond the fitted range.
 
 ## Dimensional loads
 
-`AerodynamicResults` is entirely dimensionless. To get forces, multiply by
-`dynamic_pressure * reference_area` — and by `reference_chord` as well for
-moments, including roll and yaw.
+Multiply force coefficients by `dynamic_pressure * reference_area` to obtain
+dimensional forces. For all three moments, multiply by `reference_chord` as
+well.
 
 Where the library produces dimensional loads itself — `trim::AeroQuantity::Fx`
 through `Mz`, and the Philote discipline's `Fx`–`Mz` outputs — it does that
 multiplication for you and reports mathematical right-hand moments in body
 axes, without the conventional `Cl`/`Cn` sign flips. External loads supplied to
 the trim solver must match that convention and reference point.
+
+## Hinge moments
+
+To compute hinge moments and their derivatives, request
+`analysis::Output::HingeMoment` through the selective analysis. Each control
+command has one coefficient normalized by $q\,S\,c$. See [Control
+Surfaces](./control-surfaces.md#hinge-moments).
 
 ## Lower-level access
 
@@ -170,3 +182,19 @@ returns `(lift, side, induced_drag, efficiency)`, which is useful when the
 near-field pass is not wanted. For distributed loads differentiated against an
 arbitrary functional — the aeroelastic case — see
 [Coupled Interfaces](./coupled-interfaces.md).
+
+## Through Philote
+
+The VLM discipline returns these loads as named outputs, each with analytical
+partials unless noted:
+
+| Loads | Discipline option and names |
+| --- | --- |
+| The six coefficients | `outputs`: `CL`, `CD`, `CY`, `Cl`, `Cm`, `Cn` |
+| Dimensional resultants | `outputs`: `Fx`, `Fy`, `Fz`, `Mx`, `My`, `Mz` |
+| Near-field induced, viscous and far-field values | `outputs`: `CDi_near`, `CDv`, `CL_far`, `CY_far`, `CDi`, `e` |
+| Hinge moments | `outputs`: `Ch_<control>`, `hinge_moment_<control>` |
+| Force and quarter-chord moment of every strip | `strip_loads`: `<surface>_strip_force`, `<surface>_strip_moment` |
+| Span loading, panel circulation, induced velocity and per-surface coefficients | `panel_outputs`, without partials |
+
+[MDO Integration](./mdo-integration.md) describes each.

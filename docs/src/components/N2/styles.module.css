@@ -1,0 +1,181 @@
+/* The diagram is as wide as its drawing and centred in the figure frame. Every
+   N2 shares one scale, so it shows at its natural size and only shrinks in a
+   narrower column. Colours come from here, not from the SVG: an element wears
+   the colour of its type, as it does in Prelude, set for each theme. */
+.n2 {
+    --n2-box: var(--z-surface);
+    --n2-component: #174ea6;
+    --n2-driver: #7a3b8f;
+    --n2-solver: #575294;
+    --n2-datablock: #9a4a1f;
+    --n2-container: #8aa0b8;
+    --n2-container-label: var(--z-ink-3);
+    --n2-line: #d8dee5;
+    --n2-point: var(--z-surface);
+    --n2-point-stroke: var(--z-ink-3);
+    --n2-active: var(--z-accent);
+
+    margin: 0.5rem auto 0.75rem;
+}
+
+:global([data-theme="dark"]) .n2 {
+    --n2-component: #8cc2ff;
+    --n2-driver: #c9a2e0;
+    --n2-solver: #aba6e0;
+    --n2-datablock: #e0a07a;
+    --n2-container: #55687c;
+    --n2-line: #263240;
+}
+
+.plot {
+    position: relative;
+}
+
+.svg :global(svg) {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+}
+
+.svg :global(.n2-connections polyline) {
+    stroke: var(--n2-line);
+    stroke-width: 8px;
+}
+
+.svg :global(.n2-box) {
+    fill: var(--n2-box);
+    stroke: var(--n2-component);
+    stroke-width: 1.75px;
+}
+
+.svg :global(.n2-label) {
+    fill: var(--n2-component);
+    font-family: var(--z-sans);
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.svg :global(.n2-driver) {
+    stroke: var(--n2-driver);
+}
+
+.svg :global(.n2-label.n2-driver) {
+    fill: var(--n2-driver);
+    stroke: none;
+}
+
+.svg :global(.n2-solver) {
+    stroke: var(--n2-solver);
+}
+
+.svg :global(.n2-label.n2-solver) {
+    fill: var(--n2-solver);
+    stroke: none;
+}
+
+.svg :global(.n2-datablock) {
+    stroke: var(--n2-datablock);
+}
+
+.svg :global(.n2-label.n2-datablock) {
+    fill: var(--n2-datablock);
+    stroke: none;
+}
+
+/* A group or partition is a boundary around the elements it holds, with its
+   name riding the line. */
+.svg :global(.n2-box.n2-group),
+.svg :global(.n2-box.n2-partition) {
+    fill: none;
+    stroke: var(--n2-container);
+    stroke-width: 1.25px;
+    stroke-dasharray: 5 4;
+}
+
+.svg :global(.n2-tab) {
+    fill: var(--n2-container-label);
+    stroke: none;
+    font-family: var(--z-sans);
+    font-size: 12px;
+    font-style: italic;
+}
+
+.svg :global(.n2-coupling) {
+    fill: var(--n2-point);
+    stroke: var(--n2-point-stroke);
+    stroke-width: 1.5px;
+}
+
+/* Highlight over the active circle. */
+.dot {
+    position: absolute;
+    border-radius: 50%;
+    background: var(--n2-active);
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+}
+
+.svg :global(.n2-hit) {
+    fill: transparent;
+    stroke: none;
+    cursor: pointer;
+    outline: none;
+}
+
+.svg :global(.n2-hit:focus-visible) {
+    stroke: var(--n2-active);
+    stroke-width: 1.5px;
+    stroke-dasharray: 3 2;
+}
+
+/* Tooltip, on the side of the circle with more room; anchored at an edge near
+   the sides. */
+.tip {
+    --tip-x: -50%;
+    --tip-y: calc(-100% - 12px);
+
+    position: absolute;
+    z-index: 2;
+    width: max-content;
+    max-width: 16rem;
+    padding: 0.45rem 0.6rem;
+    border: 1px solid var(--z-line-strong);
+    border-radius: 6px;
+    background: var(--z-surface);
+    box-shadow: 0 4px 14px rgb(5 10 18 / 0.16);
+    font-size: 0.8rem;
+    line-height: 1.4;
+    color: var(--z-ink-2);
+    pointer-events: none;
+    transform: translate(var(--tip-x), var(--tip-y));
+}
+
+.tip[data-side="below"] {
+    --tip-y: 12px;
+}
+
+.tip[data-align="start"] {
+    --tip-x: -14px;
+}
+
+.tip[data-align="end"] {
+    --tip-x: calc(-100% + 14px);
+}
+
+.tipHead {
+    font-weight: 600;
+    color: var(--z-ink);
+    margin-bottom: 0.2rem;
+}
+
+.tipVars {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.tipVars code {
+    font-size: 0.95em;
+    padding: 0.05em 0.3em;
+}

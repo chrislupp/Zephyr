@@ -237,6 +237,11 @@ pub(crate) fn evaluate(
             work.moment_panels += mesh.vortex_count();
         }
     }
+    for output in &request.outputs {
+        if let Output::HingeMoment(control) = output {
+            values.insert(*output, hinge_moment(solver, condition, half, *control));
+        }
+    }
     if plan.far {
         let far = super::trefftz::evaluate(solver, half, plan.far_drag, work);
         for output in &request.outputs {
@@ -246,6 +251,45 @@ pub(crate) fn evaluate(
         }
     }
     Ok((values, details))
+}
+
+/// Hinge-moment coefficient of the control at `control` in the lattice's
+/// sorted name list. See [`Output::HingeMoment`].
+fn hinge_moment(
+    solver: &VortexLatticeSolver,
+    condition: &FlightCondition,
+    half: bool,
+    control: usize,
+) -> Scalar {
+    let mesh = solver.mesh();
+    let reference = solver.reference_quantities();
+    let name = &mesh.control_surface_names()[control];
+    let freestream = VortexLatticeSolver::freestream_direction(condition);
+    let mut moment = 0.0;
+    for (i, (v, influences)) in mesh
+        .vortices()
+        .iter()
+        .zip(mesh.control_influences())
+        .enumerate()
+    {
+        for influence in influences.iter().filter(|k| &k.name == name) {
+            let force = 2.0
+                * solver.solution().circulation[i]
+                * (freestream + induced(solver, i))
+                    .cross(&(v.bound_vortex_right - v.bound_vortex_left));
+            let sides = if half {
+                1.0 + influence.reflection_sign
+            } else {
+                1.0
+            };
+            moment += sides
+                * influence.gain
+                * influence
+                    .hinge_axis
+                    .dot(&(v.bound_vortex_center - influence.hinge_point).cross(&force));
+        }
+    }
+    moment / (reference.area * reference.chord)
 }
 
 pub(crate) fn expand_circulation(solver: &VortexLatticeSolver, half: bool) -> VecX {

@@ -14,11 +14,11 @@ import {
 
 # Performance
 
-This page reports the run times of seven vortex-lattice codes on one wing at
-eight lattice sizes, from 64 to 8192 panels, for function evaluations and,
-where a code provides them, gradients. The times were measured on one machine;
-other hardware, compilers, BLAS libraries or settings will give other numbers.
-For tuning Zephyr itself, see the [Performance guide](../guide/performance.md).
+We timed seven vortex-lattice codes on the same wing at eight resolutions,
+from 64 to 8192 panels. The comparison covers function evaluations and, where
+available, gradients. All runs used the same machine. Hardware, compiler
+settings and BLAS implementations can affect the timings. For advice on tuning
+Zephyr, see [Tuning Performance](../guide/performance.md).
 
 The harness, inputs and raw timings are in
 [`benchmarks/solver-comparison`](https://github.com/chrislupp/Zephyr/tree/develop/benchmarks/solver-comparison).
@@ -29,8 +29,9 @@ Every figure and table on this page is drawn from the committed results.
 <figure>
 <BenchmarkWingFigure />
 <figcaption>
-The benchmark wing in plan view, with the 256-panel lattice: 8 chordwise and
-16 spanwise panels on each semispan.
+The benchmark wing: 10 m span, 25° leading-edge sweep, 1.5 m root and 0.6 m
+tip chord, flat and untwisted. Shown with the 256-panel lattice, 8 chordwise by
+16 spanwise uniform panels per semispan.
 </figcaption>
 </figure>
 
@@ -49,7 +50,7 @@ spanwise panels on each semispan:
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Lattice | 4 × 8 | 4 × 16 | 8 × 16 | 8 × 32 | 8 × 64 | 16 × 64 | 16 × 128 | 16 × 256 |
 
-Every code solves the full span; no symmetry option was used.
+All codes solved the full span with symmetry disabled.
 
 | Code | Version |
 | --- | --- |
@@ -76,8 +77,8 @@ and is timed marching 15 steps behind a rigid wake.
 | Slow cases | when the warm-up takes over 20 s, one timed sample follows it and is reported alone |
 | Ladder | a code's ladder stops after a sample over 120 s, or where the code cannot run the next lattice |
 
-What one sample contains depends on the kind of code. Each time covers what a
-design loop pays to evaluate a changed geometry.
+Each sample measures one evaluation after a change in geometry. The operations
+included in that evaluation vary by code.
 
 | Code | One function sample |
 | --- | --- |
@@ -89,11 +90,10 @@ design loop pays to evaluate a changed geometry.
 | DUST | one `dust` process: 15 time steps from preprocessed geometry |
 | Zephyr | `Analysis::from_mesh` and one `evaluate` requesting CL and induced drag |
 
-AVL, VSPAERO and DUST run as separate programs that read and write files, so
-their times include process start-up and file I/O. In-memory library calls do
-not pay that cost. It dominates on small lattices: on 64 panels, AVL's 16 ms
-compares with 0.7 ms for OptVL, which runs AVL's Fortran in memory. On large
-lattices it is negligible.
+The timings for AVL, VSPAERO and DUST include process startup and file I/O.
+This overhead dominates on small lattices. At 64 panels, AVL takes 16 ms and
+OptVL, which runs AVL's Fortran routines in memory, takes 0.7 ms. Startup and
+I/O account for a negligible fraction of the time on large lattices.
 
 AVL always solves for the six unit freestream and rotation cases and computes
 stability derivatives as part of `OPER`. OptVL does the same. The other codes
@@ -104,8 +104,10 @@ solve for the one flight condition requested.
 <figure>
 <FunctionTimeFigure />
 <figcaption>
-Median wall-clock time of one function evaluation against lattice size. The
-dotted lines have slopes N² and N³.
+Median wall-clock time of one function evaluation against panel count, with
+N² and N³ slopes dotted. The dense direct solvers lie between the two and
+steepen toward N³ as the factorization takes over; VSPAERO's iterative
+multipole solver grows more slowly.
 </figcaption>
 </figure>
 
@@ -153,8 +155,8 @@ A dash means the case was not run:
 
 ## Gradients
 
-Four of the six other codes provide gradients. They do not all
-differentiate the same thing, so the inputs are listed with the times.
+Four of the six other codes provide gradients. The table lists the inputs each
+code differentiates because the sets differ.
 
 | Code | Method | Outputs | Inputs |
 | --- | --- | --- | --- |
@@ -176,7 +178,9 @@ A gradient sample includes the function evaluation it belongs to: OptVL runs
 <GradientTimeFigure />
 <figcaption>
 Median wall-clock time of one function evaluation with gradients, against
-lattice size.
+panel count. The inputs differ by code (see the table above): an adjoint costs
+one transposed solve per output regardless of the number of inputs, whereas
+forward-mode AD scales with the number of inputs.
 </figcaption>
 </figure>
 
@@ -191,8 +195,8 @@ lattice size.
     ]}
 />
 
-The ratio of gradient time to function time shows what the derivatives cost
-relative to the analysis they belong to:
+Divide the time for a function and its gradients by the time for the function
+alone to measure the relative cost of derivatives.
 
 <GradientRatioTable
     panels={[64, 512, 1024, 2048, 4096]}

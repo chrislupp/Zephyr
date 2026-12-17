@@ -49,32 +49,29 @@ if let (Some(path), Some(line)) = (&location.path, location.line) {
 }
 ```
 
-The path and the 1-based line number are **separate fields**, not baked into a
-rendered message, so a caller can jump to the line or group errors by file
-without parsing a string back apart. `Display` renders them for a message.
+The path and 1-based line number are separate fields. Use them to group errors
+by file or navigate to a source line. `Display` includes both in the error
+message.
 
 Constructors, for code building on the readers: `ZephyrError::io`,
 `ZephyrError::parse`, `ZephyrError::parse_path`, and `with_source_path`, which
 attaches a path to an error raised by a text parser.
 
-## Things that are not errors
+## Checking result status {#things-that-are-not-errors}
 
-Two outcomes are deliberately **not** errors, and both are read wrongly often
-enough to be worth stating:
+Two APIs report failure through the returned value.
 
-- **`TrimSolver` nonconvergence** is a `TrimStatus` on a returned `TrimResult`,
-  which carries its last state either way. Check `status` before the numbers.
-  (`MeshTrimSolver` does the opposite: a failure there *is* an error.)
-- **An invalid force result** is `AerodynamicResults` with
-  `is_valid == false` and every field at its default. Check `is_valid`; a
-  default result is all zeros, which is a plausible-looking lie.
+- **Section trim.** Check `TrimResult::status` before using the last iterate.
+  `TrimSolver` returns it even when convergence fails. `MeshTrimSolver` returns
+  an error on failure.
+- **Force integration.** Check `AerodynamicResults::is_valid` before
+  interpreting zero loads. An invalid result has all fields set to their
+  defaults.
 
 ## Mach and validity
 
-`VortexLatticeSolver::solve` rejects Mach at or above 1 with
-`InvalidFlightCondition` rather than returning the incompressible answer. It
-also rejects non-finite angles, rates, Mach, and dynamic pressure, and negative
-Mach or dynamic pressure. A NaN that reached the right-hand side would otherwise
-produce an all-NaN circulation reported as a valid solution.
+`VortexLatticeSolver::solve` returns `InvalidFlightCondition` for non-finite
+angles, rates, Mach number or dynamic pressure. Mach must satisfy $0 \le M <
+1$, and dynamic pressure must be nonnegative.
 
 [`ZephyrError` rustdoc](https://docs.rs/zephyr-vlm/latest/zephyr_vlm/error/enum.ZephyrError.html)

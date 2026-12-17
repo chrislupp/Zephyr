@@ -24,6 +24,9 @@
 
 //! Controls on an externally deformed mesh, with coefficient and load adjoints.
 use zephyr_vlm::aero::ForceCalculator;
+use zephyr_vlm::analysis::{
+    Analysis, AnalysisRequest, GradientRequest, GradientValue, Input, Output,
+};
 use zephyr_vlm::core::Vec3;
 use zephyr_vlm::geometry::{MeshControlSurface, MeshInput, SurfaceMesh};
 use zephyr_vlm::gradients::{GradientCalculator, StripLoadAdjoint, StripLoadCotangent};
@@ -79,6 +82,33 @@ fn main() -> zephyr_vlm::Result<()> {
             "dCL/d{} = {:.6} per radian",
             control.name, control.by_deflection.coefficients.lift
         );
+    }
+
+    // The flap's hinge moment, a coefficient of q S c, with two derivatives.
+    // Hinge moments are indexed by the control's place among the sorted names.
+    let mut analysis = Analysis::from_mesh(&mesh);
+    let flap = analysis
+        .control_names()
+        .iter()
+        .position(|name| name == "flap")
+        .map(Output::HingeMoment)
+        .expect("the mesh declares a flap");
+    let request = AnalysisRequest {
+        outputs: vec![flap],
+        gradients: [Input::Control("flap".into()), Input::Alpha]
+            .map(|input| GradientRequest {
+                output: flap,
+                input,
+            })
+            .to_vec(),
+        ..AnalysisRequest::default()
+    };
+    let result = analysis.evaluate(&condition, &request)?;
+    println!("Ch = {:.6}", result.outputs[&flap]);
+    for (name, gradient) in ["flap", "alpha"].iter().zip(&result.gradients) {
+        if let GradientValue::Scalar(value) = gradient.value {
+            println!("dCh/d{name} = {value:.6} per radian");
+        }
     }
 
     // An external coupled solver supplies arbitrary strip-force/moment seeds.

@@ -123,6 +123,7 @@ fn gradients(r: &AnalysisResult) -> Vec<f64> {
             GradientValue::MeshNodes(nodes) => {
                 values.extend(nodes.iter().flat_map(|v| v.iter().copied()));
             }
+            GradientValue::Values(entries) => values.extend(entries),
         }
     }
     values

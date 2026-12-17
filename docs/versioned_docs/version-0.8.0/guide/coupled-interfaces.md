@@ -164,7 +164,7 @@ solver:
 ## Over a wire
 
 For frameworks that talk gRPC, the `philote` feature exposes the same thing as
-Philote-MDO disciplines — a mesh discipline and a VLM discipline, both explicit,
+Philote disciplines — a mesh discipline and a VLM discipline, both explicit,
 with analytical partials and optional internal trim. See
 [MDO Integration](./mdo-integration.md).
 

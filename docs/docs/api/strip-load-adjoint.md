@@ -8,8 +8,8 @@ sidebar_position: 14
 **distributed** strip forces and moments — the interface a coupled aeroelastic
 adjoint needs, where coefficient gradients are not enough.
 
-The guide sheet is [Coupled Interfaces](../guide/coupled-interfaces.md); the
-worked example is [Control Surfaces](../examples/control-surfaces.md).
+See [Coupled Interfaces](../guide/coupled-interfaces.md) for load conventions
+and [Control Surfaces](../examples/control-surfaces.md) for a worked example.
 
 ```rust
 use zephyr_vlm::core::Vec3;
@@ -34,9 +34,8 @@ StripLoadAdjoint::new(&solver, &condition, &moment_points) -> Result<Self>
 `moment_points` is one point per strip, where that strip's moment is taken.
 There must be exactly `strip_count` of them.
 
-Those points are held **fixed** during differentiation. In an aeroelastic
-coupling they usually move with the structure, and that motion is a separate
-term you differentiate yourself.
+The adjoint holds these points **fixed**. If they move with the structure,
+include the effect of that motion separately in the coupled derivative.
 
 Errors: `ZephyrError::InvalidSolution` for a stale solution,
 `ZephyrError::InvalidGeometry` for a moment-point count that does not match the
@@ -46,8 +45,8 @@ lattice or for an unsupported configuration below.
 
 ## `StripLoadCotangent`
 
-One functional's seed: `force` and `moment`, each a `Vec3` per strip.
-`zeros(strip_count)` starts from nothing.
+Each seed contains a `force` and a `moment` vector (`Vec3`) per strip. Use
+`zeros(strip_count)` to initialize all entries to zero.
 
 The seeded quantities are the **raw Kutta–Joukowski sums** — the sum of a
 strip's panel forces, and their moment about that strip's moment point — not the
@@ -64,19 +63,23 @@ adjoint solves. Pass them together.
 | `mesh_node_cotangents(&MeshInput, &seeds)` | one `MeshNodeCotangent` per seed: a `Vec3` per node per input surface, laid out like `SurfaceMesh::nodes` |
 | `flight_condition_cotangents(&seeds)` | one `TotalDerivative` per seed, with `by_alpha` and `by_beta` |
 | `control_cotangents(&seeds)` | per seed, `(name, derivative)` pairs per radian, sorted like the lattice's control list |
+| `operating_cotangents(&seeds)` | one `StripLoadOperatingDerivatives` per seed: `by_alpha`, `by_beta`, `by_mach`, the three rates, `by_reference_point` and `by_controls`, all from one batched solve |
+| `mesh_control_cotangents(&MeshInput, &seeds)` | per seed, a `MeshControlCotangent` per mesh control: `by_gain` and `by_hinge`, one entry per spanwise node |
 
-`mesh_node_cotangents` requires the `MeshInput` to be the one that produced the
-solved lattice; a mismatch is `ZephyrError::InvalidMesh`, not a wrong answer. A
-cotangent whose length does not match the strip count is
-`ZephyrError::InvalidGeometry`.
+`strip_loads()` returns the values those seeds contract with: each strip's
+force and its moment about that strip's moment point, both divided by dynamic
+pressure, with the profile drag included when one is attached.
+
+Pass the original `MeshInput` to `mesh_node_cotangents`. A different mesh
+returns `ZephyrError::InvalidMesh`. If the seed length differs from the strip
+count, the method returns `ZephyrError::InvalidGeometry`.
 
 Control cotangents include the induced velocity and use the solved, deflected
 AIC, so they are valid at nonzero deflection.
 
 ## Restrictions
 
-The same two as the geometry adjoints, and both are errors rather than silent
-approximations:
+The mesh-node adjoint rejects the same configurations as the geometry adjoint.
 
 - **Explicit mirroring only.** A lattice using `SymmetryConfig` image planes is
   rejected; duplicate the wing with `y_duplicated`.

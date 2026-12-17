@@ -1,0 +1,161 @@
+{
+  "disciplines": [
+    {
+      "id": "driver",
+      "name": "IPOPT",
+      "type": "driver",
+      "inputs": [
+        "CDi",
+        "CL",
+        "reference_area"
+      ],
+      "outputs": [
+        "chord_cp",
+        "alpha"
+      ]
+    },
+    {
+      "id": "design",
+      "name": "design",
+      "type": "datablock",
+      "outputs": [
+        "twist",
+        "zle",
+        "eta",
+        "halfspan"
+      ]
+    },
+    {
+      "id": "chord_spline",
+      "name": "chord_spline",
+      "type": "explicit",
+      "inputs": [
+        "chord_cp"
+      ],
+      "outputs": [
+        "chord_interp"
+      ]
+    },
+    {
+      "id": "quarter_chord",
+      "name": "quarter_chord",
+      "type": "explicit",
+      "inputs": [
+        "chord"
+      ],
+      "outputs": [
+        "xle"
+      ]
+    },
+    {
+      "id": "geometry",
+      "name": "geometry",
+      "type": "explicit",
+      "inputs": [
+        "chord",
+        "twist",
+        "xle",
+        "zle",
+        "halfspan",
+        "eta"
+      ],
+      "outputs": [
+        "mesh",
+        "reference_area",
+        "reference_span",
+        "reference_chord"
+      ]
+    },
+    {
+      "id": "aerodynamics",
+      "name": "aerodynamics",
+      "type": "explicit",
+      "inputs": [
+        "Wing",
+        "reference_area",
+        "reference_chord",
+        "reference_span",
+        "moment_ref_x",
+        "moment_ref_y",
+        "moment_ref_z",
+        "dynamic_pressure",
+        "alpha",
+        "beta",
+        "mach",
+        "roll_rate",
+        "pitch_rate",
+        "yaw_rate"
+      ],
+      "outputs": [
+        "CL",
+        "CDi"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "source": "geometry.mesh",
+      "sink": "aerodynamics.Wing"
+    },
+    {
+      "source": "geometry.reference_area",
+      "sink": "aerodynamics.reference_area"
+    },
+    {
+      "source": "geometry.reference_chord",
+      "sink": "aerodynamics.reference_chord"
+    },
+    {
+      "source": "geometry.reference_span",
+      "sink": "aerodynamics.reference_span"
+    },
+    {
+      "source": "chord_spline.chord_interp",
+      "sink": "geometry.chord"
+    },
+    {
+      "source": "design.eta",
+      "sink": "geometry.eta"
+    },
+    {
+      "source": "design.halfspan",
+      "sink": "geometry.halfspan"
+    },
+    {
+      "source": "design.twist",
+      "sink": "geometry.twist"
+    },
+    {
+      "source": "quarter_chord.xle",
+      "sink": "geometry.xle"
+    },
+    {
+      "source": "design.zle",
+      "sink": "geometry.zle"
+    },
+    {
+      "source": "chord_spline.chord_interp",
+      "sink": "quarter_chord.chord"
+    },
+    {
+      "source": "driver.chord_cp",
+      "sink": "chord_spline.chord_cp"
+    },
+    {
+      "source": "driver.alpha",
+      "sink": "aerodynamics.alpha"
+    },
+    {
+      "source": "aerodynamics.CDi",
+      "sink": "driver.CDi"
+    },
+    {
+      "source": "aerodynamics.CL",
+      "sink": "driver.CL"
+    },
+    {
+      "source": "geometry.reference_area",
+      "sink": "driver.reference_area"
+    }
+  ]
+}

@@ -58,9 +58,9 @@ FIRST VIEWPORT: Transparent navbar over the viewport (name with a logo
 mark, Docs, API, Examples, version, GitHub). Headline at about 64px over two
 lines, one-sentence lede, Get started (filled, light) and the install command
 (outlined, mono, copies on click). The uCRM wing render fills the right and
-centre, its trailing legs fading aft. A caption top right names the case.
-Along the bottom, readouts (C_L, C_Di, checked against OptVL 2.1.1) and the
-colour bar for panel loading.
+centre, its trailing legs fading aft, placed from the content column so the
+composition is the same at every screen size. Nothing else sits in the window:
+no caption, readouts or colour bar.
 
 SIGNATURE: The result window. On load the render resolves from the panel mesh
 into the coloured solution once (wireframe fades to loading, under a second);

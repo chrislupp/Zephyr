@@ -823,6 +823,7 @@ fn selective_parallel_results_are_independent_of_thread_count() {
                 GradientValue::MeshNodes(nodes) => {
                     result.extend(nodes.iter().flat_map(|v| v.iter().map(|x| x.to_bits())))
                 }
+                GradientValue::Values(values) => result.extend(values.iter().map(|x| x.to_bits())),
             }
         }
         result
@@ -909,4 +910,243 @@ fn half_wing_mesh_gradient_above_parallel_threshold_matches_difference() {
     m.surfaces[0].nodes[index].z -= 2.0 * step;
     let minus = value(&m, &c, SolverMode::HalfWing, output);
     close(nodes[index].z, (plus - minus) / (2.0 * step));
+}
+
+/// [`mesh`] with a symmetric flap inboard and an antisymmetric aileron
+/// outboard, hinged at different chordwise stations.
+fn controlled_mesh(nx: usize, ny: usize) -> MeshInput {
+    use zephyr_vlm::geometry::MeshControlSurface;
+    let mut m = mesh(nx, ny);
+    let hinge = |station: f64| vec![station; ny + 1];
+    let mut flap = MeshControlSurface::trailing_edge("flap", 0..ny / 2, hinge(nx as f64 - 1.0));
+    flap.gain = 0.8;
+    let mut aileron =
+        MeshControlSurface::trailing_edge("aileron", ny / 2..ny, hinge(nx as f64 - 1.4));
+    aileron.duplicate_sign = -1.0;
+    m.surfaces[0].controls = vec![flap, aileron];
+    m
+}
+
+/// A fixed, non-symmetric node perturbation that keeps root nodes on `y = 0`.
+fn node_direction(m: &MeshInput) -> Vec<Vec3> {
+    m.surfaces[0]
+        .nodes
+        .iter()
+        .enumerate()
+        .map(|(i, node)| {
+            Vec3::new(
+                (i as f64 * 0.7).sin(),
+                if node.y == 0.0 {
+                    0.0
+                } else {
+                    (i as f64 * 0.4).cos()
+                },
+                (i as f64 * 0.9).cos(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn mesh_node_gradients_hold_with_deflected_controls() {
+    let m = controlled_mesh(3, 4);
+    let direction = node_direction(&m);
+    let step = 1e-6;
+    let perturbed = |sign: f64| {
+        let mut p = m.clone();
+        for (node, d) in p.surfaces[0].nodes.iter_mut().zip(&direction) {
+            *node += sign * step * d;
+        }
+        p
+    };
+    let lateral = FlightCondition {
+        beta: 0.03,
+        roll_rate: 0.01,
+        yaw_rate: -0.004,
+        control_deflections: vec![("aileron".into(), -0.06), ("flap".into(), 0.11)],
+        ..condition()
+    };
+    // Half-wing mode admits the symmetric flap only; the aileron stays listed
+    // at zero, as a caller that always sends every control would list it.
+    let symmetric = FlightCondition {
+        control_deflections: vec![("aileron".into(), 0.0), ("flap".into(), 0.11)],
+        ..condition()
+    };
+    for (mode, c) in [
+        (SolverMode::Full, &lateral),
+        (SolverMode::Full, &symmetric),
+        (SolverMode::HalfWing, &symmetric),
+    ] {
+        let req = AnalysisRequest {
+            mode,
+            gradients: Output::ALL
+                .into_iter()
+                .map(|output| GradientRequest {
+                    output,
+                    input: Input::MeshNodes(0),
+                })
+                .collect(),
+            ..AnalysisRequest::default()
+        };
+        let result = Analysis::from_mesh(&m).evaluate(c, &req).unwrap();
+        for g in &result.gradients {
+            let GradientValue::MeshNodes(nodes) = &g.value else {
+                panic!("expected a node gradient")
+            };
+            let analytic: f64 = nodes.iter().zip(&direction).map(|(a, d)| a.dot(d)).sum();
+            let o = g.request.output;
+            let fd = (value(&perturbed(1.0), c, mode, o) - value(&perturbed(-1.0), c, mode, o))
+                / (2.0 * step);
+            assert!(
+                (fd - analytic).abs() < 2e-7 + 2e-6 * fd.abs(),
+                "{mode:?} {o:?}: analytic {analytic}, fd {fd}"
+            );
+        }
+    }
+
+    // The six near-field coefficients agree with the legacy geometry adjoint,
+    // which has always carried the control rotations.
+    let mut solver = VortexLatticeSolver::new();
+    solver.set_mesh(&m).unwrap();
+    solver.solve(&lateral).unwrap();
+    let mut calculator = GradientCalculator::new();
+    calculator.set_mesh(&m).unwrap();
+    let legacy = calculator
+        .mesh_node_gradients_from(&solver, &lateral)
+        .unwrap();
+    let req = AnalysisRequest {
+        gradients: [
+            Output::Lift,
+            Output::Drag,
+            Output::Side,
+            Output::Roll,
+            Output::Pitch,
+            Output::Yaw,
+        ]
+        .into_iter()
+        .map(|output| GradientRequest {
+            output,
+            input: Input::MeshNodes(0),
+        })
+        .collect(),
+        ..AnalysisRequest::default()
+    };
+    let result = Analysis::from_mesh(&m).evaluate(&lateral, &req).unwrap();
+    let blocks = [
+        &legacy[0].lift,
+        &legacy[0].drag,
+        &legacy[0].side,
+        &legacy[0].roll,
+        &legacy[0].pitch,
+        &legacy[0].yaw,
+    ];
+    for (g, block) in result.gradients.iter().zip(blocks) {
+        let GradientValue::MeshNodes(nodes) = &g.value else {
+            panic!("expected a node gradient")
+        };
+        for (a, b) in nodes.iter().zip(&block.nodes) {
+            for k in 0..3 {
+                close(a[k], b[k]);
+            }
+        }
+    }
+}
+
+#[test]
+fn section_gradients_hold_with_deflected_controls() {
+    use zephyr_vlm::geometry::ControlSurfaceDefinition;
+    use zephyr_vlm::gradients::GeometryVariable;
+    let mut aircraft = common::tapered_twisted_wing_mirrored();
+    aircraft.set_moment_reference_point(Vec3::new(0.3, 0.2, 0.1));
+    for s in aircraft.surfaces_mut()[0].sections_mut() {
+        s.add_control_surface(ControlSurfaceDefinition {
+            name: "flap".into(),
+            hinge_x_fraction: 0.7,
+            hinge_vector: Vec3::y(),
+            sign: 1.0,
+            gain: 1.0,
+        });
+    }
+    let c = FlightCondition {
+        control_deflections: vec![("flap".into(), 0.07)],
+        ..condition()
+    };
+    let outputs = [
+        Output::Lift,
+        Output::Drag,
+        Output::Pitch,
+        Output::FarFieldInducedDrag,
+        Output::SpanEfficiency,
+    ];
+    for mode in [SolverMode::Full, SolverMode::HalfWing] {
+        for variable in [
+            GeometryVariable::Chord,
+            GeometryVariable::Twist,
+            GeometryVariable::LeadingEdgeX,
+            GeometryVariable::LeadingEdgeZ,
+        ] {
+            let req = AnalysisRequest {
+                mode,
+                gradients: outputs
+                    .into_iter()
+                    .map(|output| GradientRequest {
+                        output,
+                        input: Input::Section {
+                            surface: 0,
+                            section: 1,
+                            variable,
+                        },
+                    })
+                    .collect(),
+                ..AnalysisRequest::default()
+            };
+            let result = Analysis::from_aircraft(&aircraft)
+                .evaluate(&c, &req)
+                .unwrap();
+            let evaluate = |step: f64| {
+                let mut changed = aircraft.clone();
+                let section = &mut changed.surfaces_mut()[0].sections_mut()[1];
+                match variable {
+                    GeometryVariable::Chord => {
+                        let chord = section.chord();
+                        section.set_chord(chord + step);
+                    }
+                    GeometryVariable::Twist => {
+                        let twist = section.twist_degrees();
+                        section.set_twist_degrees(twist + step);
+                    }
+                    GeometryVariable::LeadingEdgeX => {
+                        let p = *section.leading_edge();
+                        section.set_leading_edge(Vec3::new(p.x + step, p.y, p.z));
+                    }
+                    _ => {
+                        let p = *section.leading_edge();
+                        section.set_leading_edge(Vec3::new(p.x, p.y, p.z + step));
+                    }
+                }
+                Analysis::from_aircraft(&changed)
+                    .evaluate(
+                        &c,
+                        &AnalysisRequest {
+                            mode,
+                            outputs: outputs.to_vec(),
+                            ..AnalysisRequest::default()
+                        },
+                    )
+                    .unwrap()
+                    .outputs
+            };
+            let h = 1e-6;
+            let (plus, minus) = (evaluate(h), evaluate(-h));
+            for g in &result.gradients {
+                let o = g.request.output;
+                let fd = (plus[&o] - minus[&o]) / (2.0 * h);
+                assert!(
+                    (fd - scalar(&g.value)).abs() < 2e-7 + 2e-6 * fd.abs(),
+                    "{mode:?} {variable:?} {o:?}: {} != {fd}",
+                    scalar(&g.value)
+                );
+            }
+        }
+    }
 }

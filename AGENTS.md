@@ -33,12 +33,36 @@ src/
   trim/           constraints, presets, Newton solver
   dynamics/       mass properties and eigenmode analysis
   io/             AVL geometry and mass readers
-  visualization/  feature-gated vtkio exports
+  visualization/  feature-gated VTK XML exports
 tests/            feature tests and frozen v0.2.0 parity fixtures
 examples/         native Rust workflows and CSV scaling runner
 benches/          Criterion benchmark
 docs/             Docusaurus site
 ```
+
+Documentation figures are inline SVG components in
+`docs/src/components/figures/`, drawn from data in `docs/src/data/figures/`.
+That data is generated, not hand-written: `docs/figure-data` is a small
+standalone crate, outside the published package, that rebuilds each page's
+case with the library and rewrites those files
+(`cd docs/figure-data && cargo run --release`). When an example or a
+documented case changes, change its case there and re-run it.
+
+The model diagrams on the optimization example pages are N2 diagrams, not
+box-and-arrow flow figures. Each is a [Prelude](https://chrislupp.github.io/Prelude/)
+file in `docs/src/data/n2/`, edited in Prelude or by hand. `npm run n2` in
+`docs/` renders them all with `mdo-n2` into `docs/src/data/n2/rendered.json`,
+which is committed, and `<N2 name="…" alt="…" />` draws one inline with the
+variables of each coupling on hover, focus or tap. Keep a diagram in step with
+its script in `examples/`, and re-render after any edit.
+
+The documentation leads with Python: every example under `examples/` is a
+Python script driving the Philote VLM discipline, with a Rust program that
+solves the same case and prints the same numbers. The section-based Rust
+examples use uniform panel spacing for that reason, since the scripts send
+uniform node meshes. Each example page shows both inline, in `Tabs` with
+`groupId="language"` and Python first, so a change to an example's source
+means the same change to its page and, if its numbers move, to its figure case.
 
 The source forbids unsafe code. Preserve double precision, panel ordering,
 coordinate/sign conventions, and the deliberate unit split: geometry
@@ -49,8 +73,8 @@ The legacy behavioral oracle is tag `v0.2.0`, commit `556b0ea`. C++ and CMake
 do not belong in the 0.3 tree.
 
 Philote lives behind the non-default `philote` feature in `src/philote/`, built
-on the `philote-mdo` crate. Nothing outside that module and its two example
-servers may reference it, and the feature must stay off by default: the gRPC
+on the `philote-mdo` crate. Nothing outside that module and its example
+servers and client may reference it, and the feature must stay off by default: the gRPC
 stack and async runtime it pulls in are not dependencies of the library itself.
 `cargo clippy --all-targets` and `cargo test` with the feature off must stay
 clean, which is what keeps the core crate's dependency graph unchanged for
@@ -99,6 +123,15 @@ with `cargo add zephyr-vlm`, which resolves the current release on its own, so
 a bump leaves them correct and nothing has to be edited alongside it. Do not
 introduce a pinned version into prose, install snippets or examples.
 
+The one exception is the server section of
+`docs/docs/getting-started/installation.md`, which has to name something that
+exists on Docker Hub and in git: its `docker run` commands use the minor-series
+tag (`chrislupp/zephyr:<major>.<minor>`) and its `git clone` the release tag.
+They are not hand-edited either. `release-prepare.yml` rewrites both on every
+stable release, and fails if it cannot find them, so keep each `docker run`
+command ending in the image tag and the clone in the form
+`git clone --branch v<version> `.
+
 A release runs when a pull request into `main` merges carrying a `release` or
 `prerelease` label plus exactly one of `major`, `minor`, or `patch`; a
 `prerelease` additionally needs exactly one of `alpha`, `beta`, or `rc`. The
@@ -108,17 +141,20 @@ there is harmless and self-correcting.
 
 The project is pre-1.0: a breaking change takes a `minor` bump.
 
-The release is built and checked before anything is pushed, in four workflows:
+The release is built and checked before anything is pushed, in five workflows:
 
 - `release-prepare.yml` (reusable) does the work. Its `prepare` job validates
   the labels, computes the version, refuses one that is already tagged or on
   crates.io, writes it via `scripts/update_copyright.py` and into `Cargo.lock`,
-  rewrites `## [Unreleased]` into a dated heading with compare links,
-  snapshots the stable Docusaurus docs, and makes a signed commit and tag that
-  stay local and travel as a git bundle. Its `verify` job checks out that
+  rewrites `## [Unreleased]` into a dated heading with compare links, points
+  the install page at the release's Docker series and git tag, snapshots the
+  stable Docusaurus docs, and makes a signed commit and tag that
+  stay local and travel as a git bundle. Its `crate` job checks out that
   commit, confirms the tag matches the manifest, runs the release and
   no-default-features tests, `cargo publish --dry-run --locked`, and the docs
-  build.
+  build. The `images` job calls `docker.yml` to test both servers from the
+  same bundle on Linux AMD64 and ARM64. The required `verify` check needs
+  both jobs to pass and both public `:next` images to cover both platforms.
 - `release-check.yml` runs it on every pull request into `main`, and again
   when a label changes. `release-check / prepare` and `release-check / verify`
   are required checks on `main`, so a release that would fail cannot be
@@ -135,6 +171,13 @@ The release is built and checked before anything is pushed, in four workflows:
   `require_trusted_publishing` checks the trusted publisher without
   publishing. Prereleases publish too, keeping their
   `-alpha.N`/`-beta.N`/`-rc.N` qualifier.
+- `docker.yml` tests both Philote images on pull requests to `develop`.
+  Pushes to `develop` publish `:next` and published GitHub releases publish
+  version tags. Only stable releases advance `:latest`. The workflow needs
+  `DOCKERHUB_TOKEN` with write access to
+  `chrislupp/zephyr` and `chrislupp/zephyr-mesh`. Set `DOCKERHUB_USERNAME`
+  if the Docker Hub account differs from the repository owner. VLM builds include
+  Bora by default. Pass `--build-arg BORA=false` to omit it.
 
 A published version number can never be reused or overwritten, only yanked, so
 `publish.yml` first asks crates.io whether that exact version exists and skips

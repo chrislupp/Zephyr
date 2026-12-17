@@ -105,6 +105,50 @@ pub struct MeshNodeCotangent {
     pub surfaces: Vec<Vec<Vec3>>,
 }
 
+/// Derivatives of one strip-load functional with respect to every scalar
+/// operating variable, from [`StripLoadAdjoint::operating_cotangents`].
+///
+/// Angles and control commands are radians; rates are the solver's normalized
+/// body rates.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct StripLoadOperatingDerivatives {
+    /// Per radian of angle of attack.
+    pub by_alpha: Scalar,
+    /// Per radian of sideslip.
+    pub by_beta: Scalar,
+    /// Per unit Mach number, through the Prandtl–Glauert factor.
+    pub by_mach: Scalar,
+    /// Per unit normalized roll rate.
+    pub by_roll_rate: Scalar,
+    /// Per unit normalized pitch rate.
+    pub by_pitch_rate: Scalar,
+    /// Per unit normalized yaw rate.
+    pub by_yaw_rate: Scalar,
+    /// Per unit motion of the solver's reference point, about which the body
+    /// rates turn. Zero at zero rates. The strip moment points are separate
+    /// and are held fixed.
+    pub by_reference_point: Vec3,
+    /// Per radian of every named command, sorted like the lattice's control
+    /// list.
+    pub by_controls: Vec<(String, Scalar)>,
+}
+
+/// Derivatives of one strip-load functional with respect to one mesh
+/// control's own definition, from
+/// [`StripLoadAdjoint::mesh_control_cotangents`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct MeshControlCotangent {
+    /// Index of the surface in [`MeshInput::surfaces`].
+    pub surface: usize,
+    /// Index of the control in that surface's
+    /// [`controls`](crate::geometry::SurfaceMesh::controls).
+    pub control: usize,
+    /// With respect to the control's gain.
+    pub by_gain: Scalar,
+    /// With respect to its hinge coordinate at every spanwise node station.
+    pub by_hinge: Vec<Scalar>,
+}
+
 /// Cotangents of the lattice's own geometry, three components per vortex.
 ///
 /// Columns are the caller's functionals; rows are laid out `3 * vortex + d`,
@@ -414,6 +458,245 @@ impl<'a> StripLoadAdjoint<'a> {
             ));
         }
         Ok(())
+    }
+
+    /// Each strip's resultant force and its moment about that strip's moment
+    /// point, both divided by dynamic pressure: the quantities a
+    /// [`StripLoadCotangent`] contracts, in strip order.
+    ///
+    /// With profile drag attached (the `bora` feature) each strip's drag is
+    /// included, acting at its quarter chord, as it is in every pullback.
+    #[must_use]
+    pub fn strip_loads(&self) -> (Vec<Vec3>, Vec<Vec3>) {
+        let mesh = self.mesh();
+        let mut forces = Vec::with_capacity(mesh.strip_count());
+        let mut moments = Vec::with_capacity(mesh.strip_count());
+        for (strip_index, strip) in mesh.strips().iter().enumerate() {
+            let point = self.moment_points[strip_index];
+            let mut force = Vec3::zeros();
+            let mut moment = Vec3::zeros();
+            for index in strip.first_vortex_index..strip.first_vortex_index + strip.num_vortices {
+                let panel = self.panel_force[index];
+                force += panel;
+                moment += (mesh.vortices()[index].bound_vortex_center - point).cross(&panel);
+            }
+            #[cfg(feature = "bora")]
+            if let Some(profile) = self.profiles.get(strip_index).and_then(Option::as_ref) {
+                force += profile.force;
+                moment += (profile.point - point).cross(&profile.force);
+            }
+            forces.push(force);
+            moments.push(moment);
+        }
+        (forces, moments)
+    }
+
+    /// Derivatives of each strip-load functional with respect to every scalar
+    /// operating variable, from one batched transpose solve.
+    ///
+    /// The angles and commands are those of
+    /// [`flight_condition_cotangents`](Self::flight_condition_cotangents) and
+    /// [`control_cotangents`](Self::control_cotangents). Mach reaches the
+    /// loads through the induced velocity at the bound vortices and through
+    /// the influence matrix; the body rates and the reference point they turn
+    /// about reach them through the flow-tangency right-hand side alone, since
+    /// the Kutta–Joukowski force is built on the freestream and induced
+    /// velocity.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ZephyrError::InvalidGeometry`] if a cotangent's length does
+    /// not match the strip count, and propagates adjoint solve failures.
+    pub fn operating_cotangents(
+        &self,
+        columns: &[StripLoadCotangent],
+    ) -> Result<Vec<StripLoadOperatingDerivatives>> {
+        let mesh = self.mesh();
+        self.check_columns(columns)?;
+        if columns.is_empty() {
+            return Ok(Vec::new());
+        }
+        #[cfg(feature = "bora")]
+        let (raw, pullbacks) = self.profile_pullbacks(columns).unzip();
+        #[cfg(feature = "bora")]
+        let columns = raw.as_deref().unwrap_or(columns);
+
+        let (panel_seed, velocity_seed) = self.panel_cotangents(columns);
+        let circulation_gradients = self.circulation_gradients(&panel_seed, &velocity_seed);
+        let adjoints = AdjointSolver::new(self.solver)?.solve_batched(&circulation_gradients)?;
+
+        let (sin_alpha, cos_alpha) = self.condition.alpha.sin_cos();
+        let (sin_beta, cos_beta) = self.condition.beta.sin_cos();
+        let by_alpha = Vec3::new(-sin_alpha * cos_beta, 0.0, cos_alpha * cos_beta);
+        let by_beta = Vec3::new(-cos_alpha * sin_beta, cos_beta, -sin_alpha * sin_beta);
+        let omega = Vec3::new(
+            self.condition.roll_rate,
+            self.condition.pitch_rate,
+            self.condition.yaw_rate,
+        );
+        let circulation = &self.solver.solution().circulation;
+        let mach_control =
+            super::mach::velocity_influence_mach_derivative_times(self.solver, false, circulation);
+        let mach_bound =
+            super::mach::velocity_influence_mach_derivative_times(self.solver, true, circulation);
+        let reference = *self.solver.reference_point();
+
+        let mut out = vec![StripLoadOperatingDerivatives::default(); columns.len()];
+        for (index, (vortex, normal)) in mesh
+            .vortices()
+            .iter()
+            .zip(self.solver.linearized_normals())
+            .enumerate()
+        {
+            let at = |vector: &VecX| {
+                Vec3::new(
+                    vector[3 * index],
+                    vector[3 * index + 1],
+                    vector[3 * index + 2],
+                )
+            };
+            let arm = vortex.control_point - reference;
+            for (column, total) in out.iter_mut().enumerate() {
+                let seed = read(&velocity_seed, index, column);
+                let lambda = adjoints[(index, column)];
+                total.by_alpha += seed.dot(&by_alpha);
+                total.by_beta += seed.dot(&by_beta);
+                total.by_mach +=
+                    seed.dot(&at(&mach_bound)) - lambda * normal.dot(&at(&mach_control));
+                if vortex.affected_by_freestream {
+                    total.by_alpha -= lambda * normal.dot(&by_alpha);
+                    total.by_beta -= lambda * normal.dot(&by_beta);
+                    total.by_roll_rate -= lambda * normal.dot(&Vec3::x().cross(&arm));
+                    total.by_pitch_rate -= lambda * normal.dot(&Vec3::y().cross(&arm));
+                    total.by_yaw_rate -= lambda * normal.dot(&Vec3::z().cross(&arm));
+                    for axis in 0..3 {
+                        let mut unit = Vec3::zeros();
+                        unit[axis] = 1.0;
+                        total.by_reference_point[axis] += lambda * normal.dot(&omega.cross(&unit));
+                    }
+                }
+            }
+        }
+        #[cfg(feature = "bora")]
+        for (total, row) in out.iter_mut().zip(pullbacks.into_iter().flatten()) {
+            for pullback in row.into_iter().flatten() {
+                total.by_alpha += pullback.alpha;
+                total.by_beta += pullback.beta;
+            }
+        }
+        for name in mesh.control_surface_names() {
+            let rhs = self
+                .solver
+                .control_residual_derivative(self.condition, name)?;
+            for (column, total) in out.iter_mut().enumerate() {
+                total
+                    .by_controls
+                    .push((name.clone(), adjoints.column(column).dot(&rhs)));
+            }
+        }
+        Ok(out)
+    }
+
+    /// Derivatives of each strip-load functional with respect to every mesh
+    /// control's gain and hinge line, one list per functional in surface then
+    /// control order.
+    ///
+    /// A control moves no node and no vortex; it turns the boundary-condition
+    /// normals, so these derivatives reach the loads through the circulation
+    /// alone and need no sweep over vortex pairs. A control whose gain is zero
+    /// rotates nothing and reports zeros.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ZephyrError::InvalidMesh`] if `input` does not describe the
+    /// solved lattice, [`ZephyrError::InvalidGeometry`] if a cotangent's
+    /// length does not match the strip count, and propagates adjoint solve
+    /// failures.
+    pub fn mesh_control_cotangents(
+        &self,
+        input: &MeshInput,
+        columns: &[StripLoadCotangent],
+    ) -> Result<Vec<Vec<MeshControlCotangent>>> {
+        if self.mesh().mesh_input() != Some(input) {
+            return Err(ZephyrError::InvalidMesh(
+                "mesh input does not describe the solved lattice".into(),
+            ));
+        }
+        let mesh = self.mesh();
+        self.check_columns(columns)?;
+        if columns.is_empty() {
+            return Ok(Vec::new());
+        }
+        #[cfg(feature = "bora")]
+        let raw = self.profile_pullbacks(columns).map(|(raw, _)| raw);
+        #[cfg(feature = "bora")]
+        let columns = raw.as_deref().unwrap_or(columns);
+
+        let (panel_seed, velocity_seed) = self.panel_cotangents(columns);
+        let circulation_gradients = self.circulation_gradients(&panel_seed, &velocity_seed);
+        let adjoints = AdjointSolver::new(self.solver)?.solve_batched(&circulation_gradients)?;
+
+        // The rotated normal's cotangent is minus the adjoint times the total
+        // velocity at the control point, as in the pairwise sweep.
+        let induced = self.solver.control_velocity_matrix() * &self.solver.solution().circulation;
+        let freestream = VortexLatticeSolver::freestream_direction(self.condition);
+        let omega = Vec3::new(
+            self.condition.roll_rate,
+            self.condition.pitch_rate,
+            self.condition.yaw_rate,
+        );
+        let velocities: Vec<Vec3> = mesh
+            .vortices()
+            .iter()
+            .enumerate()
+            .map(|(row, target)| {
+                let mut velocity =
+                    Vec3::new(induced[3 * row], induced[3 * row + 1], induced[3 * row + 2]);
+                if target.affected_by_freestream {
+                    velocity += freestream
+                        + omega.cross(&(target.control_point - self.solver.reference_point()));
+                }
+                velocity
+            })
+            .collect();
+        let mut result = Vec::with_capacity(columns.len());
+        for column in 0..columns.len() {
+            let mut cotangents = super::geometry_adjoint::LatticeCotangents::zeros(mesh);
+            for (row, vortex) in mesh.vortices().iter().enumerate() {
+                let (_, axes, gains) = crate::solver::control::normal_vjp_with_gains(
+                    vortex.normal_at_control_point,
+                    -adjoints[(row, column)] * velocities[row],
+                    &mesh.control_influences()[row],
+                    self.condition,
+                );
+                cotangents.control_axes[row] = axes;
+                cotangents.control_gains[row] = gains;
+            }
+            let mut per_control = Vec::new();
+            for (surface_index, surface) in input.surfaces.iter().enumerate() {
+                for (control_index, control) in surface.controls.iter().enumerate() {
+                    let (by_gain, by_hinge) = if control.gain.abs() <= crate::core::EPSILON {
+                        (0.0, vec![0.0; surface.ny + 1])
+                    } else {
+                        super::geometry_adjoint::scatter_mesh_control_cotangents(
+                            input,
+                            mesh,
+                            surface_index,
+                            control_index,
+                            &cotangents,
+                        )?
+                    };
+                    per_control.push(MeshControlCotangent {
+                        surface: surface_index,
+                        control: control_index,
+                        by_gain,
+                        by_hinge,
+                    });
+                }
+            }
+            result.push(per_control);
+        }
+        Ok(result)
     }
 
     /// Each strip's resultant Kutta–Joukowski force.

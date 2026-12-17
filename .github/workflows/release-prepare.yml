@@ -8,10 +8,12 @@ name: Release prepare
 #            headers, dates the changelog, snapshots the stable docs, and makes a
 #            signed commit and tag. Both stay local and travel to the other jobs
 #            as a git bundle (artifact `release-commit`).
-#   verify   checks out that commit, confirms the tag matches the manifest, runs
+#   crate    checks out that commit, confirms the tag matches the manifest, runs
 #            the tests, `cargo publish --dry-run`, and the docs build with the
 #            new snapshot, and uploads the packaged crate (artifact
 #            `release-crate`).
+#   images   tests both Docker images from that commit on AMD64 and ARM64.
+#   verify   requires both jobs and checks the public development images.
 #
 # Called by release-check.yml on every pull request into main, so a release
 # that would fail is visible before it is merged, and by release.yml after the
@@ -218,11 +220,35 @@ jobs:
           printf '[Unreleased]: %s/compare/%s...HEAD\n[%s]: %s/releases/tag/%s\n' \
             "$REPOSITORY" "$TAG" "$VERSION" "$REPOSITORY" "$TAG" >> CHANGELOG.md
 
+      # The install page names the Docker minor series and the git tag of the
+      # release it documents. Rewriting both before the snapshot puts the
+      # frozen docs on this release, and the merge back into develop does the
+      # same for the live ones. A prerelease leaves them alone: it publishes
+      # no series tag and takes no snapshot.
+      - name: Point the install page at this release
+        if: steps.labels.outputs.is_release == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.base_version }}
+        run: |
+          PAGE=docs/docs/getting-started/installation.md
+          SERIES="${VERSION%.*}"
+          sed -i -E \
+            -e "s#(chrislupp/zephyr(-mesh)?):[0-9]+\.[0-9]+\$#\1:${SERIES}#" \
+            -e "s#(git clone --branch )v[0-9]+\.[0-9]+\.[0-9]+ #\1v${VERSION} #" \
+            "$PAGE"
+          IMAGES=$(grep -cE "chrislupp/zephyr(-mesh)?:${SERIES//./\\.}\$" "$PAGE" || true)
+          if [ "$IMAGES" -ne 2 ] ||
+            ! grep -qF "git clone --branch v${VERSION} " "$PAGE"; then
+            echo "::error::$PAGE does not name the ${SERIES} images and the v${VERSION} tag."
+            exit 1
+          fi
+          grep -nE 'chrislupp/zephyr|git clone' "$PAGE"
+
       - name: Set up Node.js
         if: steps.labels.outputs.is_release == 'true'
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "24"
           cache: npm
           cache-dependency-path: docs/package-lock.json
 
@@ -263,8 +289,14 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
-  verify:
-    name: verify
+  images:
+    needs: prepare
+    uses: ./.github/workflows/docker.yml
+    with:
+      release_tag: ${{ needs.prepare.outputs.tag_version }}
+
+  crate:
+    name: crate
     needs: prepare
     runs-on: ubuntu-24.04
     env:
@@ -340,7 +372,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "24"
           cache: npm
           cache-dependency-path: docs/package-lock.json
 
@@ -349,3 +381,26 @@ jobs:
         run: |
           npm ci
           npm run build
+
+  # Keep main's required check name. A skipped job can satisfy branch
+  # protection, so report failure explicitly if either dependency failed.
+  verify:
+    name: verify
+    needs: [crate, images]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require both the crate and the Docker builds
+        run: |
+          test "${{ needs.crate.result }}" = success
+          test "${{ needs.images.result }}" = success
+
+      - name: Check that both development images are public on both platforms
+        if: github.repository == 'chrislupp/Zephyr'
+        shell: bash
+        run: |
+          for image in chrislupp/zephyr chrislupp/zephyr-mesh; do
+            docker buildx imagetools inspect --raw "$image:next" |
+              jq -e '[.manifests[].platform | select(.os == "linux") | .architecture]
+                | contains(["amd64", "arm64"])'
+          done

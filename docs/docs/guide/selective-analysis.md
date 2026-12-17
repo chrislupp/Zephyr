@@ -2,21 +2,21 @@
 sidebar_position: 11
 ---
 
+import Figure from "@site/src/components/figures/Figure";
+import { SelectivePlanFigure } from "@site/src/components/figures/SelectivePlan";
+
 # Selective Analysis
 
-`analysis::Analysis` evaluates an explicit request: which scalar outputs you
-want, which detailed arrays, and which individual `(output, input)` derivative
-pairs. Stages a request does not reach are not executed, and an optional
-half-wing mode solves only one semispan of a symmetric model.
+Use `analysis::Analysis` to request individual scalar outputs, detailed arrays
+and `(output, input)` derivative pairs. Zephyr runs only the stages needed to
+satisfy the request.
 
-This is the interface to reach for when [the solver
-workflow](./solver-workflow.md) computes more than you asked for — a complete
-solution, all six unit responses, both influence operators — and you only want
-two coefficients and one derivative.
+For example, if an optimizer needs two coefficients and one derivative, you
+can request them directly. The [full solver](./solver-workflow.md) also
+computes all six unit responses and both influence operators.
 
-It accepts aircraft sections and direct structured meshes. The solver, force,
-gradient, stability, trim, dynamics, and visualization APIs described elsewhere
-on this site keep their own behavior; nothing here changes them.
+`Analysis` accepts section models and direct meshes. For a symmetric model in
+symmetric flight, half-wing mode reduces the solve to one semispan.
 
 ## Request only the quantities you need
 
@@ -86,6 +86,10 @@ record, including its moment fields.
 
 ## What is skipped
 
+<Figure number={1} caption={<>Dependency graph of an analysis request. A stage is assembled only when a requested output or gradient depends on it. Far-field <i>C</i><sub>L</sub> stops at the strip circulation, Trefftz <i>C</i><sub>Di</sub> never builds the velocity operator, and control derivatives do build it.</>}>
+    <SelectivePlanFigure />
+</Figure>
+
 The analysis plans dependencies before assembling matrices. Near-field quantities
 need local velocities and forces. Far-field lift alone needs strip circulation,
 with no Trefftz interaction loop. Far-field induced drag needs Trefftz interactions,
@@ -98,19 +102,23 @@ geometry variables share a reverse sweep instead of requiring one solve per node
 Normalization derivatives need no adjoint, and known-zero derivatives need no
 flow solve when they are the only requests.
 
-`result.work` reports actual counts for the current call: stored unknowns, kernel
-interactions, factorizations, primal/adjoint solves, velocity products, force and
-moment integration, and selected derivative stages. It is intended for checking
-that a request avoids work, rather than estimating elapsed time.
+`result.work` counts the operations performed during the current call,
+including kernel evaluations, factorizations, primal and adjoint solves,
+velocity products, load integration and derivative calculations. Use these
+counts to check which stages ran. Measure elapsed time separately.
 
-Reuse an `Analysis` across requests. The circulation factorization is reused when
-Mach and effective normals are unchanged. An unchanged flight condition reuses
-circulation; adding a velocity-dependent request builds the missing velocity
-operator without another factorization. Scalar and derivative results are cached, as are adjoints reused when adding new
-input derivatives for an already evaluated output. Control changes reuse an
-available velocity operator and update its normal projection.
-Changing mode or replacing the source via `set_mesh`/`set_aircraft` resets the
-relevant context. Failed evaluations cannot publish a reusable partial result.
+Reuse one `Analysis` across requests. At fixed geometry, the factorization
+remains valid while Mach number and effective normals stay constant. An
+unchanged flight condition also preserves the circulation. If a new output
+needs the velocity operator, Zephyr can build it without another
+factorization.
+
+Zephyr caches scalar values, derivatives and adjoints. Adding an input
+derivative for a previously evaluated output can reuse its adjoint. Control
+changes update the normal projection of the cached velocity operator. Changing
+mode or replacing geometry with `set_mesh` or `set_aircraft` resets the
+affected caches. Failed evaluations leave no partial result available for
+reuse.
 
 ## Half-wing restrictions and conventions
 
@@ -145,9 +153,11 @@ nodes on `y = 0` when parameterizing a joined wing; reported coordinate cotangen
 are in the ambient input coordinates, and the caller applies its geometric
 constraints. Symmetry-breaking shape perturbations require full mode.
 
-Geometry adjoints retain the existing restrictions on deflected control normals
-and section drag polars. Flight-condition and symmetric-control derivatives
-support viscous section polars. Unsupported requests return an error; half-wing
+Geometry adjoints hold with controls deflected: the normal cotangents are
+pulled back through each control rotation onto the panel normal, the hinge axes
+that move with the geometry, and the gains, in full and half-wing mode alike.
+They retain the existing restriction on section drag polars. Flight-condition
+and symmetric-control derivatives support viscous section polars. Unsupported requests return an error; half-wing
 mode never silently falls back to a full solve. The unrestricted full solver
 remains available through `VortexLatticeSolver` and `GradientCalculator`.
 
@@ -162,7 +172,7 @@ assembly. `Analysis::set_symmetric_factorization` factorizes two half-size
 systems when the system matrix is exactly mirror-symmetric, and otherwise falls
 back to the full factorization; `symmetric_factorization_applies` reports which
 was used, and results agree with the full factorization to rounding. Neither
-setting has an effect in half-wing mode. [Performance](./performance.md) covers
+setting has an effect in half-wing mode. [Tuning Performance](./performance.md) covers
 both in context. The Philote discipline exposes them as its `mirror_reuse` and
 `symmetric_factorization` options, described below.
 
@@ -183,7 +193,32 @@ With the `philote` feature, `VlmDiscipline` accepts the options below. See
 Use the configured surface variable name (here `Wing`) for its mesh-node
 partials. `analysis_mode` is `full` or `half_wing`. Ordinary output names are
 `CL`, `CD`, `CY`, `Cl`, `Cm`, `Cn`, `CDi_near`, `CDv`, `CL_far`, `CY_far`, `CDi`,
-and `e`. Scalar partial names are the existing flight/reference input names.
+`e`, and the hinge-moment coefficient `Ch_<control>` of each declared control.
+Scalar partial names are the existing flight/reference input names and
+`control_<name>` for each declared control; with `control_geometry_inputs`,
+`<surface>_<control>_hinge` and `<surface>_<control>_gain` are accepted too.
+
+Controls declared with the `controls` option are inputs here as on the ordinary
+path: one scalar `control_<name>` in radians per distinct name, supplied on
+every evaluation. Mesh-node partials are exact with the controls deflected.
+
+```json
+{
+  "surface_y_duplicated": [true],
+  "controls": [
+    {"surface": "Wing", "name": "flap", "span_start": 0, "span_end": 3, "hinge": 2.0}
+  ],
+  "analysis_outputs": ["CL", "CDi", "e"],
+  "analysis_gradients": {"CDi": ["Wing", "alpha", "control_flap"]}
+}
+```
+
+In `half_wing` mode a control whose `duplicate_sign` is `-1` must stay at zero
+deflection, and its derivative cannot be requested; both are rejected at
+evaluation rather than answered with the symmetric part.
+
+The names in `analysis_gradients` are resolved at setup, so the option may be
+sent before the surfaces and controls it refers to.
 
 Supplying any analysis option enables the selective interface. Its default
 output list is the existing six coefficients; its default partial list is empty.
@@ -192,11 +227,19 @@ only selected partial pairs. Because Philote partials refer to registered output
 variables, outputs named by `analysis_gradients` are also registered and returned
 by the discipline's `compute`; the core Rust API allows gradient-only results.
 
-The analysis options cannot be combined with the discipline's `trim`, `outputs`,
-`fixed_inputs` or `controls` options; setup rejects that combination. Without analysis
-options, the discipline keeps its ordinary six-output/full-partials behavior,
-including those options. The selective discipline caches its `Analysis` across `compute` and
-`compute_partials` calls on identical inputs.
+The analysis options cannot be combined with the discipline's `outputs`,
+`fixed_inputs`, `declared_partials`, `strip_loads`, `stability_outputs` or
+`dynamic_modes` options, or with image planes; setup rejects that combination.
+`panel_outputs` does combine with them: the panel arrays come from the
+selective solve, and in half-wing mode they describe the whole lattice. `trim`
+combines with them too, as [described below](#trim-on-the-selective-path).
+Without analysis options, the discipline keeps its ordinary full-partials
+behavior, including those options. The induced and far-field outputs are not
+exclusive to this interface: the ordinary `outputs` option accepts
+`CDi_near`, `CDv`, `CL_far`, `CY_far`, `CDi` and `e` as well, with trim. What
+the analysis options add is the half-wing system and the declaration of only
+the partial pairs you name. The selective discipline caches its `Analysis`
+across `compute` and `compute_partials` calls on identical inputs.
 
 The boolean `mirror_reuse` and `symmetric_factorization` options (both default
 `false`) call `Analysis::set_mirror_reuse` and
@@ -204,6 +247,88 @@ The boolean `mirror_reuse` and `symmetric_factorization` options (both default
 settings to the discipline's ordinary and trim solves. They may be combined with
 the analysis options and with every other option; changing either discards the
 cached `Analysis`. In `half_wing` mode they have no effect, bit for bit.
+
+### Trim on the selective path
+
+Combine `trim` with the `analysis_*` options to run the Newton iteration in
+the selected analysis mode. With `analysis_mode` set to `half_wing`, Zephyr
+evaluates every iteration, output and derivative on one semispan.
+
+```json
+{
+  "num_surfaces": 2,
+  "surface_names": ["Wing", "Tail"],
+  "surface_nx": [2, 2],
+  "surface_ny": [3, 3],
+  "surface_y_duplicated": [true, true],
+  "controls": [
+    {"surface": "Tail", "name": "elevator", "span_start": 0,
+     "span_end": 3, "hinge": 1.2}
+  ],
+  "analysis_mode": "half_wing",
+  "analysis_outputs": ["CD", "CDi", "e"],
+  "analysis_gradients": {
+    "CDi": ["Wing", "Tail", "trim_target_Fz"],
+    "alpha": ["Wing", "dynamic_pressure"],
+    "control_elevator": ["trim_target_My"]
+  },
+  "trim": {
+    "enabled": true,
+    "variables": ["alpha", "control_elevator"],
+    "balances": [
+      {"quantity": "Fz", "scale": 1000.0},
+      {"quantity": "My", "scale": 1000.0}
+    ]
+  }
+}
+```
+
+The discipline returns `alpha` and `control_elevator` alongside the selected
+outputs. If a mixer drives several controls, it returns their realized
+deflections as well. In `analysis_gradients`, use solved states only as
+outputs. Balance targets and `external_<load>` values remain inputs. Each
+derivative includes both the direct effect of the input and the response of
+the converged trim.
+
+Half-wing trim accepts only longitudinal states and balances. Setup enforces
+the following restrictions.
+
+- it solves only for `alpha`, `pitch_rate` and controls whose `duplicate_sign`
+  is `+1`, directly or through a mixer;
+- it balances only `CL`, `CD`, `Cm`, `Fx`, `Fz` and `My`, the quantities that
+  are not identically zero there;
+- `analysis_gradients` cannot name `beta`, `roll_rate`, `yaw_rate` or an
+  antisymmetric control as an input;
+- `beta`, `roll_rate`, `yaw_rate` and every antisymmetric control must be
+  supplied as zero, as for any half-wing solve.
+
+A lateral trim (sideslip against a side-force target, an aileron against a
+rolling moment) needs `analysis_mode` `full`, which takes the same options
+without those restrictions, or the ordinary path. The results agree with the
+ordinary trim to the solver tolerance; what the selective path changes is the
+size of the system and the work spent on outputs and partials nobody named.
+
+In Rust the same trim is `MeshTrimSolver::solve_selective`, which takes an
+`Analysis` built from the mesh and a `SolverMode`:
+
+```rust
+use zephyr_vlm::analysis::{Analysis, SolverMode};
+use zephyr_vlm::trim::{AeroQuantity, MeshTrimSolver};
+
+let mut solution = MeshTrimSolver.solve_selective(
+    Analysis::from_mesh(&mesh),
+    SolverMode::HalfWing,
+    &condition,
+    &problem,
+    &targets,
+    &external,
+)?;
+let partials = solution.compute_partials(&[AeroQuantity::CD], true)?;
+```
+
+The returned `SelectiveTrimSolution` carries the `Analysis`, already solved at
+the trimmed condition, so a further `evaluate` there in the same mode reuses
+the solve. [MeshTrimSolver](../api/mesh-trim-solver.md) lists its fields.
 
 ## Validation
 

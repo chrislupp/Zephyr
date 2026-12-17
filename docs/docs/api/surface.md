@@ -20,10 +20,9 @@ mesher produces nothing for it.
 | `set_numeric_chordwise_spacing`, `set_numeric_spanwise_spacing` | AVL's signed convention: zero uniform, positive cosine, negative trailing-edge sine |
 | `spanwise_strip_count()` | the strip count the mesher will actually build |
 
-The spanwise total is divided among section intervals in proportion to projected
-arc length, truncated, with a floor of one panel per interval, so the realized
-total can be below the requested one. `spanwise_strip_count()` is computed from
-the mesher's own layout and is the number to trust.
+Zephyr distributes spanwise panels among section intervals in proportion to
+projected arc length. Each interval gets at least one panel. Rounding down can
+reduce the total, so use `spanwise_strip_count()` to get the actual count.
 
 ## Placement
 

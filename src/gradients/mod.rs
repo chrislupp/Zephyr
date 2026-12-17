@@ -55,7 +55,10 @@ pub use calculator::{
 };
 #[cfg(feature = "bora")]
 pub use coupled::ProfileCotangents;
-pub use coupled::{MeshNodeCotangent, StripLoadAdjoint, StripLoadCotangent};
+pub use coupled::{
+    MeshControlCotangent, MeshNodeCotangent, StripLoadAdjoint, StripLoadCotangent,
+    StripLoadOperatingDerivatives,
+};
 pub use forces::{
     ForceCoefficientGradients, force_alpha_gradient, force_beta_gradient,
     force_circulation_gradient, force_geometry_jvp, force_induced_velocity_gradient,

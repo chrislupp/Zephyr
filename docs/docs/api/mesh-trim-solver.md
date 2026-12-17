@@ -4,13 +4,13 @@ sidebar_position: 11
 
 # MeshTrimSolver
 
-`trim::MeshTrimSolver` converges a square trim system on a direct mesh and then
-exposes the **derivatives of the converged mapping**. Trim becomes a
-differentiable function of mesh nodes, targets, external loads, and prescribed
-operating variables, rather than an iteration an optimizer has to see inside.
+`trim::MeshTrimSolver` solves a square system of trim equations on a direct
+mesh. It provides derivatives of the trimmed states and aerodynamic outputs
+with respect to mesh nodes, targets, external loads and prescribed operating
+variables.
 
-The guide sheet is [Trim](../guide/trim.md); the worked example is
-[Mesh Trim](../examples/mesh-trim.md).
+See [Trim](../guide/trim.md) for the equations and [Mesh
+Trim](../examples/mesh-trim.md) for a worked example.
 
 ```rust
 use zephyr_vlm::trim::{AeroQuantity, MeshTrimProblem, MeshTrimSolver, TrimBalance, TrimVariable};
@@ -45,8 +45,9 @@ problem solves a given variable.
 
 ## `TrimVariable`
 
-`name` is `alpha`, `beta`, or `control_<name>` — a physical control or a mixer
-command. Plus a reproducible `initial_guess`, inclusive `bounds`, and a positive
+`name` is `alpha`, `beta`, `roll_rate`, `pitch_rate`, `yaw_rate`, or
+`control_<name>` — a physical control or a mixer command. Angles and commands
+are radians; rates are normalized as in `FlightCondition`. Plus a reproducible `initial_guess`, inclusive `bounds`, and a positive
 `scale` used by the Newton solve and the rank check.
 
 Solved variables must not also be supplied as prescribed operating values.
@@ -97,10 +98,23 @@ step alone is never accepted as convergence.
 | --- | --- |
 | `solve(mesh, condition, problem, targets, external)` | converge the system |
 | `solve_with_solver(..., solver)` | the same, starting from a preconfigured `VortexLatticeSolver` |
+| `solve_selective(analysis, mode, condition, problem, targets, external)` | the same, on the selective `Analysis` in a `SolverMode` |
 
 `solve_with_solver` is how `set_mirror_reuse` and
 `set_symmetric_factorization` reach every iteration of the Newton solve and the
 returned solution's cached factorization.
+
+`solve_selective` uses an `Analysis` created with `Analysis::from_mesh` for
+each Newton step and the final sensitivities. It rejects section-based models.
+In `SolverMode::HalfWing` the solve uses one semispan of a symmetric aircraft.
+The result is a `SelectiveTrimSolution`.
+
+Half-wing mode holds only the symmetric solution, so there the problem may
+solve only for `alpha`, `pitch_rate` and symmetric controls, and may balance
+only `CL`, `CD`, `Cm`, `Fx`, `Fz` and `My`. Anything else is an `InvalidTrim`
+error before the first solve. The base condition must also meet what
+[half-wing mode](../guide/selective-analysis.md) asks of any solve: zero
+sideslip, roll rate and yaw rate, and no deflected antisymmetric control.
 
 A failure is an **error**, reporting the operating states and the unscaled
 physical residuals. It never returns an approximate derivative.
@@ -120,6 +134,27 @@ physical residuals. It never returns an approximate derivative.
 
 A very small `singular_value_ratio` means the controls are nearly redundant for
 these balances.
+
+## `SelectiveTrimSolution`
+
+`solve_selective` returns the same fields as `MeshTrimSolution` with two
+changes. The `analysis` field replaces `solver` and stores the analysis at the
+converged `condition`. The `mode` field records the `SolverMode` used
+throughout the solve.
+
+Call `analysis.evaluate` with that condition and mode to reuse the solution
+for additional outputs such as Trefftz-plane drag or hinge moments. In
+half-wing mode the lateral entries of `values` correspond to the symmetric
+solution.
+
+| Method | Effect |
+| --- | --- |
+| `compute_partials(quantities, nodes)` | the same `TrimPartials` as `MeshTrimSolution::compute_partials` |
+| `compute_partials_with(quantities, nodes, extra)` | the same, with further `analysis::Input`s, each under the name its blocks are to carry: a control's gain or hinge line |
+
+In half-wing mode the blocks of `beta`, `roll_rate`, `yaw_rate` and
+antisymmetric controls are zero. That is exact for the symmetric quantities
+and the solved states, which are even in every antisymmetric disturbance.
 
 ## Sensitivities
 
