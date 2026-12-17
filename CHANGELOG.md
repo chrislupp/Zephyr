@@ -215,6 +215,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the distinction between stability derivatives and optimization gradients.
 - Every figure caption in the docs is rewritten to state the case shown and
   its result, without instructions on how to read the figure.
+- The documentation build now requires Node.js 22.22.2 or later on the 22.x
+  line, 24.15 or later on the 24.x line, or 26 and later, and CI builds the
+  site on Node.js 24. `jsdom`, which renders the N2 diagrams, moved to 31.
 
 ### Fixed
 
@@ -239,8 +242,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- Updated the documentation build to use a patched `css-what`. It now
-  requires Node.js 20.19 or later on the 20.x line, or 22.12 or later.
+- Updated the documentation build to use a patched `css-what`.
 - Updated `h2`, `serde_json`, `tokio` and `rustix` to patched releases.
 - The VTK exporter now writes binary arrays directly, removing the vulnerable
   `quick-xml` and `lz4_flex` dependencies pulled in by `vtkio`. It also refuses
