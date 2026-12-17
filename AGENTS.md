@@ -132,17 +132,19 @@ there is harmless and self-correcting.
 
 The project is pre-1.0: a breaking change takes a `minor` bump.
 
-The release is built and checked before anything is pushed, in four workflows:
+The release is built and checked before anything is pushed, in five workflows:
 
 - `release-prepare.yml` (reusable) does the work. Its `prepare` job validates
   the labels, computes the version, refuses one that is already tagged or on
   crates.io, writes it via `scripts/update_copyright.py` and into `Cargo.lock`,
   rewrites `## [Unreleased]` into a dated heading with compare links,
   snapshots the stable Docusaurus docs, and makes a signed commit and tag that
-  stay local and travel as a git bundle. Its `verify` job checks out that
+  stay local and travel as a git bundle. Its `crate` job checks out that
   commit, confirms the tag matches the manifest, runs the release and
   no-default-features tests, `cargo publish --dry-run --locked`, and the docs
-  build.
+  build. The `images` job calls `docker.yml` to test both servers from the
+  same bundle on Linux AMD64 and ARM64. The required `verify` check needs
+  both jobs to pass and both public `:next` images to cover both platforms.
 - `release-check.yml` runs it on every pull request into `main`, and again
   when a label changes. `release-check / prepare` and `release-check / verify`
   are required checks on `main`, so a release that would fail cannot be
@@ -159,6 +161,13 @@ The release is built and checked before anything is pushed, in four workflows:
   `require_trusted_publishing` checks the trusted publisher without
   publishing. Prereleases publish too, keeping their
   `-alpha.N`/`-beta.N`/`-rc.N` qualifier.
+- `docker.yml` tests both Philote images on pull requests to `develop`.
+  Pushes to `develop` publish `:next` and published GitHub releases publish
+  version tags. Only stable releases advance `:latest`. The workflow needs
+  `DOCKERHUB_TOKEN` with write access to
+  `chrislupp/zephyr` and `chrislupp/zephyr-mesh`. Set `DOCKERHUB_USERNAME`
+  if the Docker Hub account differs from the repository owner. VLM builds include
+  Bora by default. Pass `--build-arg BORA=false` to omit it.
 
 A published version number can never be reused or overwritten, only yanked, so
 `publish.yml` first asks crates.io whether that exact version exists and skips

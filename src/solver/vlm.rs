@@ -418,10 +418,16 @@ impl VortexLatticeSolver {
         Factorization::new(matrix, pairs.as_deref())
     }
 
+    /// Move the moment and rotation reference point. Body rates change the
+    /// right-hand side about the new point, so solve again before taking
+    /// derivatives. The influence matrix and its factorization remain valid.
     pub fn set_reference_point(&mut self, point: Vec3) {
+        if self.reference_point == point {
+            return;
+        }
         self.reference_point = point;
-        self.unit_responses_valid = false;
-        self.solution_units = None;
+        self.reference_quantities.moment_reference_point = point;
+        self.invalidate_solution();
     }
 
     /// Apply a scoped mesh mutation and invalidate all dependent caches.
@@ -432,12 +438,16 @@ impl VortexLatticeSolver {
 
     fn invalidate(&mut self) {
         self.aic_valid = false;
-        self.unit_responses_valid = false;
         self.solution_aic_matrix = None;
         self.aic_lu = None;
         self.solution_lu = None;
-        self.solution_units = None;
         self.solution_normals.clear();
+        self.invalidate_solution();
+    }
+
+    fn invalidate_solution(&mut self) {
+        self.unit_responses_valid = false;
+        self.solution_units = None;
         self.solution.is_valid = false;
         self.solved_condition = None;
     }
@@ -1033,13 +1043,10 @@ impl VortexLatticeSolver {
     /// The flight condition the current solution was solved at, or `None`
     /// when there is no valid solution.
     ///
-    /// Anything that invalidates the solution — a new aircraft or mesh, a mesh
-    /// mutation, a symmetry or factorization setting — clears it, so a caller
-    /// holding a solver can recover the condition its solution belongs to
-    /// rather than tracking it alongside. A solve the solver rejects before
-    /// solving leaves the previous solution and its condition in place. The gradient entry points
-    /// that take a condition compare it against this one and refuse a
-    /// mismatch.
+    /// Changing the aircraft, mesh, reference point, symmetry or factorization
+    /// settings clears the condition. A solve rejected during input validation
+    /// leaves the previous solution and its condition in place. Gradient entry
+    /// points that take a condition refuse a mismatch.
     #[must_use]
     pub fn solution_condition(&self) -> Option<&FlightCondition> {
         self.solved_condition

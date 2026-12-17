@@ -22,6 +22,7 @@ run `cargo doc --open` in a checkout.
 | `trim` | constraints and presets, `TrimSolver`, `MeshTrimSolver` |
 | `dynamics` | `MassProperties`, `FlightState`, `EigenmodeAnalysis` |
 | `io` | `AvlReader`, `MassReader` |
+| `viscous` | Bora strip profile drag and its derivatives, behind the default `bora` feature |
 | `visualization` | `VtkExporter`, behind the default `vtk` feature |
 | `philote` | Philote gRPC disciplines, behind the non-default `philote` feature |
 | `error` | `ZephyrError`, `Result`, `ParseLocation` |

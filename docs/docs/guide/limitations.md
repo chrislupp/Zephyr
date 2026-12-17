@@ -44,7 +44,7 @@ The model omits reduced-frequency effects, apparent mass and indicial response.
 | Quantity or effect | Model support |
 | --- | --- |
 | $C_{L,\max}$ or stall angle | The model assumes attached flow and has no lift limit. |
-| Profile or form drag | Use `CDp` or `CDCL` polars for additive profile drag. The optional `bora` feature also supports strip profile drag. |
+| Profile or form drag | Use `CDp` or `CDCL` polars for additive profile drag. The default `bora` feature also supports strip profile drag. |
 | Fuselage aerodynamics | Not modelled. `Body` geometry is inert — see below. Represent what you need as a `NOALBE` lifting shell. |
 | Hinge moments | `Output::HingeMoment` of the selective analysis, with derivatives. `ControlDerivatives::hinge_moment` is still always zero. |
 | Transonic drag rise | Outside the model. |
