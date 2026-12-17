@@ -6,6 +6,8 @@ rust-version = "1.93"
 description = "Vortex Lattice Method aerodynamics library"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/chrislupp/Zephyr"
+homepage = "https://chrislupp.github.io/Zephyr/"
+documentation = "https://docs.rs/zephyr-vlm"
 readme = "README.md"
 keywords = ["aerodynamics", "vlm", "aircraft", "optimization"]
 categories = ["science", "simulation"]
@@ -24,6 +26,11 @@ include = [
     "/CHANGELOG.md",
     "/LICENSE",
 ]
+
+# docs.rs documents every feature, so the Philote disciplines and the
+# `parallel` and `geometry-products` APIs appear in the API reference.
+[package.metadata.docs.rs]
+all-features = true
 
 [features]
 default = ["vtk", "bora"]
