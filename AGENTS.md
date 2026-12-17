@@ -123,6 +123,15 @@ with `cargo add zephyr-vlm`, which resolves the current release on its own, so
 a bump leaves them correct and nothing has to be edited alongside it. Do not
 introduce a pinned version into prose, install snippets or examples.
 
+The one exception is the server section of
+`docs/docs/getting-started/installation.md`, which has to name something that
+exists on Docker Hub and in git: its `docker run` commands use the minor-series
+tag (`chrislupp/zephyr:<major>.<minor>`) and its `git clone` the release tag.
+They are not hand-edited either. `release-prepare.yml` rewrites both on every
+stable release, and fails if it cannot find them, so keep each `docker run`
+command ending in the image tag and the clone in the form
+`git clone --branch v<version> `.
+
 A release runs when a pull request into `main` merges carrying a `release` or
 `prerelease` label plus exactly one of `major`, `minor`, or `patch`; a
 `prerelease` additionally needs exactly one of `alpha`, `beta`, or `rc`. The
@@ -137,8 +146,9 @@ The release is built and checked before anything is pushed, in five workflows:
 - `release-prepare.yml` (reusable) does the work. Its `prepare` job validates
   the labels, computes the version, refuses one that is already tagged or on
   crates.io, writes it via `scripts/update_copyright.py` and into `Cargo.lock`,
-  rewrites `## [Unreleased]` into a dated heading with compare links,
-  snapshots the stable Docusaurus docs, and makes a signed commit and tag that
+  rewrites `## [Unreleased]` into a dated heading with compare links, points
+  the install page at the release's Docker series and git tag, snapshots the
+  stable Docusaurus docs, and makes a signed commit and tag that
   stay local and travel as a git bundle. Its `crate` job checks out that
   commit, confirms the tag matches the manifest, runs the release and
   no-default-features tests, `cargo publish --dry-run --locked`, and the docs

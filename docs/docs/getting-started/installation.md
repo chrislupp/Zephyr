@@ -25,7 +25,7 @@ cloning Zephyr or installing Rust. Docker selects the image for your
 platform, Linux on AMD64 or ARM64.
 
 ```bash
-docker run --pull=always --rm --init -p 127.0.0.1:50051:50051 chrislupp/zephyr:next
+docker run --pull=always --rm --init -p 127.0.0.1:50051:50051 chrislupp/zephyr:0.9
 ```
 
 The [Python example](#run-the-python-client) supplies its own mesh.
@@ -33,7 +33,7 @@ If your model needs to generate mesh nodes from section parameters, start
 the mesh server in another terminal.
 
 ```bash
-docker run --pull=always --rm --init -p 127.0.0.1:50052:50052 chrislupp/zephyr-mesh:next
+docker run --pull=always --rm --init -p 127.0.0.1:50052:50052 chrislupp/zephyr-mesh:0.9
 ```
 
 To restart either server, press Ctrl+C and repeat its `docker run` command.
@@ -44,10 +44,12 @@ compute profile drag. Existing inviscid analyses need no changes. To limit
 the number of worker threads, pass `-e RAYON_NUM_THREADS=4` to `docker run`
 before the image name.
 
-Both images use the same tags. `next` tracks tested builds of `develop`.
-After a stable release, `latest` tracks the newest stable build. For
-reproducible runs, use the full release tag without the leading `v` on
-both images. Prereleases keep their `-alpha.N`, `-beta.N` or `-rc.N` suffix.
+Both images use the same tags. The tag in the commands above names a minor
+release series and follows its patch releases. `latest` tracks the newest
+stable release. For reproducible runs, use the full release tag without the
+leading `v` on both images. Prereleases keep their `-alpha.N`, `-beta.N` or
+`-rc.N` suffix. `next` tracks tested builds of `develop`, ahead of the latest
+release.
 
 <details>
 <summary>Build the images locally</summary>
@@ -78,7 +80,7 @@ docker build --build-arg BORA=false -t zephyr:inviscid .
 With the [Rust toolchain](#toolchain) installed, run the VLM server directly.
 
 ```bash
-git clone --branch develop https://github.com/chrislupp/Zephyr.git
+git clone --branch v0.9.0 https://github.com/chrislupp/Zephyr.git
 cd Zephyr
 cargo run --release --features philote,parallel --example philote_vlm_server
 ```
@@ -181,15 +183,20 @@ Docker image already includes these files.
 
 ### Following unreleased work
 
+Unreleased work is on the `develop` branch. The default branch, `main`, holds
+the latest release.
+
 ```toml
 [dependencies]
-zephyr-vlm = { git = "https://github.com/chrislupp/Zephyr.git" }
+zephyr-vlm = { git = "https://github.com/chrislupp/Zephyr.git", branch = "develop" }
 ```
 
 ## Building a checkout
 
+Changes start from `develop`.
+
 ```bash
-git clone https://github.com/chrislupp/Zephyr.git
+git clone --branch develop https://github.com/chrislupp/Zephyr.git
 cd Zephyr
 cargo test --all-features
 cargo test --no-default-features
@@ -210,6 +217,8 @@ cargo package
 ```
 
 Line coverage is enforced in CI with `cargo llvm-cov --fail-under-lines 92`.
+[`CONTRIBUTING.md`](https://github.com/chrislupp/Zephyr/blob/develop/CONTRIBUTING.md)
+covers pull requests, the changelog and the documentation build.
 
 ## Running the examples
 

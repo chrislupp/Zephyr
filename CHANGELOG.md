@@ -125,6 +125,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   model weights and HDF5 reader, use `--no-default-features --features vtk`.
 - The documentation now uses Philote as the project name. The package name
   remains `philote-mdo`.
+- Installation runs the Docker images of the current minor release series and
+  clones the release tag, where it used the `next` images and the `develop`
+  branch. The release workflow keeps both on the release being made. Its
+  dependency for following unreleased work now names `develop`; without a
+  branch it resolved to the latest release.
+- The crate's page on crates.io links to the documentation site, and docs.rs
+  builds the API reference with every feature enabled, so the Philote
+  disciplines and the `parallel` and `geometry-products` APIs appear there.
+- `CONTRIBUTING.md` says where pull requests go, which checks to run, and how
+  the changelog, the documentation and releases are handled.
 - The VLM Philote discipline's options are incremental: one omitted from a
   request keeps its value. Previously a request without the surface options
   reset every surface to an unnamed 1-by-1 panel and dropped every declared
