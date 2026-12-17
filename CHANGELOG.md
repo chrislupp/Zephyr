@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Docker images for the Philote VLM and mesh servers. GitHub Actions tests
+  both on Linux AMD64 and ARM64 and publishes them to Docker Hub as
+  `chrislupp/zephyr` and `chrislupp/zephyr-mesh`. The VLM image includes
+  parallel execution and Bora profile drag. Local builds can omit Bora
+  with `--build-arg BORA=false`.
 - Trim runs in half-wing mode. `MeshTrimSolver::solve_selective` converges
   the same Newton iteration on the selective `Analysis` in a `SolverMode`, so
   `SolverMode::HalfWing` trims a symmetric aircraft on one semispan, and
@@ -115,6 +120,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Rust builds now enable `bora` alongside `vtk` by default. Profile drag
+  still runs only when requested. To keep VTK export and omit Bora's
+  model weights and HDF5 reader, use `--no-default-features --features vtk`.
 - The documentation now uses Philote as the project name. The package name
   remains `philote-mdo`.
 - The VLM Philote discipline's options are incremental: one omitted from a
@@ -210,6 +218,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Moving the reference point on a `VortexLatticeSolver` invalidates the
+  solution and its derivatives until the next solve. Previously, a body
+  rate could leave circulation from the old point marked valid. The solver
+  keeps the influence matrix and its factorization for reuse.
 - The Trim Flight example's horizontal tail was one tapered section run from
   a 0.6 m chord at one tip to 0.4 m at the other, an asymmetric tail where a
   root-to-tip taper was meant. The Rust example, the Python script and the

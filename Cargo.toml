@@ -26,7 +26,7 @@ include = [
 ]
 
 [features]
-default = ["vtk"]
+default = ["vtk", "bora"]
 vtk = ["dep:base64"]
 # Multithreads influence assembly over source panels, and the geometry reverse
 # sweep over target rows. Off by default so the standard build stays
@@ -46,8 +46,8 @@ parallel = ["dep:rayon"]
 geometry-products = []
 # Lift-matched strip profile drag from Bora, a Rust port of NeuralFoil with
 # analytic gradients (`viscous` module), and its pullbacks through
-# `StripLoadAdjoint`. Off by default: it pulls in the network weights and an
-# HDF5 reader the inviscid solver does not need.
+# `StripLoadAdjoint`. Disable default features and enable only `vtk` to omit
+# the network weights and HDF5 reader while keeping VTK export.
 bora = ["dep:bora-foil"]
 # Exposes the solver as Philote gRPC disciplines. Off by default: it pulls
 # in an async runtime and a gRPC stack, which the library itself does not need

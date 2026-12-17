@@ -20,6 +20,8 @@ to call Zephyr’s VLM discipline from Python or OpenMDAO. Send a surface mesh
 and flight condition to get forces, moments and their derivatives.
 
 For direct use in Rust, install the crate with `cargo add zephyr-vlm`.
+The default build includes VTK export and Bora profile drag. To keep VTK
+and omit Bora, use `cargo add zephyr-vlm --no-default-features --features vtk`.
 
 ---
 
